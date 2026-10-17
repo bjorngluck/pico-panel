@@ -1,7 +1,7 @@
-# Pico Panel: Firmware Implementation Plan v0 (rev 5)
+# Pico Panel: Firmware Implementation Plan v0 (rev 6)
 
-Status: draft for Björn. Author: Panel Firmware Eng. Date: 2026-10-17, rev 5.
-Authority: `REQUIREMENTS_v1.md` (rev 4) wins. `REQUIREMENTS_v0.md` section 13 (D1 to D10) applies only where v1 is silent. Hardware facts: v0 sections 4 and 5, `docs/HW_NOTES_v0.md` (section 7 for dock and wake). Security: `docs/THREAT_MODEL_v0.md` v0.2 incl. sections 4b and 4c (read only, not edited).
+Status: draft for Björn. Author: Panel Firmware Eng. Date: 2026-10-17, rev 6.
+Authority: `REQUIREMENTS_v1.md` (rev 8) wins. `REQUIREMENTS_v0.md` section 13 (D1 to D10) applies only where v1 is silent. Hardware facts: v0 sections 4 and 5, `docs/HW_NOTES_v0.md` (section 7 for dock and wake, rev 8). Security: `docs/THREAT_MODEL_v0.md` v0.2 incl. sections 4b and 4c (read only, not edited).
 Scope: phase 0 bring-up and the v1 MVP firmware, plus the phase 2 firmware items v1 already names. Items owned by another role are marked **HANDOFF** and not decided here.
 
 Citation shorthand:
@@ -10,6 +10,13 @@ Citation shorthand:
 - `HW n` = `HW_NOTES_v0.md` section n; `TM n` = `THREAT_MODEL_v0.md` section n (`TM 4b Rn` = finding Rn in section 4b, `TM 4c Gn` = gap Gn in section 4c)
 
 Every number marked **(est)** is a calculation, not a measurement, until the phase 0 bench replaces it.
+
+### Changes in rev 6
+- G15 panel side of the pairing commit. The panel writes the issued key into the reserved sector with the state byte left at 0xFF (pending, the value at write time), reads it back, then sends an HMAC-SHA256 of the bridge nonce made with that key. If the readback fails, the MAC is rejected, or 60 s pass: erase the sector, verify every byte reads 0xFF, and show "pairing failed, new code needed". After the bridge acks the MAC, program the state byte to 0x00 (confirmed). That is a 1-to-0 write with no erase. At boot, any state other than 0x00 means erase the sector, verify 0xFF, and show unpaired.
+- Bench test PG3: cut power after the sector write and before the MAC, then reboot.
+- DK0 follows R1 rev 8. Phase 0 reverse-block diode is the 1N5822; measure its leakage undocked with USB in, diode warmed to about 50 C, and require ADC1 under 0.5 V. If that fails, swap the divider to 510/680 (same 0.571 ratio) and retest. If USB_5V at the charger input (ETA6096 VIN) lands under the 4.53 V cut-back, accept slower charging until the LM66100 in v1. During the charge run, log ICM-20948 die temperature every 30 s alongside charge state. That log is the measured shelf warmth check (the 1N5822 is about 0.45 W in the chin bay). Dock-sense divider is 5.1k/6.8k; the ratio firmware uses is the DK0 measurement, stored as build config, not a hardcoded constant.
+- Pick-up to wake is polled (R1 rev 8): magnetometer off, low-power accel with wake-on-motion, interrupt status read over I2C every 250 ms while dimmed. No IMU interrupt pin in v1.
+- Phase 0 bench scripts in `tests/bench/` print PASS/FAIL against the thresholds in this file. `mem_spike.py` prints WARN, not FAIL, when NTP takes over 3 s, with the text "RTC returns for display only" (R1 rev 8: an RTC stays out of v1 unless phase 0 shows that). TLS still runs when settime succeeded. The display strip bench requests 18.75 MHz; 37.5 MHz is an INFO sweep only.
 
 ### Changes in rev 5
 - Firmware items from TM 4c folded in: G1 (pad takes 8 or more digits, never logged), G2 (key class, bench image removes a production key), G3 (accepted risk, 6.4), G5 (personalised UF2 handling), G6 (key in a reserved flash sector outside LittleFS, verified erase), G7 (256-bit key, 12 month re-pair reminder), G10 (build time floor for NTP), G11 (atomic config, strict schema, sensitive flag from bridge only), G13 (vendored deps with a SHA-256 lock verified at build), G14 (suspended screen).
@@ -55,9 +62,9 @@ The schematic is not in `research/`; Panel Hardware has it under `hardware/src/`
 | GP15 | LCD reset | `LCD_TEST.py:13`, `DEV_Config.h:25` | Verified |
 | GP16 | Touch CS | `LCD_TEST.py:14`, `DEV_Config.h:32`, `XPT2046_TEST.py:6` | Verified |
 | GP17 | Touch pen IRQ (active low) | `LCD_TEST.py:15,34,200`, `DEV_Config.h:33`, `XPT2046_TEST.py:5,11` | Verified. Demo sets no internal pull (`LCD_TEST.py:34`), C pull-up commented out (`DEV_Config.c:48`). R0 4.2: external 100k pull-up. |
-| GP27 | **Dock sense (final):** ADC1, analog read of dock 5 V through 5.6k over 8.2k (about 2.97 V at 5.0 V), divider on the pogo side of the LM66100 ideal diode (R1 8, HW 7.3, 7.4). Also the PCM5101A BCK input (failsafe, rated to 3.9 V, HW 7.3). **Audio and I2S are never started on dock builds.** ADC mode keeps the digital input buffer off, so RP2350 E9 does not apply (HW 7.4). Not 5 V tolerant; the divider stays below 3.3 V even at 5.5 V. | R1 8, HW 7.3, 7.4 | Not exercised by any demo. DK0, DK3. |
+| GP27 | **Dock sense (final):** ADC1, analog read of the 5 V pogo rail through 5.1k over 6.8k (about 2.86 V at 5.0 V, ratio 0.571). The ratio firmware applies is the value measured in DK0 and stored as build config, not a hardcoded constant (R1 8, HW 7). Divider on the pogo side of the phase 0 1N5822 (LM66100 in v1). Also the PCM5101A BCK input (failsafe, rated to 3.9 V, HW 7.3). **Audio and I2S are never started on dock builds.** ADC mode keeps the digital input buffer off, so RP2350 E9 does not apply (HW 7.4). Not 5 V tolerant; the divider stays below 3.3 V even at 5.5 V. | R1 8, HW 7 | Not exercised by any demo. DK0, DK3. |
 | GP14 | Buzzer (transistor driven, HW 7.3). Out of the MVP; firmware leaves it as an output held low. | R0 4.2, HW 7.3 | Not exercised by any demo |
-| GP6, GP7 | I2C1 SDA, SCL, 3.3 V side, 4.7k pull-ups (HW 1.7). ICM-20948 at 0x68 (HW 1.7), MAX17048 fuel gauge at 0x36 (R1 8) | `PY/06_I2C/I2C_TEST/I2C_TEST.py:3,10` | Verified for the bus. IMU code is cut; the IMU stays on the bus. |
+| GP6, GP7 | I2C1 SDA, SCL, 3.3 V side, 4.7k pull-ups (HW 1.7). ICM-20948 at 0x68 (HW 1.7), MAX17048 fuel gauge at 0x36 (R1 8) | `PY/06_I2C/I2C_TEST/I2C_TEST.py:3,10` | Verified for the bus. v1 powers the magnetometer down at boot and uses the accelerometer only (4.10). No IMU interrupt pin. |
 | GP2 | KEY1, **internal pull-up** (no external pull-up, HW 7.5). Factory reset at boot (recessed button, 4.1). Wake source. | R0 4.2, HW 7.5 | Not exercised by any demo. Checked in H9. |
 | GP26 | LDR, ADC0 | `PY/04_ADC/ADC.py:5`, `C/03_ADC/03_ADC.c:6,20` | Verified. LDR dimming is phase 2 (R1 9). |
 | GP4 | WS2812B data (PIO) | `PY/08_PIO/ws2812b/ws2812b.py:26` | Verified. Cut from MVP. |
@@ -70,7 +77,7 @@ The schematic is not in `research/`; Panel Hardware has it under `hardware/src/`
 ### 1.2 Bus facts
 
 - **SPI1 carries exactly two devices: LCD (CS GP9) and touch (CS GP16).** SD is on SPI0 (`boot.py:9-17`) and is out of the MVP.
-- **LCD clock requested by the Python demo: 60 MHz** (`LCD_TEST.py:40,219`). RP2350 SPI clock is clk_peri / (even prescale x (1 + SCR)); at 150 MHz the top steps are 75, 37.5, 25, 18.75 MHz, so 60 MHz requested gives **37.5 MHz actual (est)**. R1 7.3 confirms with `print(spi)`.
+- **LCD clock requested by the Python demo: 60 MHz** (`LCD_TEST.py:40,219`). RP2350 SPI clock is clk_peri / (even prescale x (1 + SCR)); at 150 MHz the top steps are 75, 37.5, 25, 18.75 MHz, so 60 MHz requested gives **37.5 MHz actual (est)**. R1 7.3 confirms with `print(spi)`. The phase 0 bench (`tests/bench/display_strip.py`) requests **18.75 MHz**. A strip median over 20 ms fails, and a full screen of 8 strips over 150 ms fails. 37.5 MHz is an INFO sweep only.
 - **The C demo never runs the LCD fast:** 5 MHz at init (`C/06_SPI/lib/config/DEV_Config.c:69`), 3 MHz for touch then 18 MHz (`C/06_SPI/lib/lcd/LCD_Touch.c:64,72`), 10 MHz to draw and 5 MHz after (`LCD_Touch.c:713,829`).
 - **Touch clock: fixed at 2 MHz** (R1 7.4). The C source says "A cycle of at least 400ns" (`LCD_Touch.c:31`), i.e. 2.5 MHz maximum; both demos exceed it (5 MHz at `LCD_TEST.py:201`, `XPT2046_TEST.py:4`; 3 MHz at `LCD_Touch.c:64`). The bench may try 2.5 MHz, never above.
 - **CS sharing:** both CS lines start high (`LCD_TEST.py:36,39`, `DEV_Config.c:50-51`); only one is ever low.
@@ -195,7 +202,12 @@ Basis: R1 6 (preamble, SEC-6, SEC-12, image separation), TM 3f mitigation 2, TM 
 - Flash by BOOTSEL. First boot: GP13 low, display up, calibration if missing, Wi-Fi with the frozen SSID and PSK, NTP, TLS to the frozen bridge host with the frozen CA pin.
 - No panel key on flash: the panel shows the digits pad and asks for the **enrollment code**: numeric, single-use, valid 10 minutes, issued by the bridge, **at least 8 digits** (TM 4c G1). The pad accepts 8 to 12 digits (the bridge sets the length; the panel enables Send only from 8). Wrong-attempt limits are the bridge's.
 - Digits are held in a `bytearray` (never a `str`), masked on screen, sent once over the pinned TLS link, then the buffer is overwritten. **The panel never logs the code** (UART, memlog, integrity report or error text), not even its length. Checked in H6.
-- On success the bridge returns the panel key: **one random 256-bit key minted by the bridge at pairing** (TM 4c G7), of the code's class. The panel writes it to the key sector (4.1a) and reconnects authenticated. On failure it shows "code rejected or expired" and lets the user try again; rate limits are the bridge's job.
+- On success the bridge returns the panel key: **one random 256-bit key minted by the bridge at pairing** (TM 4c G7), of the code's class, and holds that key as pending. A pending key can call no action. The panel side of the commit (G15, 4.1a) is:
+  1. Write the key into the reserved sector with the state byte left at 0xFF (pending). 0xFF is the erased value, so it is the value at write time. Read the sector back.
+  2. If the readback matches, send an HMAC-SHA256 of the fresh bridge nonce, made with that key, over the pinned TLS link.
+  3. After the bridge acks the MAC, program the state byte from 0xFF to 0x00 (confirmed). That is a 1-to-0 program of one byte, with no erase. Then reconnect authenticated.
+- If the readback fails, the bridge rejects the MAC, or 60 s pass with no ack: erase the sector, read it back, and require every byte to be 0xFF. Then show "pairing failed, new code needed". The bridge deletes the pending key and the enrollment code is spent, so a retry needs a new code.
+- If the code is rejected or expired before a key is issued, the panel shows "code rejected or expired" and lets the user try again; rate limits are the bridge's job.
 - **The panel key is only ever issued by pairing, never written over USB.** No REPL step and no `.py` deletion step exist in provisioning.
 - **Key age (G7):** keys are re-paired every 12 months. If the bridge reports the key expiry date in its auth reply, the panel shows a reminder on the status bar once the bridge says the key is inside its warning window ("re-pair this panel before <date>"), and the "key revoked or rejected" screen after expiry. The panel computes nothing from its own clock if the bridge reports nothing. Re-pairing means factory reset plus a new code.
 - Pairing message format: **HANDOFF Panel Architect and Panel Security**.
@@ -208,8 +220,11 @@ Basis: R1 6 (preamble, SEC-6, SEC-12, image separation), TM 3f mitigation 2, TM 
 - Tested in H9 and RS1.
 
 **4.1a Key sector (TM 4c G6, G2, G7).** LittleFS is copy-on-write, so overwrite-then-delete of a key file leaves old copies in free blocks. The panel key therefore lives in **one dedicated reserved 4 KB flash sector outside LittleFS**, part of the pinned flash layout and identical in every image.
-- Record: magic, format version, class (`bench` or `prod`), key id from the bridge, 32-byte key, CRC32. Everything else in the sector is 0xFF.
-- Write at pairing: erase sector, program the record, read back and check CRC; on mismatch erase and show "pairing failed, try again". A power cut mid-write leaves a record with a bad CRC, which reads as "no key" and leads back to enrollment (the bridge revokes the half-delivered key when a new code is used; **HANDOFF Panel Security** to confirm).
+- Record, first byte first: **state byte**, then magic, format version, class (`bench` or `prod`), key id from the bridge, 32-byte key, CRC32. Everything else in the sector is 0xFF.
+- State byte: **0xFF means pending** and is the value at write time (erased NOR flash). **0x00 means confirmed.** The ack path programs that one byte from 0xFF to 0x00 and does not erase the sector (a 1-to-0 write). No other state value is valid.
+- Write at pairing (G15): erase the sector, program the record with the state byte still 0xFF, read it back and check every field. Then send the HMAC-SHA256 (4.1). On the bridge ack, program the state byte to 0x00 and read that byte back as 0x00.
+- If the readback fails, the MAC is rejected, or 60 s pass: erase the sector, verify every byte reads 0xFF, and show "pairing failed, new code needed".
+- Boot, before the key is used: if the state byte is anything other than 0x00, erase the sector, verify every byte reads 0xFF, and show unpaired. A 0x00 record that fails magic or CRC takes the same erase-and-verify path and shows unpaired. A power cut after the pending write and before the MAC therefore cannot boot into a usable key (PG3). The bridge deletes the pending key on its own 60 s timer.
 - Access: `rp2.Flash(start=..., len=4096)` over the reserved sector if the pinned MicroPython commit supports the start and length arguments; otherwise a tiny frozen C helper (erase, program, read for that one sector only). Confirm on the pinned commit.
 - The key is copied into a `bytearray` at boot, never a `str`, never logged, and never leaves the panel except as the auth proof.
 - Plain limit: the sector is as readable over BOOTSEL as the rest of flash (G3, 6.4). The sector only makes the **wipe** real.
@@ -271,7 +286,7 @@ In dock and wall images the config schema accepts only the bridge data source; t
 
 ### 4.8 Boot order (heap layout)
 1. Frozen entry: `sys.path` lock (4.0 point 2), GP13 low, KEY1 check for factory reset, display init, boot screen drawn without the widget buffer.
-2. Read and check the key sector (bench image: production-key removal, G2); schema-check LittleFS files; file check (4.0 point 6); recalibration hold window during the splash (3.3); calibration if missing.
+2. Read the key sector. Any state byte other than 0x00: erase, verify 0xFF, show unpaired (4.1a). A confirmed record is checked for magic and CRC. Bench image: production-key removal (G2) runs on a confirmed `prod` record. Schema-check LittleFS files; file check (4.0 point 6); recalibration hold window during the splash (3.3); calibration if missing.
 3. Wi-Fi, NTP (fail closed).
 4. Preallocate the WebSocket buffer, open TLS to the bridge; enrollment if no key.
 5. Allocate the widget buffer, load config (or last-good), first full draw.
@@ -288,8 +303,8 @@ If a later handshake fails with ENOMEM, plan B is to free and reallocate the wid
 
 ### 4.10 Power manager (phase 1, MVP core, R1 5, R1 8, HW 7)
 Publishes `local:power.docked`, `local:battery.pct`, plus `local:battery.voltage`, `local:battery.crate` and `local:dock.voltage`.
-- **Dock sense: GP27, ADC1 (final).** Divider 5.6k over 8.2k from pogo 5 V, on the pogo side of the LM66100 ideal diode inside the handheld (R1 8, HW 7.2). Read every 250 ms, median of 3. Thresholds **(est)**, set in DK0: docked above about 2.5 V, undocked below about 1.0 V, hysteresis between (2.97 V at 5.0 V; a 5.1 to 5.2 V dock gives about 3.03 to 3.09 V). The dock voltage (reading x 13.8 / 8.2) is published for diagnostics: a dock near the charger's 4.53 V DPM point shows up in logs (HW 7.1).
-  - Because the divider is on the pogo side of the ideal diode, a USB cable in the board or Pico port no longer reads as docked (HW 7.2, test DK3).
+- **Dock sense: GP27, ADC1 (final).** Divider 5.1k (top) over 6.8k (bottom) from the 5 V pogo rail, on the pogo side of the phase 0 1N5822 reverse-block diode (LM66100 replaces it in v1; R1 8, HW 7). Read every 250 ms, median of 3. Thresholds **(est)**, set in DK0: docked above about 2.4 V, undocked below about 1.0 V, hysteresis between (about 2.86 V at 5.0 V if the ratio is 0.571; a 5.1 to 5.2 V dock gives about 2.91 to 2.97 V). **The scale ratio is the DK0 measurement, stored as build config. Firmware does not hardcode 6.8/11.9.** The published dock voltage uses that ratio: a dock near the charger's 4.53 V DPM point shows up in logs (HW 7.1).
+  - Because the divider is on the pogo side of the diode, a USB cable in the board or Pico port reads as docked only through diode leakage. DK0 checks that leakage hot (1N5822 at about 50 C, ADC1 under 0.5 V). DK3 is the same 0.5 V limit in normal conditions (HW 7.2).
   - **Audio and I2S are never started on dock builds**: no I2S or PIO audio object is ever created on GP27; the pin stays in ADC mode. The audio HAL stub refuses to start in dock images.
   - Dock and undock are both wake sources (HW 7.5); whether rp2 `lightsleep` wakes on them is checked in CO2.
 - **Fallback:** MAX17048 CRATE when the ADC reading is implausible (for example stuck mid-range); slow, fallback only.
@@ -297,7 +312,8 @@ Publishes `local:power.docked`, `local:battery.pct`, plus `local:battery.voltage
 - **Docked, charge rule (R1 8, HW 7.6):** while charging, normal or dimmed screen as configured. When docked **and** VCELL is at least 4.1 V **and** CRATE is near 0, the backlight goes **off or to 10 percent or less** (25 percent is too close to the 130 mA termination point), so total load falls under the charger's 130 mA and it terminates. Touch shows the screen for a timeout, then it returns to off or 10 percent or less.
   - After termination the panel runs on the cell and the charger tops up again at about 4.05 V (HW 7.6). Expected, not a fault; the firmware must not read the resulting CRATE swings as undock events (dock sense comes from GP27, not CRATE).
 - **Undocked:** normal brightness and idle dimming. At about **3.4 V** averaged: show "battery empty", close the link cleanly, backlight off, display sleep, Wi-Fi off, lowest-power sleep with wake on dock (GP27 crossing the docked threshold, or a timer poll if ADC wake is not possible) and KEY1. The board floor of 3 to 4 mA continues (HW 1.4, 5), so the inline switch and cell protection still matter. Resume only when docked or VCELL above about 3.6 V.
-- **Dock contacts carry no data** (R1 SEC-12): power and the dock sense signal only. The CP2102N is powered by dock 5 V; harmless with no UART REPL.
+- **Pick-up to wake, polled (R1 rev 8).** At boot, power the ICM-20948 magnetometer down and leave the accelerometer in low-power mode with wake-on-motion. While the screen is dimmed, firmware polls the IMU interrupt status register over I2C every 250 ms (tunable). A set wake-on-motion bit brings the backlight back. **No IMU interrupt pin in v1.** Deep sleep wake sources are KEY1 and a dock-sense change only.
+- **Dock contacts carry no data** (R1 SEC-12): the 5-way pogo pinout is GND, 5V, NC, 5V, GND. Dock sense taps the 5 V pogo rail. The CP2102N is powered by dock 5 V; harmless with no UART REPL.
 - **Wall image:** no gauge, no cutoff; `local:power.docked` reports "usb".
 
 ### 4.11 Tamper
@@ -335,7 +351,7 @@ Not in v1 and has no pin (R1 SEC-11: any free GPIO other than GP27 and GP14, cho
 | S1 | TLS to the `<bench-host>` stub: correct cert, wrong CA, wrong hostname | Only the correct cert connects |
 | S2 | Cert dates: expired leaf, not-yet-valid leaf, RTC set wrong | Records whether the rp2 build rejects bad dates; firmware refuses to handshake without NTP time either way |
 | S3 | Oversized frame: header announcing 1 MB, cap + 1 byte, fragmented message over cap | Close before allocating, reconnect with backoff, `gc.mem_alloc()` delta under 1 KB, no MemoryError |
-| S4 | NTP unreachable at boot, then an NTP reply dated before `BUILD_TIME` (detail in SG10) | "no time, can't connect", no TLS attempt in the stub log; old NTP result rejected; recovers when NTP returns |
+| S4 | NTP unreachable at boot, then an NTP reply dated before `BUILD_TIME` (detail in SG10). `tests/bench/mem_spike.py` also times a successful NTP set | "no time, can't connect", no TLS attempt in the stub log; old NTP result rejected; recovers when NTP returns. `ntp_ms` over 3 s is a WARN on that script ("RTC returns for display only"), not a FAIL; TLS still runs when settime succeeded (R1 rev 8: RTC stays out of v1 unless phase 0 shows NTP over 3 s) |
 | J1 | Parse frames from the committed placeholder fixture: (a) largest allowed bridge `{id, state, attrs}` frame; (b) placeholder `subscribe_entities` frame of about 50 entities (bench direct-HA path) | (a) peak under 4 KB (est target); (b) peak under 50 percent of free heap, else chunked parser. Result sets `frame_cap`. |
 
 J1 fixture rules (R1 SEC-9): only the placeholder fixture is committed; a raw HA export stays in gitignored `local/fixtures/`.
@@ -349,7 +365,7 @@ J1 fixture rules (R1 SEC-9): only the placeholder fixture is committed; a raw HA
 | H3 | USB serial (Pico port) and GP0/GP1 via the CP2102 at 115200: send Ctrl-C and Enter repeatedly during boot and in normal operation | No REPL prompt on either; no USB CDC device enumerates if USB device is disabled; UART shows only status lines |
 | H4 | Bridge stub pushes configs containing keys for bridge host, CA, panel key and Wi-Fi | Each rejected whole by the schema; running config and connection unchanged |
 | H5 | Rollback: apply version 7, then push 6, then a broken 8 that crashes before "config healthy" | 6 refused; broken 8 reverted to 7 on next boot; high-water mark stays at 8 so a fixed 9 is required; 7 never re-accepted as new |
-| H6 | First boot without a key: enter a valid enrollment code, then an expired code, a reused code, and a wrong code on a second panel | Valid code pairs and the key lands in the key sector; others show "code rejected or expired"; digits never on UART; pad refuses Send under 8 digits and accepts 8 to 12; capture of UART and memlog plus a grep for the entered code finds nothing; the key record has the class of the code and a valid CRC |
+| H6 | First boot without a key: enter a valid enrollment code, then an expired code, a reused code, and a wrong code on a second panel | Valid code pairs: sector readback matches, the stub accepts the HMAC-SHA256 of its nonce, and the state byte ends at 0x00. A forced readback miss, a rejected MAC, or a 60 s wait erases the sector (every byte 0xFF) and shows "pairing failed, new code needed". Others show "code rejected or expired". Digits never on UART; pad refuses Send under 8 digits and accepts 8 to 12; capture of UART and memlog plus a grep for the entered code finds nothing; the key record has the class of the code and a valid CRC |
 | H7 | Public release image (no baked values) | Shows "not provisioned", opens no socket (port scan and stub log) |
 | H8 | Reflash survival: flash a new dock UF2 (rebuilt, same layout) over a paired panel | Filesystem, key and calibration survive; panel reconnects without re-pairing (R1 7.6) |
 | H9 | Factory reset: hold KEY1 at boot, confirm; repeat without confirm; repeat with KEY1 stuck | Confirmed reset sends a revoke request authenticated with the panel key (stub log), erases the key sector and reads back all 0xFF, **keeps calibration, config and high-water mark**, reboots straight into enrollment; no confirm or stuck key: nothing wiped |
@@ -366,7 +382,7 @@ J1 fixture rules (R1 SEC-9): only the placeholder fixture is committed; a raw HA
 
 | ID | Test | Pass |
 | --- | --- | --- |
-| DK0 | GP27 ADC readings docked (dock supply at 5.0, 5.1 and 5.2 V) and undocked, PCM5101A fitted and idle | Docked about 2.97 to 3.09 V, stable within 50 mV; undocked near 0 V; PCM5101A undisturbed; thresholds recorded (a docked offset of about 0.03 V from BCK pin leakage is a known reading error, allowed for in the thresholds); firmware never creates an I2S object on GP27 (code check) |
+| DK0 | GP27 ADC readings docked (dock supply at 5.0, 5.1 and 5.2 V) and undocked, PCM5101A fitted and idle. Record the divider ratio (5.1k/6.8k, about 0.571) as the build-config value; do not hardcode it. With a USB tester inline, measure pogo drop at 1 A (R1 rev 8: the 2.8 mm magnetic pogo is accepted only under 0.1 V, else fall back to a 2.54 mm 5-pin pogo, same pinout GND, 5V, NC, 5V, GND). Phase 0 diode is the 1N5822: undocked, USB cable in, warm the diode to about 50 C, and read ADC1. During the charge run, log ICM-20948 die temperature every 30 s alongside charge state. That log is the measured shelf warmth check for the about 0.45 W in the chin bay. | Docked about 2.86 V at 5.0 V, stable within 50 mV, ratio written into the build config; undocked near 0 V; PCM5101A undisturbed; thresholds recorded (a docked offset of about 0.03 V from BCK pin leakage is a known reading error, allowed for in the thresholds); firmware never creates an I2S object on GP27 (code check). Pogo drop at 1 A is under 0.1 V, or the fallback pogo is fitted and retested. Hot 1N5822 leakage: ADC1 stays under 0.5 V. If it does not, swap the divider to 510/680 (same 0.571 ratio) and retest. If USB_5V at the charger input (ETA6096 VIN) lands under the 4.53 V cut-back, record that and accept slower charging until the LM66100 in v1. The charge-run log has die temperature every 30 s next to charge state; note the shelf above the bay if it is warm |
 | DK1 | Dock and undock 50 times, slow and fast | `local:power.docked` follows within 1 s, no false toggles |
 | DK2 | CRATE fallback with the GP27 reading forced implausible | Docked and undocked detected within 2 min each |
 | DK3 | Undocked with a USB cable in the board micro USB, then in the Pico USB | GP27 (ADC1) reads **under 0.5 V** (same limit as PG2) and `local:power.docked` stays false |
@@ -375,8 +391,9 @@ J1 fixture rules (R1 SEC-9): only the placeholder fixture is committed; a raw HA
 | CT2 | Control: docked with screen on full, then at 25 percent | No termination (confirms HW 7.6) |
 | CO1 | Cutoff from a bench supply ramping down from 3.8 V | Shutdown at 3.4 V +/- 0.05 V averaged, no trigger on short dips, clean link close, no resume until docked or above about 3.6 V |
 | CO2 | Wake from shutdown by docking | Boots and reconnects without user action |
-| PG1 | Dock contacts: check the cradle wiring and the handheld for any data line on pogo pins | Power, ground and dock sense only (R1 SEC-12) |
+| PG1 | Dock contacts: check the cradle wiring and the handheld for any data line on pogo pins | Power and ground only. Centre pin NC. Dock sense is the GP27 divider on the 5 V rail, not a pogo contact (R1 SEC-12) |
 | PG2 | Back-feed: undocked, cell fitted, measure pogo 5 V pad to GND (R1 7.6) | Well under 0.5 V |
+| PG3 | Cut power after the key-sector write and before the HMAC-SHA256, then reboot | Panel shows unpaired. Bridge log shows the pending key deleted. The old enrollment code is rejected |
 
 ### 5.5 Phase 1 MVP acceptance (R1 5)
 
@@ -402,7 +419,7 @@ J1 fixture rules (R1 SEC-9): only the placeholder fixture is committed; a raw HA
 
 ### 6.2 Remaining conflicts (against R1 rev 4, HW_NOTES, THREAT_MODEL)
 1. **R1 text behind the Architect decisions:** R1 rev 4 BM still says the reset "wipes the key" without the key sector, and R1 9 still lists "dock and charge handling" and the PIN flow under phase 2 without the bridge gate. The plan follows the decisions (key-only reset in a reserved sector, power manager and digits pad in phase 1, sensitive domains gated by the bridge). **Panel Architect** to update R1.
-2. **HW_NOTES section 7 is partly stale:** its intro and 7.1 to 7.5 still describe the older divider values and the buzzer-pin dock option; R1 8 has the final GP27 design (**Panel Hardware**).
+2. **HW_NOTES section 7 historical paragraphs** still describe the 5.6k/8.2k divider, the 3-contact pogo, and the GP14 buzzer-pin option. R1 rev 8 and HW_NOTES rev 8 section 7.0 are the current dock, cell, diode and pick-up-wake design (**Panel Hardware** keeps the historical text labelled as history).
 3. **THREAT_MODEL 3f item 4 and 4b R15** still describe the dock pin as pending; R1 rev 4 settles it on GP27 and leaves tamper without a pin (**Panel Security**).
 4. **Key sector vs R1 flash layout:** R1 BM describes the shared layout as image plus filesystem; G6 adds a reserved sector between them. Same pinned-layout rule, but R1 should name it (**Panel Architect**).
 
@@ -421,7 +438,7 @@ J1 fixture rules (R1 SEC-9): only the placeholder fixture is committed; a raw HA
 | --- | --- |
 | Panel Architect | DataSource lifecycle; bridge wire protocol (auth, pairing and enrollment code, revoke-self, PIN challenge and nonce, config announce and pull, boot reason and integrity report, error codes); config schema contents; docked dim level (off vs 10 percent or less); C blit module decision after phase 0; R1 updates in 6.2 items 1 and 4; revoke-self and suspended reason codes |
 | Panel Security | THREAT_MODEL dock pin wording (6.2 item 3); enrollment code attempt limits and bridge-side rate limits; key expiry warning window; revoking a half-delivered pairing key; panel key format; reaction to integrity reports and unexpected reboots; review of the boot patch, the `sys.path` lock and the frame cap patch; S2 outcome; whether dummy test CA and certs may live in the repo; gitleaks rules for `*.uf2` and the build file |
-| Panel Hardware | Tamper-evident void stickers over the BOOTSEL pinhole and the Pico USB port (6.4); optional SWD access on bare bench units for RS1; display write-strobe framing (D1); LM66100 placement and the 5.6k/8.2k divider on the pogo side; RP2350 stepping (A2 vs A4) on the fitted Pico 2 W; pogo wiring (power, ground, dock sense only); recessed KEY1 access in the case; GP17 pull-up; inline battery switch; HW_NOTES section 7 update |
+| Panel Hardware | Tamper-evident void stickers over the BOOTSEL pinhole and the Pico USB port (6.4); optional SWD access on bare bench units for RS1; display write-strobe framing (D1); phase 0 1N5822 and v1 LM66100 placement, and the 5.1k/6.8k divider on the pogo side (510/680 only if DK0 hot leakage fails); RP2350 stepping (A2 vs A4) on the fitted Pico 2 W; 5-way pogo wiring (GND, 5V, NC, 5V, GND, no data) and the keyed cradle lip; recessed KEY1 access in the case; M2 heat-set inserts; the 80 x 58 x 6.5 mm cell pocket; GP17 pull-up; inline battery switch; HW_NOTES section 7 update |
 
 ### 6.4 Accepted risks (v1)
 - **R-G3: hostile reflash (TM 4c G3, accepted for v1).** There is no secure boot and v1 burns no OTP fuses, so BOOTSEL accepts any UF2 and a reflash keeps the key sector. A swapped UF2 can read and use the panel key and record the next PIN entered on the panel. The G2 check does not help here (a hostile image skips it). Bounded by: changing the PIN after any suspected unattended access; the recovered-panel rule (4.0 point 5); bridge alerts on unexpected reconnects, reboots and new source addresses; key revocation and suspension; and, until the bridge PIN stack exists, no sensitive actions at all.
@@ -434,6 +451,6 @@ J1 fixture rules (R1 SEC-9): only the placeholder fixture is committed; a raw HA
 1. D0 smoke test on stock firmware, then D1 to D6 display, T0 to T4 touch (bench image).
 2. M0 to M2, J1 (bench image); SG13 on the build; build the hardened dock image and its test variant; H1 to H3, H7, H11.
 3. M3, S1 to S4, SG10, H4 to H6, H8 to H10, SG2, SG11, SG14, T5 against the `<bench-host>` stub; RS1 via `picotool save -a` over BOOTSEL.
-4. DK0 to DK3 (GP27), GA1, CT1, CT2, CO1, CO2, PG1, PG2.
+4. DK0 to DK3 (GP27, 1N5822 hot leakage, pogo drop), GA1, CT1, CT2, CO1, CO2, PG1, PG2, PG3.
 5. Phase 1 MVP features (non-sensitive entities only), then A1 to A7 and N3, ending with the 24 h soak. The PIN flow follows once the bridge phase 2 PIN stack exists.
 6. Revoke the bench direct-HA token when phase 0 ends.

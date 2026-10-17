@@ -1,17 +1,29 @@
 # secrets and per-panel builds (never commit)
 local/
+__pycache__/
+*.py[cod]
 *.uf2
 build.local.*
 *.env
+*.pem
+*.key
+*.der
 secrets*.json
 # third-party downloads (fetch from vendor, see research/SOURCES.md)
 research/code.zip
 hardware/src/*.pdf
+hardware/src/*.txt
 # old revisions
 *.bak.md
 *.md.bak
 site.local
 site.local.*
+!site.local.example
+# local gitleaks extension (real home suffix); see README
+.gitleaks.local.toml
 # RS1 and other flash dumps
 *.bin
 dumps/
+hardware/case/stl/
+hardware/case/png/
+rssi_cell_out.json

@@ -1,5 +1,8 @@
 repos:
-  - repo: https://github.com/gitleaks/gitleaks
-    rev: v8.21.2
+  - repo: local
     hooks:
       - id: gitleaks
+        name: gitleaks
+        entry: scripts/gitleaks-hook.sh
+        language: script
+        pass_filenames: false
