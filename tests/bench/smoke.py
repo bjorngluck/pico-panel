@@ -1,25 +1,23 @@
 """Phase 0 smoke. PLAN_v0.md D0: import network, blink Pin('LED'), never drive GP25.
 
-Wi-Fi comes from the gitignored site.local. Copy site_config.py onto the board first.
+Does not read site.local and does not join Wi-Fi.
 """
 
 import sys
 import time
 
-import site_config
-
 
 def main():
-    failed = False
+    import gc
+    import os
+
     boot_ms = time.ticks_ms()
     print("INFO boot_ms %d" % boot_ms)
-
-    cfg, err = site_config.require_site()
-    if cfg is None:
-        print("FAIL site_local %s" % err)
-        print("FAIL")
-        return 1
-    print("PASS site_local")
+    print("INFO uname %s" % (os.uname(),))
+    print("INFO freq %s" % (_freq(),))
+    print("INFO unique_id %s" % (_unique_id(),))
+    print("INFO mem_free %d" % gc.mem_free())
+    print("INFO statvfs %s" % (os.statvfs("/"),))
 
     try:
         import network  # noqa: F401
@@ -40,19 +38,21 @@ def main():
     print("PASS led")
     # D0: demos that drive GP25 are wrong on Pico 2 W. This script never constructs it.
     print("PASS gp25_untouched")
-
-    _wlan, ok = site_config.connect_wifi(cfg)
-    if ok:
-        print("PASS wifi_up")
-    else:
-        print("FAIL wifi_up")
-        failed = True
-
-    if failed:
-        print("FAIL")
-        return 1
     print("PASS")
     return 0
 
 
-sys.exit(main())
+def _freq():
+    import machine
+
+    return machine.freq()
+
+
+def _unique_id():
+    import machine
+
+    return machine.unique_id()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

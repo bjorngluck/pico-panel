@@ -254,7 +254,9 @@ Space behind the 86 x 57.2 board (Pico side) [EST, from dimension drawing scale]
 | 804050, 104060, 805060 | too big for the free zone, so a full layer behind everything | Yes in footprint (60 x 50 fits in 86 x 57) | ~31 to 35 mm. Must not cover the Pico antenna end |
 | 18650 in holder | behind everything along the 86 mm side, or in a desk stand foot / wedge | Yes along the long side | ~42 to 45 mm stacked; slim if the cell goes in a stand base |
 
-**Chosen cell (rev 8):** protected 1S LiPo **2800 mAh, 10.4 Wh, measured 79 x 57 x 4.9 mm**, with a JST PH 2.0 lead, polarity matched to the board silkscreen. It does not sit in the free zone beside the Pico. It has its own **80 x 58 x 6.5 mm pocket** under a **1.2 mm printed shelf**. Standoffs rise from the shelf. The pouch never takes screw load. Charge at the stock ~1.0 to 1.15 A is about 0.4C.
+**Chosen cell (rev 8):** 1S LiPo **2800 mAh, 10.4 Wh, measured 79 x 57 x 4.9 mm**, protection to be confirmed, with a JST PH 2.0 lead, polarity matched to the board silkscreen. It does not sit in the free zone beside the Pico. It has its own **80 x 58 x 6.5 mm pocket** under a **1.2 mm printed shelf**. Standoffs rise from the shelf. The pouch never takes screw load. Charge at the stock ~1.0 to 1.15 A is about 0.4C.
+
+Case v0 depth, front to back, pending stack-up review (sums to 32.9 mm, handheld 98.8 x 80.4 x 32.9 mm): front wall 2.0, foam 0.5, LCD 3.6 (measure), PCB 1.6, under board 15.0 (measure; headers plus Pico), air 0.5, shelf 1.2, cell pocket 6.5, back wall 2.0. A flush-soldered Pico is a phase 1 option and lands about 22 to 24 mm. The dock is 105.8 x 72 x 51.6 mm at 65 degrees.
 
 The earlier 103450 / ~2000 mAh "beside the Pico" fit is historical. A protected 18650 in a stand base remains an option only if this pouch is dropped.
 
@@ -262,7 +264,7 @@ The earlier 103450 / ~2000 mAh "beside the Pico" fit is historical. A protected 
 
 ## 5. Battery safety flags
 
-1. **No cell protection on the board.** Only reverse polarity protection (Q1) and the D1 Schottky. Use only cells with an integrated protection PCM (over-charge, over-discharge, over-current, short). For 18650 use a protected cell or a holder with a 1S protection board.
+1. **No cell protection on the board.** Only reverse polarity protection (Q1) and the D1 Schottky. Use only cells with an integrated protection PCM (over-charge, over-discharge, over-current, short). Protection on the chosen 2800 mAh cell is to be confirmed. For 18650 use a protected cell or a holder with a 1S protection board.
 2. **No NTC / temperature sensing.** ETA6096 has no TS pin; the charger only regulates its own die temperature (85 C). Li-ion should normally charge only between about 0 and 45 C and discharge between about -20 and 60 C (check the cell datasheet). A sealed case in sun or near a window can exceed 45 C. Mitigations: case vents near the cell, keep the cell away from the charger corner (bottom right), firmware warning using the RP2350 or ICM-20948 die temperature as a proxy (it cannot stop charging), or pick a cell with an internal thermal fuse/PTC.
 3. **1C charge on a 1000 mAh cell.** 1.0 to 1.15 A into 1000 mAh is ~1.1C. Many small pouch cells allow 0.5C standard, 1C max. Use 2000 mAh or larger, or raise R13.
 4. **No termination while running on board USB.** System load above 130 mA keeps the charger in CV at 4.2 V forever, no safety timer. Prefer powering a permanent wall panel from the Pico's USB, accept the ageing, or remove the cell for USB-only installs.
@@ -294,14 +296,15 @@ Context (decided 2026-10-17, updated rev 8): the primary build is a desk dock wi
 | Dock connector | 5-way magnetic pogo, 2.8 mm pitch, 11.2 mm pin span, 1.5 mm mounting holes. Keyed cradle lip so the handheld seats one way. |
 | Pogo pinout | GND, 5V, NC, 5V, GND. |
 | Acceptance | DK0, USB tester inline: under 0.1 V drop at 1 A. Otherwise fall back to a 2.54 mm 5-pin pogo with the same pinout. |
-| Data | No data on the dock. Power and dock sense only. |
+| Data | No data on the dock. Power and ground only. Dock sense is the GP27 divider on the 5 V rail, not a pogo contact. |
 | Dock sense | From the 5 V pogo rail through the GP27 divider, 5.1k (top) / 6.8k (bottom). Ratio 0.571 is a build-config value measured in DK0, not hardcoded. |
 | Phase 0 diode | 1N5822 reverse-block between the 5 V pogo rail and USB_5V, divider on the pogo side. |
-| v1 diode | LM66100 replaces the 1N5822. |
-| DK0 leakage | Undocked, USB in, 1N5822 warmed to about 50 C. ADC1 must stay under 0.5 V. If it fails, swap the divider to 510/680 (same 0.571 ratio) and retest. If VBUS lands under the charger's 4.53 V cut-back, accept slower charging until the LM66100 in v1. |
+| v1 diode | LM66100 replaces the 1N5822 in the same bay. About 0.45 W of diode heat near the cell is one reason. |
+| DK0 leakage | Undocked, USB in, 1N5822 warmed to about 50 C. ADC1 must stay under 0.5 V. If it fails, swap the divider to 510/680 (same 0.571 ratio) and retest. If USB_5V at the charger input (ETA6096 VIN) lands under the 4.53 V cut-back, accept slower charging until the LM66100 in v1. During the charge run, log ICM-20948 die temperature every 30 s alongside charge state, and touch-check the shelf above the bay (about 0.45 W). |
 | Cell | 1S LiPo 2800 mAh, 10.4 Wh, measured 79 x 57 x 4.9 mm, in an 80 x 58 x 6.5 mm pocket under a 1.2 mm printed shelf. Standoffs rise from the shelf. The pouch never takes screw load. |
 | Case fasteners | M2 heat-set inserts. |
 | Pick-up to wake, polled | ICM-20948 magnetometer powered down at boot. Accelerometer stays in low-power mode with wake-on-motion. While dimmed, firmware polls the interrupt status register over I2C every 250 ms (tunable). No IMU interrupt pin in v1. Deep sleep wake sources are the button and a dock-sense change only. |
+| Chin bay | The 1N5822 and the 5.1k/6.8k divider sit in a 20 x 12 x 7.1 mm bay on the handheld shelf beside the pogo. The divider taps the pogo rail ahead of the diode. The dock holds only the USB input. The LM66100 uses the same bay in v1. DK0 touch-checks the shelf above the bay during charge (about 0.45 W). Add a vent or a foam pad if it is warm. |
 | RTC | Out of v1 unless phase 0 shows NTP over 3 s. |
 
 ### 7.1 Dock contacts and current
@@ -313,7 +316,7 @@ Context (decided 2026-10-17, updated rev 8): the primary build is a desk dock wi
 | Contact rating | Rev 8 uses two 5 V and two GND pins (see 7.0) so the pair shares the ~1.1 A. The centre pin is NC. Rate each power pin at 1 A or more. Accept the 2.8 mm part only if DK0 drop at 1 A is under 0.1 V | [EST] |
 | Dock supply voltage | Must stay above the ETA6096 DPM threshold (4.53 V) at the pogo pads under ~1.1 A, or the charge current folds back. Use a 5.1 to 5.2 V supply and short, thick wiring | [DS] + [EST] |
 | Divider load on the dock | Rev 8: 5.1k + 6.8k = 11.9k, ~0.42 mA at 5 V, from the dock only. The 510/680 fallback is ~4.2 mA and is used only if DK0 hot leakage fails. Trivial either way | [EST] |
-| ESD | Pogo pads are exposed. The ETA6096 VIN has a 32 V standoff. GP27 is behind 5.6k, so a small TVS or 100 nF at the pin is cheap insurance | [DS] + [EST] |
+| ESD | Pogo pads are exposed. The ETA6096 VIN has a 32 V standoff. GP27 is behind 5.1k, so a small TVS or 100 nF at the pin is cheap insurance | [DS] + [EST] |
 
 ### 7.2 Back-feed when undocked
 
@@ -323,7 +326,7 @@ Context (decided 2026-10-17, updated rev 8): the primary build is a desk dock wi
 | Pico VBUS sense | On the Pico 2 W, VBUS sense is **WL_GPIO2 on the CYW43439** (not GPIO24; on the W, GPIO24 is the wireless SPI data/IRQ line). Because of D2 it **does not see dock power**, as expected. It only goes high when a cable is in the Pico's own USB port. D2 leakage on a hot day could lift VBUS by a few tens to a few hundred mV, well below a logic high in normal conditions | Pico 2 W DS + [SCH] + [EST] |
 | Battery back into USB_5V / pogo pads through the ETA6096 | The ETA6096 has an input OVP switch between VIN and PMID, and the datasheet gives only 20 uA quiescent at BAT (VBAT 3.6 V). There's no statement of a VIN back-drive path, so expect the pads to sit near 0 V when undocked on battery. The datasheet does not state reverse blocking explicitly, so **bench check: undocked, cell fitted, measure pogo 5V to GND (expect well under 0.5 V)** | [DS] + [EST] |
 | **Surprise: pads go live from a USB cable** | If a cable is plugged into the board micro USB, the pogo 5V pad sits at the full USB 5 V. If a cable is in the Pico's USB, it sits at ~4.6 V (through D2). A short across exposed pads (keys, a metal desk) then shorts the host port, through D2 in the second case. The divider also reads "docked" whenever a cable is plugged in | [SCH] |
-| Phase 0 part (rev 8) | **1N5822** reverse-block diode between the 5 V pogo rail and USB_5V, divider on the pogo side. A Schottky drop can put VBUS under the charger's 4.53 V cut-back; DK0 records that, and slower charging is accepted until v1. Leakage rises when the diode is hot: DK0 warms it to about 50 C, undocked with USB in, and requires ADC1 under 0.5 V. If that fails, swap the divider to 510/680 (same 0.571 ratio) and retest | [EST] |
+| Phase 0 part (rev 8) | **1N5822** reverse-block diode between the 5 V pogo rail and USB_5V, divider on the pogo side. A Schottky drop can put USB_5V at the charger input (ETA6096 VIN) under the 4.53 V cut-back; DK0 records that, and slower charging is accepted until v1. The diode is about 0.45 W while charging; DK0 touch-checks the shelf above the bay and logs ICM-20948 die temperature every 30 s with charge state. Leakage rises when the diode is hot: DK0 warms it to about 50 C, undocked with USB in, and requires ADC1 under 0.5 V. If that fails, swap the divider to 510/680 (same 0.571 ratio) and retest | [EST] |
 | v1 part | Replace the 1N5822 with an ideal diode (TI LM66100, 1.5 A, ~80 mOhm, SC-70), still with the divider on the pogo side. The pads stay dead unless docked, and the drop stays clear of the 4.53 V DPM | [EST] |
 
 ### 7.3 Dock sense pin: GP27 (I2S BCK), final
@@ -417,6 +420,8 @@ Address check on I2C1 (3.3 V side, plus the IMU behind the LSF0204):
 Case: reserve about **20 x 15 x 5 mm** for the RTC, e.g. in the free zone right of the Pico (1.9 / 4) next to the cell, away from the Pico antenna end. That size fits small PCF8563 / RV-3028 breakouts or a mini DS3231 "Pi" module. **The common DS3231 ZS-042 board (about 38 x 22 mm, with a CR2032 holder) does not fit that allowance.** It also has a charging diode/resistor feeding the coin cell, meant for LIR2032; with a non-rechargeable CR2032 that diode or resistor should be removed. Confirm the module type before reserving space.
 
 ## 8. Sources
+
+Cited datasheet sources are local only. They are not in the repo.
 
 - Waveshare Pico-Eval-Board wiki: https://www.waveshare.com/wiki/Pico-Eval-Board
 - Schematic: https://files.waveshare.com/upload/9/9e/Pico-Eval-Board.pdf

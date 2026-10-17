@@ -22,7 +22,7 @@ Non-goals for v1: full HA dashboard, cameras, maps, history graphs, voice or aud
 
 | Build | Power | Data source | Status |
 | --- | --- | --- | --- |
-| Dock + handheld (primary) | 2800 mAh protected cell always fitted, charges in the dock | bridge client | v1 target |
+| Dock + handheld (primary) | 2800 mAh cell always fitted (protection to be confirmed), charges in the dock | bridge client | v1 target |
 | Wall (option) | USB, no cell | bridge client | optional |
 | Bench | USB | bridge client with bench keys (SEC-14), or direct HA behind a build flag | development only |
 
@@ -142,7 +142,7 @@ The bridge is the crown jewel: it holds the HA, PiHerder and Grafana credentials
 2. Run the Waveshare `LCD_TEST.py` and `XPT2046_TEST.py` demos unchanged to prove the Pico 2 W works on this board.
 3. Measure:
    - free heap and largest block with Wi-Fi up,
-   - actual SPI clock via `print(spi)` (expected 37.5 MHz for a 60 MHz request),
+   - actual SPI clock via `print(spi)` (a 60 MHz demo request lands on 37.5 MHz; the phase 0 strip bench requests 18.75 MHz),
    - time to push a 100x100 region,
    - heap before and after a TLS handshake, and whether the rp2 build checks cert dates,
    - oversized frame test: send a frame over the cap, confirm close and reconnect, and that heap stays flat,
@@ -157,7 +157,7 @@ The bridge is the crown jewel: it holds the HA, PiHerder and Grafana credentials
    - Pairing: no key shows the pad; an expired or reused code is refused; 3 wrong codes void the live code; a valid code pairs.
    - Bench over production: flash the bench UF2 over a paired production panel, confirm no usable production key remains and the bridge got the revoke request.
    - Factory reset: KEY1 at boot wipes the key, calibration survives.
-   - DK0 dock sense: clean docked and undocked readings on GP27 (ADC). Record the 5.1k/6.8k ratio as build config. USB tester inline: the 2.8 mm magnetic pogo is accepted only under 0.1 V drop at 1 A, else fit the 2.54 mm 5-pin fallback. Phase 0 1N5822 leakage, undocked with USB in and the diode at about 50 C: ADC1 under 0.5 V, or swap to 510/680 and retest. VBUS under the 4.53 V cut-back means slower charging until the LM66100 in v1.
+   - DK0 dock sense: clean docked and undocked readings on GP27 (ADC). Record the 5.1k/6.8k ratio as build config. USB tester inline: the 2.8 mm magnetic pogo is accepted only under 0.1 V drop at 1 A, else fit the 2.54 mm 5-pin fallback. Phase 0 1N5822 leakage, undocked with USB in and the diode at about 50 C: ADC1 under 0.5 V, or swap to 510/680 and retest. USB_5V at the charger input (ETA6096 VIN) under the 4.53 V cut-back means slower charging until the LM66100 in v1. During the charge run, log ICM-20948 die temperature every 30 s alongside charge state (the measured shelf warmth check).
    - DK3 USB is not dock: undocked with a USB cable in the board micro USB, then in the Pico USB, `local:power.docked` stays false and the pogo pads stay dead (ADC1 under 0.5 V, same threshold as PG2; the 0.03 V figure is docked leakage error, not this limit).
    - RS1 Key wipe: pair, factory reset, dump all flash with `picotool save -a` over BOOTSEL (the attacker's path, works on a cased unit) and grep for the key bytes, expect zero hits.
    - PG2 back-feed: undocked with a cell fitted, the pogo 5 V pad reads well under 0.5 V.
@@ -167,15 +167,15 @@ Full pass and fail criteria: `firmware/PLAN_v0.md` sections 2.4, 3.4 and 5.2.
 ## 8. Hardware, case and power
 
 Dock + handheld (primary):
-- Handheld shell in PETG or ASA (not PLA near a charging cell). Front bezel window 73.44 x 48.96 mm, rear shell on the 77.80 x 49.00 mm hole pattern with M2 heat-set inserts. LDR window and vents near the cell. Recessed pinhole over BOOTSEL and a reachable Pico USB port, both on the dock-facing side. KEY1 (factory reset) as a recessed button on the bottom edge. A keyed cradle lip so the handheld seats one way.
-- Cell: protected 1S LiPo, 2800 mAh, 10.4 Wh, measured 79 x 57 x 4.9 mm. It sits in its own 80 x 58 x 6.5 mm pocket under a 1.2 mm printed shelf. Standoffs rise from the shelf. The pouch never takes screw load. Check polarity against the board silkscreen before first connection.
-- Dock: weighted cradle tilted about 20 degrees, its own USB input, supply 5.1 to 5.2 V (stays above the charger's 4.53 V DPM under about 1.1 A). Dock connector is a 5-way magnetic pogo (2.8 mm pitch, 11.2 mm pin span, 1.5 mm mounting holes). Pogo pinout: GND, 5V, NC, 5V, GND. No data on the dock. Accept this connector only if DK0 shows under 0.1 V drop at 1 A with a USB tester inline; otherwise fall back to a 2.54 mm 5-pin pogo with the same pinout. Dock sense is taken from the 5 V pogo rail through the GP27 divider.
+- Handheld shell in PETG or ASA (not PLA near a charging cell). Front bezel window 73.44 x 48.96 mm, rear shell on the 77.80 x 49.00 mm hole pattern with M2 heat-set inserts. LDR window and vents near the cell. Recessed pinhole over BOOTSEL and a reachable Pico USB port, both on the dock-facing side. KEY1 (factory reset) as a recessed button on the bottom edge. A keyed cradle lip so the handheld seats one way. Depth is about 33 mm in case v0, pending stack-up review (handheld 98.8 x 80.4 x 32.9 mm, dock 105.8 x 72 x 51.6 mm).
+- Cell: 1S LiPo, protection to be confirmed, 2800 mAh, 10.4 Wh, measured 79 x 57 x 4.9 mm. It sits in its own 80 x 58 x 6.5 mm pocket under a 1.2 mm printed shelf. Standoffs rise from the shelf. The pouch never takes screw load. Check polarity against the board silkscreen before first connection.
+- Dock: weighted cradle tilted about 65 degrees, its own USB input, supply 5.1 to 5.2 V (stays above the charger's 4.53 V DPM under about 1.1 A). Dock connector is a 5-way magnetic pogo (2.8 mm pitch, 11.2 mm pin span, 1.5 mm mounting holes). Pogo pinout: GND, 5V, NC, 5V, GND. No data on the dock. Accept this connector only if DK0 shows under 0.1 V drop at 1 A with a USB tester inline; otherwise fall back to a 2.54 mm 5-pin pogo with the same pinout. Dock sense is taken from the 5 V pogo rail through the GP27 divider.
 
 Wall (option): USB power, no cell. Rear-only USB entry, security Torx screws, no front button access. Lid tamper switch is optional (SEC-11, any free pin, not GP27 or GP14).
 
 Power manager (firmware, MVP core):
 - Dock sense (decided): GP27 read with the ADC, no board rework. Divider 5.1k over 6.8k from the 5 V pogo rail (ratio 0.571, about 2.86 V at 5.0 V, about 0.42 mA, drawn from the dock only). The ratio is a build-config value measured in DK0, not hardcoded. Reason: RP2350 A2 erratum E9 needs a pull-down of 8.2k or less (6.8k qualifies), and the ADC read avoids E9 too. GP27 goes straight to the PCM5101A BCK pin, a failsafe input rated to 3.9 V. Audio is permanently off on dock builds and firmware never starts audio output there. The buzzer stays on GP14. Bench test DK0 (section 7).
-- Reverse-block diode, phase 0: 1N5822 between the 5 V pogo rail and USB_5V inside the handheld, divider on the pogo side. v1 replaces it with the LM66100. DK0 measures 1N5822 leakage undocked with USB in, diode warmed to about 50 C; ADC1 must stay under 0.5 V. If hot leakage fails that limit, swap the divider to 510/680 (same 0.571 ratio) and retest. If VBUS lands under the charger's 4.53 V cut-back, accept slower charging until the LM66100 in v1.
+- Reverse-block diode, phase 0: 1N5822 between the 5 V pogo rail and USB_5V inside the handheld, divider on the pogo side. v1 replaces it with the LM66100. DK0 measures 1N5822 leakage undocked with USB in, diode warmed to about 50 C; ADC1 must stay under 0.5 V. If hot leakage fails that limit, swap the divider to 510/680 (same 0.571 ratio) and retest. If USB_5V at the charger input (ETA6096 VIN) lands under the 4.53 V cut-back, accept slower charging until the LM66100 in v1. The 1N5822 puts about 0.45 W of heat in the chin bay, next to the cell.
 - Board facts: the backlight is on by default (GP13 pulled up to VSYS), so firmware drives GP13 low first thing at boot. The board draws about 3 to 4 mA with the Pico asleep, so the 3.4 V cutoff only slows drain; the inline switch and cell protection still matter. The board has no charge status line, so dock sense is the primary signal; fuel gauge charge rate is a slow fallback. KEY1 (GP2) uses the internal pull-up. The light sensor (GP26) is polled only. No IMU interrupt pin in v1 (GP22 stays SD chip select).
 - Pick-up to wake, polled: at boot, power the ICM-20948 magnetometer down and run the accelerometer in low-power mode with wake-on-motion. While the screen is dimmed, firmware polls the interrupt status register over I2C every 250 ms (tunable). Deep sleep wake sources are the button and a dock-sense change only.
 - Termination rule: the charger only stops when total current falls under about 130 mA. When docked and near full (4.1 V or more, charge rate near 0), the backlight goes off or to 10 % or less (25 % is too close). After termination the panel runs on the cell and tops up at about 4.05 V.
@@ -186,20 +186,20 @@ Runtime, 2800 mAh (estimates scaled from the 2000 mAh table in HW_NOTES, bench c
 
 | State | Current | Runtime |
 | --- | --- | --- |
-| Screen full | ~205 mA | ~12 h |
-| Screen dimmed 25 % | ~103 mA | ~23 h |
+| Screen full | ~205 mA | ~11 h |
+| Screen dimmed 25 % | ~103 mA | ~22 h |
 | Screen off, Wi-Fi up | ~58 mA | ~41 h |
 
-About 2 days is still the practical ceiling with the screen on and Wi-Fi connected. Charge is about 1 A (about 0.4C on 2800 mAh), roughly 3 h.
+41 h is screen off with Wi-Fi up. Charge is about 1 A (about 0.4C on 2800 mAh), roughly 3 h.
 
 Battery safety:
-- The board has no cell protection, no thermistor, no charge status line and no power switch. Use protected cells only, add vents, add an inline switch in the battery lead, and rely on the firmware cutoff.
+- The board has no cell protection, no thermistor, no charge status line and no power switch. Use protected cells only (protection on the chosen cell is to be confirmed), add vents, add an inline switch in the battery lead, and rely on the firmware cutoff.
 - Charge only between 0 and 45 C. Keep the dock out of direct sun.
 
 ## 9. Roadmap
 
 - Phase 0: bench bring-up (section 7).
-- Phase 1: MVP (section 5), including dock and charge handling (dock detect, the termination rule, 3.4 V cutoff, fuel gauge) and the digit pad widget (built for pairing). Bridge phase 1: allow-list, pairing with the enrollment code, hashed panel key, bench key class, TLS with pinned CA, message size cap, per-panel rate limit, trimmed one-entity frames, config pull, logging. Enough to toggle lights from the handheld. Non-sensitive entities only.
+- Phase 1: MVP (section 5), including dock and charge handling (dock detect, the termination rule, 3.4 V cutoff, fuel gauge) and the digit pad widget (built for pairing). Bridge phase 1: allow-list, pairing with the enrollment code, hashed panel key, bench key class, TLS with pinned CA, message size cap, per-panel rate limit, trimmed one-entity frames, config pull, logging. Enough to toggle lights from the handheld. Non-sensitive entities only. Hardware in this phase: a flush-soldered Pico, with a handheld depth target of 24 mm or less. BOOTSEL and USB stay reachable, and RS1 recovery is unchanged. About 0.45 W of diode heat near the cell is a reason the LM66100 replaces the phase 0 1N5822 in v1.
 - Phase 2: more pages and scenes, LDR dimming, idle sleep, PIN flow (reuses the phase 1 digit pad), first case and dock print. Bridge phase 2: the PIN stack (nonce, argon2id, lockouts), alerts, encrypted backups, key rotation.
 - Sensitive gate (hard rule, section 6): no lock, alarm, garage or cover on any allow-list (enforced in bridge code) until the whole phase 2 PIN stack has shipped and passed security review.
 - Phase 3: PiHerder and Grafana as bridge plugins, repo ready to publish (clean full-history gitleaks scan first).
@@ -209,7 +209,7 @@ Battery safety:
 ## 10. Open questions for Björn
 
 1. One panel or several?
-2. How long must the handheld last off the dock? The fitted cell is 2800 mAh (about 12 h screen on, 23 h dimmed, 41 h screen off, estimates).
+2. How long must the handheld last off the dock? The fitted cell is 2800 mAh (about 11 h screen full, 22 h dimmed at 25 %, 41 h screen off with Wi-Fi up, estimates).
 3. Which always-on host runs the bridge?
 4. Does the bridge get its own repo or ship with the panel, and what language, and who builds it?
 5. Can you run the 15 minute bench check of both Waveshare demos on your board?

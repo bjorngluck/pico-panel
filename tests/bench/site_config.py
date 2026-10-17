@@ -27,6 +27,9 @@ def require_site(path="site.local"):
     cfg = load_site(path)
     if cfg is None:
         return None, "missing site.local"
+    for key in cfg:
+        if cfg[key].startswith("<"):
+            return None, "site.local placeholder " + key
     missing = []
     for key in REQUIRED:
         if not cfg.get(key):
@@ -43,6 +46,8 @@ def connect_wifi(cfg, timeout_ms=30000):
     import time
 
     wlan = network.WLAN(network.STA_IF)
+    wlan.disconnect()
+    wlan.active(False)
     wlan.active(True)
     if not wlan.isconnected():
         wlan.connect(cfg["wifi_ssid"], cfg["wifi_psk"])
@@ -56,6 +61,14 @@ def connect_wifi(cfg, timeout_ms=30000):
 
 def read_text(path):
     fh = open(path, "r")
+    try:
+        return fh.read()
+    finally:
+        fh.close()
+
+
+def read_bytes(path):
+    fh = open(path, "rb")
     try:
         return fh.read()
     finally:

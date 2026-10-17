@@ -1,14 +1,17 @@
-"""Phase 0 heap, TLS peak, and boot/wifi/NTP/TLS timings.
+"""Phase 0 heap, TLS, RSSI and boot/wifi/NTP/TLS timings.
 
 Thresholds from PLAN_v0.md:
 - 4.12 / M3: at least 60 KB free after TLS, largest block at least 16 KB
 - M3: TLS handshake peak under 40 KB
-- S4 plus R1 rev 8: ntp_ms over 3 s fails (RTC stays out of v1 unless phase 0 shows that)
+- NTP over 3 s is WARN ("RTC returns for display only"), not FAIL.
+  TLS still runs when NTP settime succeeded.
 
-TLS uses the throwaway bench CA named in site.local. No HA token is read or sent.
+The last line is one JSON object. It has no SSID, host or MAC.
+TLS uses the throwaway bench CA from site.local. No HA token is read or sent.
 """
 
 import gc
+import json
 import sys
 import time
 
@@ -18,6 +21,11 @@ FREE_MIN = 60 * 1024
 BLOCK_MIN = 16 * 1024
 TLS_PEAK_MAX = 40 * 1024 - 1
 NTP_LIMIT_MS = 3000
+NTP_WARN_TEXT = "RTC returns for display only"
+RSSI_DROP_DB = 6
+RSSI_N = 20
+RSSI_GAP_MS = 250
+RSSI_REF = "rssi_cell_out.json"
 
 
 def largest_free_block():
@@ -41,55 +49,109 @@ def largest_free_block():
     return best
 
 
-def tls_handshake(host, port, ca_pem):
-    import socket
-    import ssl
+def heap_now():
+    gc.collect()
+    return {"free": gc.mem_free(), "block": largest_free_block()}
+
+
+def mean(values):
+    total = 0
+    for value in values:
+        total += value
+    return total / len(values)
+
+
+def load_rssi_ref(path=RSSI_REF):
+    try:
+        fh = open(path, "r")
+    except OSError:
+        return None
+    try:
+        data = json.loads(fh.read())
+    finally:
+        fh.close()
+    return data.get("rssi_mean")
+
+
+def save_rssi_ref(rssi_mean, path=RSSI_REF):
+    fh = open(path, "w")
+    try:
+        fh.write(json.dumps({"rssi_mean": rssi_mean}))
+    finally:
+        fh.close()
+
+
+def rssi_state(label, rssi_mean, ref):
+    """WARN when cell_in is more than 6 dB worse than the cell_out reference."""
+    if label == "cell_in" and ref is not None and (ref - rssi_mean) > RSSI_DROP_DB:
+        return "WARN"
+    return "PASS"
+
+
+def tls_handshake(host, port, ca_pem, socket_mod=None, ssl_mod=None):
+    if socket_mod is None:
+        import socket as socket_mod
+    if ssl_mod is None:
+        import ssl as ssl_mod
 
     gc.collect()
     gc.disable()
     before = gc.mem_alloc()
     ok = False
     err = ""
+    sock = None
+    wrapped = None
+    heap_open = None
+    peak = 0
     try:
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        ctx.verify_mode = ssl.CERT_REQUIRED
-        ctx.load_verify_locations(cadata=ca_pem)
-        sock = socket.socket()
-        sock.settimeout(10)
-        sock.connect((host, port))
-        wrapped = ctx.wrap_socket(sock, server_hostname=host)
-        wrapped.close()
-        ok = True
-    except Exception as exc:
-        err = exc.__class__.__name__
-    peak = gc.mem_alloc() - before
-    gc.enable()
-    gc.collect()
-    return ok, peak, err
+        try:
+            ctx = ssl_mod.SSLContext(ssl_mod.PROTOCOL_TLS_CLIENT)
+            ctx.verify_mode = ssl_mod.CERT_REQUIRED
+            ctx.load_verify_locations(cadata=ca_pem)
+            sock = socket_mod.socket()
+            sock.settimeout(10)
+            addr = socket_mod.getaddrinfo(host, port)[0][-1]
+            sock.connect(addr)
+            wrapped = ctx.wrap_socket(sock, server_hostname=host)
+            ok = True
+        except Exception as exc:
+            err = exc.__class__.__name__
+        peak = gc.mem_alloc() - before
+        gc.enable()
+        if ok:
+            heap_open = heap_now()
+        return ok, peak, err, heap_open
+    finally:
+        if wrapped is not None:
+            try:
+                wrapped.close()
+            except Exception:
+                pass
+        if sock is not None:
+            try:
+                sock.close()
+            except Exception:
+                pass
 
 
-def main():
+def sample_rssi(wlan, n=RSSI_N, gap_ms=RSSI_GAP_MS):
+    vals = []
+    i = 0
+    while i < n:
+        vals.append(wlan.status("rssi"))
+        i += 1
+        if i < n:
+            time.sleep_ms(gap_ms)
+    return vals
+
+
+def run_session(cfg, ops):
     failed = False
-    boot_ms = time.ticks_ms()
+    boot_ms = ops["ticks_ms"]()
     print("INFO boot_ms %d" % boot_ms)
-    print("PASS boot_ms %d recorded" % boot_ms)
 
-    cfg, err = site_config.require_site()
-    if cfg is None:
-        print("FAIL site_local %s" % err)
-        print("FAIL")
-        return 1
-    print("PASS site_local")
-
-    gc.collect()
-    free_boot = gc.mem_free()
-    block_boot = largest_free_block()
-    print("INFO free_heap_boot %d" % free_boot)
-    print("INFO largest_block_boot %d" % block_boot)
-
-    wifi_start = time.ticks_ms()
-    _wlan, wifi_ok = site_config.connect_wifi(cfg)
-    wifi_ms = time.ticks_diff(time.ticks_ms(), wifi_start)
+    wlan, wifi_ok = ops["connect"](cfg)
+    wifi_ms = ops["wifi_ms"]
     print("INFO wifi_ms %d" % wifi_ms)
     if wifi_ok:
         print("PASS wifi_ms %d" % wifi_ms)
@@ -98,62 +160,86 @@ def main():
         failed = True
 
     ntp_ok = False
+    ntp_ms = -1
+    ntp_flag = "FAIL"
     if wifi_ok:
-        import ntptime
-
-        ntptime.host = cfg["ntp_host"]
-        ntp_start = time.ticks_ms()
-        try:
-            ntptime.settime()
-            ntp_ms = time.ticks_diff(time.ticks_ms(), ntp_start)
-        except Exception as exc:
-            ntp_ms = time.ticks_diff(time.ticks_ms(), ntp_start)
-            print("FAIL ntp_ms %s %d" % (exc.__class__.__name__, ntp_ms))
-            failed = True
+        ntp_ok, ntp_ms, ntp_flag = ops["ntp"](cfg)
+        print("INFO ntp_ms %d" % ntp_ms)
+        if ntp_flag == "WARN":
+            print("WARN ntp_ms %d %s" % (ntp_ms, NTP_WARN_TEXT))
+        elif ntp_flag == "PASS":
+            print("PASS ntp_ms %d <= %d" % (ntp_ms, NTP_LIMIT_MS))
         else:
-            print("INFO ntp_ms %d" % ntp_ms)
-            if ntp_ms > NTP_LIMIT_MS:
-                print("FAIL ntp_ms %d > %d" % (ntp_ms, NTP_LIMIT_MS))
-                failed = True
-            else:
-                print("PASS ntp_ms %d <= %d" % (ntp_ms, NTP_LIMIT_MS))
-                ntp_ok = True
+            print("FAIL ntp_ms %d" % ntp_ms)
+            failed = True
     else:
         print("FAIL ntp_ms skipped")
-        failed = True
 
     tls_ms = -1
+    tls_peak = None
+    heap_socket = None
     if ntp_ok:
         try:
-            ca_pem = site_config.read_text(cfg["ca_file"])
+            ca_pem = ops["read_ca"](cfg["ca_file"])
         except OSError:
             print("FAIL tls_ca missing")
             failed = True
-            ca_pem = ""
+            ca_pem = b""
         if ca_pem:
             port = int(cfg["endpoint_port"])
-            tls_start = time.ticks_ms()
-            ok, peak, tls_err = tls_handshake(cfg["endpoint"], port, ca_pem)
-            tls_ms = time.ticks_diff(time.ticks_ms(), tls_start)
+            tls_start = ops["ticks_ms"]()
+            ok, tls_peak, tls_err, heap_socket = ops["tls"](cfg["endpoint"], port, ca_pem)
+            tls_ms = ops["ticks_diff"](ops["ticks_ms"](), tls_start)
             print("INFO tls_ms %d" % tls_ms)
-            print("INFO tls_peak %d" % peak)
+            print("INFO tls_peak %s" % tls_peak)
+            if heap_socket is not None:
+                print("INFO heap_socket_open %s" % (heap_socket,))
             if ok:
                 print("PASS tls_ms %d" % tls_ms)
             else:
                 print("FAIL tls_ms %s %d" % (tls_err, tls_ms))
                 failed = True
-            if peak <= TLS_PEAK_MAX:
-                print("PASS tls_peak %d <= %d" % (peak, TLS_PEAK_MAX))
-            else:
-                print("FAIL tls_peak %d > %d" % (peak, TLS_PEAK_MAX))
+            if tls_peak is not None and tls_peak <= TLS_PEAK_MAX:
+                print("PASS tls_peak %d <= %d" % (tls_peak, TLS_PEAK_MAX))
+            elif tls_peak is not None:
+                print("FAIL tls_peak %d > %d" % (tls_peak, TLS_PEAK_MAX))
                 failed = True
     else:
         print("FAIL tls_ms skipped")
         failed = True
 
+    print(
+        "INFO timing boot_ms=%d wifi_ms=%d ntp_ms=%d tls_ms=%d"
+        % (boot_ms, wifi_ms, ntp_ms, tls_ms)
+    )
+
+    ops["blit"]()
+    heap_blit = ops["heap"]()
+    print("INFO heap_after_blit %s" % (heap_blit,))
+    ops["touch"]()
+    heap_touch = ops["heap"]()
+    print("INFO heap_after_touch %s" % (heap_touch,))
+
+    label = cfg.get("rssi_label", "")
+    ref = ops["load_ref"]()
+    if wifi_ok:
+        samples = ops["rssi"](wlan)
+        rssi_mean = mean(samples)
+        if label == "cell_out":
+            ops["save_ref"](rssi_mean)
+            ref = rssi_mean
+        flag = rssi_state(label, rssi_mean, ref)
+    else:
+        rssi_mean = None
+        flag = "FAIL"
+    print("INFO rssi_label %s" % label)
+    print("INFO rssi_mean %s" % rssi_mean)
+    if flag == "WARN":
+        print("WARN rssi %.2f is more than %d dB worse than %.2f" % (rssi_mean, RSSI_DROP_DB, ref))
+
     gc.collect()
-    free_after = gc.mem_free()
-    block_after = largest_free_block()
+    free_after = ops["mem_free"]()
+    block_after = ops["largest"]()
     print("INFO free_heap %d" % free_after)
     print("INFO largest_block %d" % block_after)
     if free_after >= FREE_MIN:
@@ -167,11 +253,111 @@ def main():
         print("FAIL largest_block %d < %d" % (block_after, BLOCK_MIN))
         failed = True
 
+    payload = {
+        "boot_ms": boot_ms,
+        "wifi_ms": wifi_ms,
+        "ntp_ms": ntp_ms,
+        "tls_ms": tls_ms,
+        "ntp": ntp_flag,
+        "rssi_label": label,
+        "rssi_mean": rssi_mean,
+        "rssi_ref": ref,
+        "rssi": flag,
+        "heap_socket_open": heap_socket,
+        "heap_after_blit": heap_blit,
+        "heap_after_touch": heap_touch,
+        "free_heap": free_after,
+        "largest_block": block_after,
+        "result": "FAIL" if failed else "PASS",
+    }
     if failed:
         print("FAIL")
+    else:
+        print("PASS")
+    print(json.dumps(payload))
+    if failed:
         return 1
-    print("PASS")
     return 0
 
 
-sys.exit(main())
+def _real_ntp(cfg):
+    import ntptime
+
+    ntptime.host = cfg["ntp_host"]
+    start = time.ticks_ms()
+    try:
+        ntptime.settime()
+    except Exception:
+        elapsed = time.ticks_diff(time.ticks_ms(), start)
+        return False, elapsed, "FAIL"
+    elapsed = time.ticks_diff(time.ticks_ms(), start)
+    if elapsed > NTP_LIMIT_MS:
+        return True, elapsed, "WARN"
+    return True, elapsed, "PASS"
+
+
+def main():
+    cfg, err = site_config.require_site()
+    if cfg is None:
+        print("FAIL site_local %s" % err)
+        print("FAIL")
+        return 1
+    if not cfg.get("rssi_label"):
+        print("FAIL site_local missing rssi_label")
+        print("FAIL")
+        return 1
+    print("PASS site_local")
+
+    wifi_box = {"ms": 0, "wlan": None}
+
+    def connect(cfg):
+        start = time.ticks_ms()
+        wlan, ok = site_config.connect_wifi(cfg)
+        wifi_box["ms"] = time.ticks_diff(time.ticks_ms(), start)
+        wifi_box["wlan"] = wlan
+        return wlan, ok
+
+    class Ops(dict):
+        pass
+
+    ops = {
+        "ticks_ms": time.ticks_ms,
+        "ticks_diff": time.ticks_diff,
+        "connect": connect,
+        "wifi_ms": 0,
+        "ntp": _real_ntp,
+        "read_ca": site_config.read_bytes,
+        "tls": tls_handshake,
+        "blit": _blit,
+        "touch": _touch,
+        "heap": heap_now,
+        "rssi": sample_rssi,
+        "load_ref": load_rssi_ref,
+        "save_ref": save_rssi_ref,
+        "mem_free": gc.mem_free,
+        "largest": largest_free_block,
+    }
+
+    def connect_and_stamp(cfg):
+        wlan, ok = connect(cfg)
+        ops["wifi_ms"] = wifi_box["ms"]
+        return wlan, ok
+
+    ops["connect"] = connect_and_stamp
+    return run_session(cfg, ops)
+
+
+def _blit():
+    import display_strip
+
+    display_strip.bench_once()
+
+
+def _touch():
+    import touch_raw
+
+    touch_raw.one_read()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -5,6 +5,9 @@ __pycache__/
 *.uf2
 build.local.*
 *.env
+*.pem
+*.key
+*.der
 secrets*.json
 # third-party downloads (fetch from vendor, see research/SOURCES.md)
 research/code.zip
@@ -21,3 +24,6 @@ site.local.*
 # RS1 and other flash dumps
 *.bin
 dumps/
+hardware/case/stl/
+hardware/case/png/
+rssi_cell_out.json
