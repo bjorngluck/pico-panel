@@ -1,0 +1,17 @@
+# secrets and per-panel builds (never commit)
+local/
+*.uf2
+build.local.*
+*.env
+secrets*.json
+# third-party downloads (fetch from vendor, see research/SOURCES.md)
+research/code.zip
+hardware/src/*.pdf
+# old revisions
+*.bak.md
+*.md.bak
+site.local
+site.local.*
+# RS1 and other flash dumps
+*.bin
+dumps/

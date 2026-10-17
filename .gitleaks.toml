@@ -1,0 +1,32 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "private-ipv4"
+description = "Private IPv4 address"
+regex = '''\b(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b'''
+
+[[rules]]
+id = "mac-address"
+description = "MAC address"
+regex = '''\b([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b'''
+
+[[rules]]
+id = "gps-coordinates"
+description = "Latitude, longitude pair"
+regex = '''-?\d{1,2}\.\d{4,},\s*-?\d{1,3}\.\d{4,}'''
+
+[[rules]]
+id = "wifi-ssid-psk"
+description = "Wi-Fi SSID or PSK assignment"
+regex = '''(?i)\b(ssid|psk|wifi_pass(word)?)\s*[:=]\s*["'][^"'<]{3,}["']'''
+
+[[rules]]
+id = "home-domain"
+description = "Home or internal domain"
+regex = '''(?i)\b[a-z0-9-]+\.(hacknow\.info|lan|home\.arpa|internal)\b'''
+
+[[rules]]
+id = "uf2-or-build-file"
+description = "Personalised images and build files"
+path = '''(\.uf2$|site\.local|build\.local)'''
