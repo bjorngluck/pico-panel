@@ -34,7 +34,7 @@ regex = '''(?i)\b(?:wifi_)?(?:ssid|psk|wifi_pass(?:word)?)\s*[:=]\s*["'][^"'<]{3
 [[rules]]
 id = "home-domain"
 description = "Home or internal domain"
-regex = '''(?i)\b[a-z0-9-]+\.(lan|home\.arpa|internal|local)\b'''
+regex = '''(?i)\b[a-z0-9-]+\.(?:lan|home\.arpa|internal|local)\b'''
 
 [[rules]]
 id = "mdns-local"
