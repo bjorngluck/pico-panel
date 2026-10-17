@@ -1,6 +1,6 @@
 # Pico Panel: Hardware Notes v0
 
-Status: groundwork for REQUIREMENTS_v0.md sections 4 and 9. Date: 2026-10-17.
+Status: groundwork for REQUIREMENTS_v0.md sections 4 and 9. Date: 2026-10-17 (rev 8: 5-way magnetic pogo, 2800 mAh pocket, phase 0 1N5822, polled pick-up wake, M2 inserts).
 No firmware in here. Everything is tagged:
 
 - **[SCH]** confirmed from the Waveshare schematic (Pico-Eval-Board.pdf, Altium export dated 2021-06-22, single sheet).
@@ -254,7 +254,9 @@ Space behind the 86 x 57.2 board (Pico side) [EST, from dimension drawing scale]
 | 804050, 104060, 805060 | too big for the free zone, so a full layer behind everything | Yes in footprint (60 x 50 fits in 86 x 57) | ~31 to 35 mm. Must not cover the Pico antenna end |
 | 18650 in holder | behind everything along the 86 mm side, or in a desk stand foot / wedge | Yes along the long side | ~42 to 45 mm stacked; slim if the cell goes in a stand base |
 
-**Recommended cell:** 1S LiPo **103450, ~2000 mAh, with built-in protection PCM and a JST PH 2.0 lead**, polarity matched to the board silkscreen. It fits beside the Pico without adding depth, charges at ~0.5C with the stock 160k ISET, and gives ~8 h screen-on or ~29 h screen-off with Wi-Fi. For a desk unit where depth does not matter, a protected 18650 3500 mAh in the stand base gives ~14 h / ~51 h.
+**Chosen cell (rev 8):** protected 1S LiPo **2800 mAh, 10.4 Wh, measured 79 x 57 x 4.9 mm**, with a JST PH 2.0 lead, polarity matched to the board silkscreen. It does not sit in the free zone beside the Pico. It has its own **80 x 58 x 6.5 mm pocket** under a **1.2 mm printed shelf**. Standoffs rise from the shelf. The pouch never takes screw load. Charge at the stock ~1.0 to 1.15 A is about 0.4C.
+
+The earlier 103450 / ~2000 mAh "beside the Pico" fit is historical. A protected 18650 in a stand base remains an option only if this pouch is dropped.
 
 ---
 
@@ -283,7 +285,24 @@ Space behind the 86 x 57.2 board (Pico side) [EST, from dimension drawing scale]
 
 ## 7. Dock and wake
 
-Context (decided 2026-10-17): the primary build is a desk dock with a lift-out handheld. The 2000 mAh protected 103450 cell is always fitted. The dock feeds 5 V through 3 pogo contacts (5V, GND, spare) into the board's USB_5V net (charger input). **Final (REQUIREMENTS_v1 rev 4):** the handheld detects the dock with a **5.6k (top) / 8.2k (bottom)** divider from pogo 5V (pogo side of the LM66100 ideal diode) to **GP27, read as ADC1**, which gives about 2.97 V. No board rework. Audio is never started on dock builds. The GP14 option and the 47k/68k values below are historical. A wall build (USB, no cell) stays optional.
+Context (decided 2026-10-17, updated rev 8): the primary build is a desk dock with a lift-out handheld. The 2800 mAh cell in section 4 is always fitted. The dock feeds 5 V into the board's USB_5V net (charger input) through the connector in 7.0. No board rework. Audio is never started on dock builds. The GP14 option, the 3-contact pogo, and the 47k/68k and 5.6k/8.2k dividers below are historical. A wall build (USB, no cell) stays optional.
+
+### 7.0 Rev 8 dock, diode, cell and wake
+
+| Item | Decision |
+| --- | --- |
+| Dock connector | 5-way magnetic pogo, 2.8 mm pitch, 11.2 mm pin span, 1.5 mm mounting holes. Keyed cradle lip so the handheld seats one way. |
+| Pogo pinout | GND, 5V, NC, 5V, GND. |
+| Acceptance | DK0, USB tester inline: under 0.1 V drop at 1 A. Otherwise fall back to a 2.54 mm 5-pin pogo with the same pinout. |
+| Data | No data on the dock. Power and dock sense only. |
+| Dock sense | From the 5 V pogo rail through the GP27 divider, 5.1k (top) / 6.8k (bottom). Ratio 0.571 is a build-config value measured in DK0, not hardcoded. |
+| Phase 0 diode | 1N5822 reverse-block between the 5 V pogo rail and USB_5V, divider on the pogo side. |
+| v1 diode | LM66100 replaces the 1N5822. |
+| DK0 leakage | Undocked, USB in, 1N5822 warmed to about 50 C. ADC1 must stay under 0.5 V. If it fails, swap the divider to 510/680 (same 0.571 ratio) and retest. If VBUS lands under the charger's 4.53 V cut-back, accept slower charging until the LM66100 in v1. |
+| Cell | 1S LiPo 2800 mAh, 10.4 Wh, measured 79 x 57 x 4.9 mm, in an 80 x 58 x 6.5 mm pocket under a 1.2 mm printed shelf. Standoffs rise from the shelf. The pouch never takes screw load. |
+| Case fasteners | M2 heat-set inserts. |
+| Pick-up to wake, polled | ICM-20948 magnetometer powered down at boot. Accelerometer stays in low-power mode with wake-on-motion. While dimmed, firmware polls the interrupt status register over I2C every 250 ms (tunable). No IMU interrupt pin in v1. Deep sleep wake sources are the button and a dock-sense change only. |
+| RTC | Out of v1 unless phase 0 shows NTP over 3 s. |
 
 ### 7.1 Dock contacts and current
 
@@ -291,9 +310,9 @@ Context (decided 2026-10-17): the primary build is a desk dock with a lift-out h
 | --- | --- | --- |
 | Where pogo 5V lands | Net USB_5V: ETA6096 VIN (C31 1 uF), CP2102N REGIN/VBUS, cathode of D2, board micro USB VBUS | [SCH] |
 | Pogo 5V current | Charger output is regulated to ~1.0 to 1.15 A total (cell + system, since the system hangs off VBAT). Input is about 1.14 A x 4.2 V / (0.9 x 5 V) = **~1.06 A**, plus a few mA for CP2102N and the divider | [EST] |
-| Contact rating | Use pogo pins rated 2 A or more for 5V and GND, or use the spare as a second 5V or GND to share current | [EST] |
+| Contact rating | Rev 8 uses two 5 V and two GND pins (see 7.0) so the pair shares the ~1.1 A. The centre pin is NC. Rate each power pin at 1 A or more. Accept the 2.8 mm part only if DK0 drop at 1 A is under 0.1 V | [EST] |
 | Dock supply voltage | Must stay above the ETA6096 DPM threshold (4.53 V) at the pogo pads under ~1.1 A, or the charge current folds back. Use a 5.1 to 5.2 V supply and short, thick wiring | [DS] + [EST] |
-| Divider load on the dock | 5.6k + 8.2k = 13.8k, ~0.36 mA at 5 V, from the dock only. Trivial | [EST] |
+| Divider load on the dock | Rev 8: 5.1k + 6.8k = 11.9k, ~0.42 mA at 5 V, from the dock only. The 510/680 fallback is ~4.2 mA and is used only if DK0 hot leakage fails. Trivial either way | [EST] |
 | ESD | Pogo pads are exposed. The ETA6096 VIN has a 32 V standoff. GP27 is behind 5.6k, so a small TVS or 100 nF at the pin is cheap insurance | [DS] + [EST] |
 
 ### 7.2 Back-feed when undocked
@@ -304,11 +323,12 @@ Context (decided 2026-10-17): the primary build is a desk dock with a lift-out h
 | Pico VBUS sense | On the Pico 2 W, VBUS sense is **WL_GPIO2 on the CYW43439** (not GPIO24; on the W, GPIO24 is the wireless SPI data/IRQ line). Because of D2 it **does not see dock power**, as expected. It only goes high when a cable is in the Pico's own USB port. D2 leakage on a hot day could lift VBUS by a few tens to a few hundred mV, well below a logic high in normal conditions | Pico 2 W DS + [SCH] + [EST] |
 | Battery back into USB_5V / pogo pads through the ETA6096 | The ETA6096 has an input OVP switch between VIN and PMID, and the datasheet gives only 20 uA quiescent at BAT (VBAT 3.6 V). There's no statement of a VIN back-drive path, so expect the pads to sit near 0 V when undocked on battery. The datasheet does not state reverse blocking explicitly, so **bench check: undocked, cell fitted, measure pogo 5V to GND (expect well under 0.5 V)** | [DS] + [EST] |
 | **Surprise: pads go live from a USB cable** | If a cable is plugged into the board micro USB, the pogo 5V pad sits at the full USB 5 V. If a cable is in the Pico's USB, it sits at ~4.6 V (through D2). A short across exposed pads (keys, a metal desk) then shorts the host port, through D2 in the second case. The divider also reads "docked" whenever a cable is plugged in | [SCH] |
-| Fix if wanted | Put an ideal diode (e.g. TI LM66100, 1.5 A, ~80 mOhm, SC-70) or a P-FET ideal diode between pogo 5V and USB_5V inside the handheld, with the divider on the pogo side. The pads are then dead unless docked, the dock sense becomes true dock detection, and the drop is small enough to stay clear of the 4.53 V DPM. A plain Schottky would drop 0.3 to 0.45 V and push USB_5V toward UVLO/DPM, so don't use one | [EST] |
+| Phase 0 part (rev 8) | **1N5822** reverse-block diode between the 5 V pogo rail and USB_5V, divider on the pogo side. A Schottky drop can put VBUS under the charger's 4.53 V cut-back; DK0 records that, and slower charging is accepted until v1. Leakage rises when the diode is hot: DK0 warms it to about 50 C, undocked with USB in, and requires ADC1 under 0.5 V. If that fails, swap the divider to 510/680 (same 0.571 ratio) and retest | [EST] |
+| v1 part | Replace the 1N5822 with an ideal diode (TI LM66100, 1.5 A, ~80 mOhm, SC-70), still with the divider on the pogo side. The pads stay dead unless docked, and the drop stays clear of the 4.53 V DPM | [EST] |
 
 ### 7.3 Dock sense pin: GP27 (I2S BCK), final
 
-**Decided:** GP27 on ADC1, 5.6k/8.2k. The GP14 analysis below is kept for history only; that rework is dropped.
+**Decided (rev 8):** GP27 on ADC1, 5.1k/6.8k, ratio measured in DK0 and stored as build config (7.0). The 5.6k/8.2k figures in the rest of this section are the previous pass. The GP14 analysis below is kept for history only; that rework is dropped.
 
 **GP14 path (historical, dropped) [SCH]:** GP14 = net BEEP -> **R29 1 kOhm** -> base of **Q2 S8050** (NPN). **R31 10 kOhm** from base to GND. Emitter to GND. Collector to buzzer **B1** pin 2, B1 pin 1 to 3V3. Nothing else is on GP14 (schematic net BEEP and the Waveshare pinout image).
 
@@ -330,12 +350,13 @@ Context (decided 2026-10-17): the primary build is a desk dock with a lift-out h
 
 **Decision: GP27.** No soldering, the buzzer stays, and the DAC is safe with it. Firmware never starts I2S/PIO audio on dock builds. The GP14 + R29 rework is dropped.
 
-### 7.4 VIH check and divider values (final: 5.6k/8.2k)
+### 7.4 VIH check and divider values (current: 5.1k/6.8k, see 7.0; 5.6k/8.2k is the previous pass)
 
 - RP2350, IOVDD = 3.3 V (RP2350 datasheet, table 1436): **VIH min 2.0 V**, VIL max 0.8 V, hysteresis 0.2 V. FT pads (GP14) take up to 5.5 V with IOVDD powered and 3.63 V without. 2.96 V gives ~0.96 V margin above VIH on either pin. Without the LM66100, a cable in the Pico USB would give 2.72 V and false-read as docked; with it on the pogo side, the divider sees no USB power. [DS]
 - **RP2350-E9 (A2 stepping only):** a Bank 0 pad with its input buffer on, sitting between VIL and VIH, can source ~120 uA and hold itself near 2.2 V. Only a pull of **8.2 kOhm or lower** overcomes it. The earlier 47k/68k proposal had a 27.8k Thevenin resistance, so on an A2 chip the pin can **stick high after undocking** while the voltage decays through 0.8 to 2.0 V. [DS]
   - Check the chip marking on the Pico 2 W (RP2350A0A2 vs A0A4). A4 is not affected by E9.
-  - **Chosen for any chip: 5.6k top / 8.2k bottom**: 5 V x 8.2 / 13.8 = 2.97 V, Thevenin 3.3k, 0.36 mA from the dock only (nothing from the cell when undocked).
+  - **Previous pass: 5.6k top / 8.2k bottom**: 5 V x 8.2 / 13.8 = 2.97 V, Thevenin 3.3k, 0.36 mA from the dock only.
+  - **Current (rev 8): 5.1k top / 6.8k bottom**: 5 V x 6.8 / 11.9 = 2.86 V, ratio 0.571, Thevenin about 2.9k, 0.42 mA from the dock only. Bottom 6.8k is still under the 8.2k E9 limit. Firmware stores the ratio DK0 measures and does not hardcode 6.8/11.9. Fallback if hot 1N5822 leakage fails DK0: **510 / 680 ohm**, same 0.571 ratio.
   - Reading GP27 as an ADC disables the input buffer, so E9 doesn't apply in ADC mode. In digital/IRQ mode it does.
 
 ### 7.5 Wake sources
@@ -344,8 +365,8 @@ Context (decided 2026-10-17): the primary build is a desk dock with a lift-out h
 | --- | --- | --- | --- | --- |
 | Touch | GP17 | XPT2046 PENIRQ, active low, R7 100k pull-up to 3V3 | Works as a wake/edge source if the XPT2046 is left in power-down with PENIRQ enabled between reads | [SCH] |
 | KEY1 | GP2 | SW1 to GND, **no external pull-up** | Needs the internal pull-up (pull-ups are not affected by E9) | [SCH] |
-| Dock / undock | GP27 (ADC1, final) | 5.6k/8.2k divider from pogo 5V, pogo side of the LM66100 | Both edges are useful: dock = power present, undock = wake the screen / switch to battery mode | [SCH] + 7.3 |
-| IMU motion | ICM-20948 INT | **Not wired by default.** INT reaches GP22 only via R12 (NC). Fitting R12 means removing R14, and that **kills the SD card**: GP22 is SD_D3 and also the SPI mode CS | Alternatives: poll the IMU over I2C on a timer, or fly-wire INT (1.8 V side, via LSF0204 B2) to a freed pin such as GP3 or GP28 | [SCH] + demo code |
+| Dock / undock | GP27 (ADC1, final) | 5.1k/6.8k divider from the 5 V pogo rail, pogo side of the phase 0 1N5822 (7.0) | Both edges are useful: dock = power present, undock = wake the screen / switch to battery mode. Deep sleep may use this edge | [SCH] + 7.0 |
+| Pick-up | ICM-20948 accel, polled | **No IMU interrupt pin in v1.** INT still reaches GP22 only via R12 (NC). Fitting R12 means removing R14, and that **kills the SD card** | v1: power the magnetometer down at boot, leave the accel in low-power wake-on-motion, and poll the interrupt status register over I2C every 250 ms (tunable) while dimmed. Deep sleep wake sources are the button and a dock-sense change only. A fly-wire of INT stays out of v1 | [SCH] + demo code |
 | LDR | GP26 (ADC0) | R8 photoresistor + R9 10k | **Not a wake source**: analog only, no comparator. Poll it on a timer | [SCH] |
 | RESET | RUN | SW2 | Hard reset, not a wake | [SCH] |
 
@@ -369,10 +390,11 @@ The system is fed from the charger output (USB_5V -> ETA6096 -> VBAT -> D1 -> VS
 - **Wake sources configurable:** touch (GP17), KEY1 (GP2), dock/undock (GP27, see 7.3), timer, and later RTC alarm (7.8) or IMU motion (needs a fly-wire, 7.5). Each can be enabled or disabled in config.
 - Docked overrides: when docked, follow the charger termination rule (7.6). Wi-Fi may stay up because power comes from the dock while charging, but after termination the panel runs from the cell again.
 
-### 7.8 Optional later: RTC (not phase 1)
+### 7.8 RTC (out of v1 unless phase 0 shows NTP over 3 s)
 
 | Item | Detail |
 | --- | --- |
+| v1 | **Out of v1** unless phase 0 shows NTP over 3 s. The rows below are the design to use only if that measurement brings it back |
 | Purpose | Keeps time across resets and through a flat main cell, so schedule windows (7.7) work before the first NTP sync. **NTP is still required for TLS** and stays the source of truth; the RTC is only a fallback and is set from NTP on each sync |
 | Bus | I2C1 on the 3.3 V side: GP6 (SDA) / GP7 (SCL), 3V3 and GND from the Pico header (pins 9, 10, 36, 38), alongside the MAX17048 |
 | Backup | Needs its own coin cell or supercap. A flat main cell means no 3V3 at all |

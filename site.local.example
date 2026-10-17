@@ -1,0 +1,10 @@
+# Copy to site.local (gitignored). Bench scripts in tests/bench read it.
+# Placeholders only. Point ca_file at a throwaway bench CA PEM.
+# Do not put an HA token in this file or on the board.
+
+wifi_ssid=<wifi-ssid>
+wifi_psk=<wifi-psk>
+endpoint=<bench-host>
+endpoint_port=443
+ntp_host=<ntp-host>
+ca_file=bench-ca.pem
