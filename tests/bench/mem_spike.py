@@ -82,17 +82,25 @@ def save_rssi_ref(rssi_mean, path=RSSI_REF):
 
 
 def rssi_state(label, rssi_mean, ref):
-    """WARN when cell_in is more than 6 dB worse than the cell_out reference."""
-    if label == "cell_in" and ref is not None and (ref - rssi_mean) > RSSI_DROP_DB:
+    """WARN when cell_in or cased is more than 6 dB worse than cell_out."""
+    if label in ("cell_in", "cased") and ref is not None and (ref - rssi_mean) > RSSI_DROP_DB:
         return "WARN"
     return "PASS"
 
 
-def tls_handshake(host, port, ca_pem, socket_mod=None, ssl_mod=None):
+def tls_handshake(host, port, ca_pem, socket_mod=None, ssl_mod=None, on_open=None, ticks_ms=None, ticks_diff=None):
+    """Handshake, then optional heap probe while the socket is still open.
+
+    The returned elapsed time stops before on_open. on_open is the heap probe.
+    """
     if socket_mod is None:
         import socket as socket_mod
     if ssl_mod is None:
         import ssl as ssl_mod
+    if ticks_ms is None:
+        ticks_ms = time.ticks_ms
+    if ticks_diff is None:
+        ticks_diff = time.ticks_diff
 
     gc.collect()
     gc.disable()
@@ -103,6 +111,7 @@ def tls_handshake(host, port, ca_pem, socket_mod=None, ssl_mod=None):
     wrapped = None
     heap_open = None
     peak = 0
+    t0 = ticks_ms()
     try:
         try:
             ctx = ssl_mod.SSLContext(ssl_mod.PROTOCOL_TLS_CLIENT)
@@ -116,11 +125,12 @@ def tls_handshake(host, port, ca_pem, socket_mod=None, ssl_mod=None):
             ok = True
         except Exception as exc:
             err = exc.__class__.__name__
+        elapsed = ticks_diff(ticks_ms(), t0)
         peak = gc.mem_alloc() - before
         gc.enable()
-        if ok:
-            heap_open = heap_now()
-        return ok, peak, err, heap_open
+        if ok and on_open is not None:
+            heap_open = on_open()
+        return ok, peak, err, heap_open, elapsed
     finally:
         if wrapped is not None:
             try:
@@ -147,10 +157,14 @@ def sample_rssi(wlan, n=RSSI_N, gap_ms=RSSI_GAP_MS):
 
 def run_session(cfg, ops):
     failed = False
+    heap_start = ops["heap"]()
+    print("INFO heap_start %s" % (heap_start,))
     boot_ms = ops["ticks_ms"]()
     print("INFO boot_ms %d" % boot_ms)
 
     wlan, wifi_ok = ops["connect"](cfg)
+    heap_wifi = ops["heap"]()
+    print("INFO heap_wifi %s" % (heap_wifi,))
     wifi_ms = ops["wifi_ms"]
     print("INFO wifi_ms %d" % wifi_ms)
     if wifi_ok:
@@ -188,8 +202,13 @@ def run_session(cfg, ops):
         if ca_pem:
             port = int(cfg["endpoint_port"])
             tls_start = ops["ticks_ms"]()
-            ok, tls_peak, tls_err, heap_socket = ops["tls"](cfg["endpoint"], port, ca_pem)
-            tls_ms = ops["ticks_diff"](ops["ticks_ms"](), tls_start)
+            result = ops["tls"](cfg["endpoint"], port, ca_pem)
+            outer_ms = ops["ticks_diff"](ops["ticks_ms"](), tls_start)
+            ok, tls_peak, tls_err, heap_socket = result[0], result[1], result[2], result[3]
+            if len(result) >= 5 and result[4] is not None:
+                tls_ms = result[4]
+            else:
+                tls_ms = outer_ms
             print("INFO tls_ms %d" % tls_ms)
             print("INFO tls_peak %s" % tls_peak)
             if heap_socket is not None:
@@ -258,11 +277,14 @@ def run_session(cfg, ops):
         "wifi_ms": wifi_ms,
         "ntp_ms": ntp_ms,
         "tls_ms": tls_ms,
+        "tls_peak": tls_peak,
         "ntp": ntp_flag,
         "rssi_label": label,
         "rssi_mean": rssi_mean,
         "rssi_ref": ref,
         "rssi": flag,
+        "heap_start": heap_start,
+        "heap_wifi": heap_wifi,
         "heap_socket_open": heap_socket,
         "heap_after_blit": heap_blit,
         "heap_after_touch": heap_touch,
@@ -278,6 +300,11 @@ def run_session(cfg, ops):
     if failed:
         return 1
     return 0
+
+
+def _real_tls(host, port, ca):
+    """Timed handshake, then the heap probe while the socket is still open."""
+    return tls_handshake(host, port, ca, on_open=heap_now)
 
 
 def _real_ntp(cfg):
@@ -327,7 +354,7 @@ def main():
         "wifi_ms": 0,
         "ntp": _real_ntp,
         "read_ca": site_config.read_bytes,
-        "tls": tls_handshake,
+        "tls": _real_tls,
         "blit": _blit,
         "touch": _touch,
         "heap": heap_now,

@@ -2,6 +2,8 @@
 
 Status: **draft, not printed, not fit-checked against real parts.** Every file compiles in OpenSCAD 2021.01 with no warnings. All numbers marked MEASURE are guesses: print `fit_coupon` first, then measure the real parts and update `params.scad`.
 
+The production shell has no BOOTSEL pinhole and no open Pico USB; only bench_build keeps them.
+
 ## Files
 
 | File | What it is |
@@ -9,9 +11,10 @@ Status: **draft, not printed, not fit-checked against real parts.** Every file c
 | `params.scad` | Every dimension, in one place. Tags: [WIKI] from the Waveshare drawing, [DS] from a datasheet, MEASURE for guesses |
 | `lib.scad` | Shared modules (outline, teardrop holes, port cuts) |
 | `handheld_front.scad` | Front bezel: display window with lip, 4 seam bosses with M2 inserts, LDR window |
-| `handheld_back.scad` | `part="back"`: back shell with the cell pocket, the chin block (pogo socket + 2 magnets), ports, vents, BOOTSEL pinhole. `part="shelf"`: the 1.2 mm cell shelf with the 4 board standoffs |
+| `handheld_back.scad` | `part="back"`: back shell with the cell pocket, the chin pad (pogo window, 2 M2 countersunk holes and 2 hex nut traps, pogo fitted from the inside), ports, vents, BOOTSEL pinhole. `part="shelf"`: the 1.2 mm cell shelf with the 4 board standoffs |
 | `dock.scad` | `part="dock"`: desk cradle. `part="cover"`: electronics bay cover. `part="preview"`: dock with the handheld envelope |
 | `fit_coupon.scad` | Fit test coupon |
+| `shelf_closeup.scad` | Preview only: round 3 close ups of the gauge bay and the chin perfboard pocket |
 | `assembly.scad` | Preview only: whole stack with dummy board, LCD, Pico, cell and gauge, optional section cut |
 | `render.sh` | Re-renders every STL and PNG |
 | `stl/` | `handheld_front.stl`, `handheld_back.stl`, `handheld_shelf.stl`, `dock.stl`, `dock_cover.stl`, `fit_coupon.stl` (all in print orientation) |
@@ -19,10 +22,10 @@ Status: **draft, not printed, not fit-checked against real parts.** Every file c
 
 ## Overall size (from the STLs)
 
-- Handheld, assembled: **98.8 x 80.4 x 32.9 mm** (W x H x D).
-- Dock: **105.8 x 72.0 x 51.6 mm** (W x D x H), handheld at 65 deg from horizontal.
+- Handheld, assembled: **103.8 x 81.2 x 35.2 mm** (W x H x D). Was 98.8 x 80.4 x 32.9 before the 2026-10-24 caliper pass (glass 5.5 not 3.6, Pico zone 15.4 not 15.0, top gap 2.0 not 1.2).
+- Dock: **110.8 x 72.0 x 51.1 mm** (W x D x H), handheld at 65 deg from horizontal.
 - The cell costs **7.7 mm of depth** (6.5 mm pocket + 1.2 mm shelf). Without a cell the same stack is about 25.2 mm deep. That's arithmetic, not a modelled no-cell variant.
-- The cell also costs height. The pouch (57 mm) is nearly as tall as the board (57.2 mm), and it would cover the Pico BOOTSEL button, so the pocket is shifted about 15 mm toward the dock edge. That's what sets the 18 mm chin under the board. The chin also holds the pogo, magnets and the reverse-block bay, so a no-cell build would still need about 11 mm of it, roughly 7 mm shorter overall.
+- The cell also costs height. The pouch (57 mm) is nearly as tall as the board (57.2 mm), and it would cover the Pico BOOTSEL button, so the pocket is shifted about 15 mm toward the dock edge. That's what sets the 18 mm chin under the board. The chin also holds the pogo and the reverse-block bay, so a no-cell build would still need about 11 mm of it, roughly 7 mm shorter overall.
 
 ## How it goes together
 
@@ -34,9 +37,10 @@ Stack from the front: bezel plate (2.0) / 0.5 mm foam on the LCD frame / LCD 3.6
 - **Seam:** 4 x M2 x 8 screws go in from the back through counterbores (about 20 mm deep, so use a long driver) into heat-set inserts in the bezel bosses. A 1.5 mm tongue on the back shell locates the bezel. The seam is at Z = -1.0, just behind the PCB.
 - **Void stickers:** 9 mm round recess over the bottom-left seam screw. 14 x 10 mm recess over the BOOTSEL pinhole on the back. 15 x 8 mm recess on the top face over the Pico USB opening.
 - **Ports:** board micro USB and Pico micro USB share one opening in the top edge. It's open down from the seam so the Pico USB, which sticks out about 2.4 mm, can drop in. Also on the top edge: microSD slot with a finger scoop, and the audio jack. Light sensor: a 3 mm front window plus a 6 x 4 mm side slot, right end. KEY1 and RESET: paperclip holes in the bottom edge with 6 mm guide sleeves (recessed, so the dock can't press them). BOOTSEL: 1.4 mm pinhole through the back wall, with a tube that bypasses the cell pocket.
+- **`bench_build` (params.scad, default true):** the BOOTSEL pinhole, its sticker and the open Pico USB notch exist only in the bench build. Production shell (`bench_build=false`): no external BOOTSEL or USB access. Recovery means opening the 4 seam screws. The Pico USB notch becomes a blind pocket with a 0.8 mm outer skin (`prod_usb_skin`, check against the measured receptacle overhang). The board micro USB stays open in both builds because it is the charging input.
 - **Vents:** 13 slots in the back wall and the shelf, in the band above the Pico. That's outside the cell pocket.
-- **Chin, left to right (front view):** magnet, pogo socket, magnet, then the reverse-block bay (20 x 12 mm, 7.1 mm clear height under the RESET sleeve). It sits on the shelf, so the shelf separates it from the pouch. Phase 0 it takes the 1N5822 (DO-201AD, 5.3 x 9.5 mm, lying flat with bent leads) plus the 5.1k/6.8k divider. In v1 the LM66100 board goes into the same bay. The diode sits between the pogo 5V rail and the board USB_5V, with the divider on the pogo side, so a USB cable in the board can't make the exposed pogo pads live. The MAX17048 bay (26 x 18.4) is on the shelf under the board's low-part zone, next to the battery header. A 16 x 3 mm lead slot in the shelf brings the cell lead up to the gauge.
-- **Dock:** solid hull cradle with a 0.5 mm per side socket. A 45 deg key fills the back-bottom corner and matches a 4 mm chamfer on the handheld, so the handheld only seats screen-forward. Male pogo and 2 magnet pockets are in the socket floor. A vertical wire hole and a groove lead to a bottom-open bay (24 x 15 mm, 45 deg gable roof) for the micro USB breakout and wiring only (no diode in the dock). Micro USB input is on the rear face. A cover plate is held by 2 M2 screws into inserts, plus 4 recesses for 10 mm rubber feet.
+- **Chin, left to right (front view):** pogo socket (magnets are built into the pogo halves), then the reverse-block bay (20 x 12 mm, 7.1 mm clear height under the RESET sleeve). It sits on the shelf, so the shelf separates it from the pouch. Phase 0 it takes the 1N5822 (DO-201AD, 5.3 x 9.5 mm, lying flat with bent leads) plus the 5.1k/6.8k divider. In v1 the LM66100 board goes into the same bay. The diode sits between the pogo 5V rail and the board USB_5V, with the divider on the pogo side, so a USB cable in the board can't make the exposed pogo pads live. The MAX17048 bay is on the shelf under the board's low-part zone (see Changed 2026-10-24 round 3). A 6 x 14 mm lead slot in the shelf, over the lead end of the cell pocket, brings the cell lead up.
+- **Dock:** solid hull cradle with a 0.5 mm per side socket. A 45 deg key fills the back-bottom corner and matches a 4 mm chamfer on the handheld, so the handheld only seats screen-forward. The male pogo sits in the socket floor and uses the same mount as the handheld: it goes in from below through a straight stadium tunnel that runs along the pogo axis out of the dock bottom, so the half goes in with its wires already soldered and the tunnel is the wire exit. 2 M2 x 6 countersunk screws go in flush from the socket floor into M2 nuts in hex traps that are reached up the same tunnel from below. A vertical wire hole and a groove lead to a bottom-open bay (24 x 15 mm, 45 deg gable roof) for the micro USB breakout and wiring only (no diode in the dock). Micro USB input is on the rear face. A cover plate is held by 2 M2 screws into inserts, plus 4 recesses for 10 mm rubber feet.
 
 ## Parts list (per handheld + dock)
 
@@ -47,8 +51,9 @@ Printed: handheld_front, handheld_back, handheld_shelf, dock, dock_cover (fit_co
 | 6 | M2 heat-set insert, 3.5 mm OD, about 4 mm long (4 bezel, 2 dock cover) |
 | 4 | M2 x 8 socket or pan head (seam) |
 | 2 | M2 x 5 or 6 countersunk or pan head (dock cover) |
-| 1 pair | NDE3D 5-way magnetic pogo, 2.8 mm pitch (female in the handheld, male in the dock), epoxy or 4 x M1.4 self tappers |
-| 4 | 6 x 3 mm disc magnets (2 per side, opposite poles facing out), CA or epoxy |
+| 1 pair | NDE3D 5-way magnetic pogo, 2.8 mm pitch (female in the handheld, male in the dock), magnets built in |
+| 4 | M2 x 6 countersunk, 90 deg (ISO 7046 / DIN 965, head 3.8), 2 per pogo half. M2 x 8 also fits |
+| 4 | M2 hex nut, 4.0 across flats, 1.6 thick (ISO 4032), 2 per pogo half |
 | 1 | Adafruit MAX17048 #5580 + 2 short JST PH 2.0 leads |
 | 1 | Reverse-block part in the handheld chin bay: 1N5822 for phase 0, LM66100 board for v1 (never both), plus the 5.1k/6.8k divider on the pogo side. Bay max 20 x 12 x 7 mm |
 | 1 | micro USB breakout for the dock (max 16 x 14 mm) |
@@ -75,9 +80,13 @@ Heat-set inserts in PETG: iron at about **240 to 250 C** (start at 240), straigh
 
 1. Insert boss: insert goes in straight at 240 to 250 C, no bulging, an M2 x 8 pulls tight. Pin stub: does the 2.0 mm pin fit the board hole (`stand_pin_d`)?
 2. Cell corner: put the pouch corner in, drop the shelf tab on top. It must not touch the pouch, and there should be about 1.6 mm above it.
-3. Pogo wall: the female socket drops into the recess with its face about 0.3 mm below the wall face (`pogo_f_recess`). The magnet pushes in and sits flush. Mark the pole.
+3. Pogo mount: solder 4 wires to a female pogo first, push it face first into the tunnel from the inside until the ears sit on the shoulder, and check the face sits about 0.2 mm proud of the outer face (`pogo_f_recess`). Drop an M2 nut into each hex trap (flat toward the pogo), then drive 2 M2 x 6 countersunk screws from the outside. Check: the heads sit flush or just under the surface, each nut flat lands on its ear tip (about 0.85 mm overlap), the pogo does not move when you push on the pins, and the wires leave straight through the tunnel. Do not drill the ears: the hole is 1.6 mm from the body end, so a 2.1 mm hole leaves about 0.2 mm at the tip and it will crack.
 
-## MEASURE list (every guessed parameter)
+## Measured 2026-10-24
+
+Board, screen, cell and pogo were measured with calipers on 2026-10-24 (see `MEASURED.md`). Every changed line in `params.scad` is tagged `measured 2026-10-24`. Magnets are built into the pogo halves, so the separate disc magnets and their pockets are gone. The shelf standoffs now stop on the board's own 4.2 mm M2.5 standoffs. The bezel has a glass locating rim with a flex tab relief, and the front LDR window is gone (the LDR faces out the side slot). Still open: gauge board with plugs, diode and leads, pogo ear width, board standoff outer size, SD opening height, plug diameter for the jack.
+
+## MEASURE list (original guesses, see above for what is now measured)
 
 | Parameter (params.scad) | Guess | Measure this |
 | --- | --- | --- |
@@ -101,7 +110,7 @@ Heat-set inserts in PETG: iron at about **240 to 250 C** (start at 240), straigh
 | `pogo_f_depth`, `pogo_m_depth` | 5, 6 | body depth of each half (face to back) |
 | `pogo_stroke`, `pogo_m_face` | 1.0, 0 | pin travel; set `pogo_m_face` so the pins compress about half the stroke when seated |
 | `pogo_body_w` | 4.0 | confirm 4 mm on both halves |
-| `mag_d`, `mag_t` | 6, 3 | real magnet size |
+| `mag_d`, `mag_t` | 6, 3 | unused since the magnets are built into the pogo halves |
 | `max_brd` | 25.4 x 17.8 x 6 | MAX17048 board height with both JST PH plugs fitted |
 | `usbin_brd` | 16 x 14 | the micro USB breakout you use |
 | `diode`, `aux_bay` | 9.5 x 5.3, 20 x 12 | your 1N5822 body and bent-lead length, and the divider layout, fit the chin bay |
@@ -115,10 +124,40 @@ Heat-set inserts in PETG: iron at about **240 to 250 C** (start at 240), straigh
 - The charger inductor sits over the cell area (the board layout forces it). The vents are on the far band. Watch the cell temperature while it charges in the dock.
 - **Charge path drop (one diode only):** the only reverse-block part in the path is the one in the handheld bay. With the phase 0 1N5822 it drops about 0.4 to 0.5 V at 1 A. Add pogo and cable losses and a 5.1 V dock supply can land under the charger's 4.53 V DPM, and the charge current folds back. Measure the voltage at USB_5V under charge. A 5.25 V supply fixes it for phase 0. The v1 LM66100 replaces the 1N5822 in the same bay and drops under 0.1 V. The 1N5822 also dissipates about 0.45 W in the chin while charging, so check it isn't warming the cell through the shelf.
 - The paperclip holes for KEY1 and RESET have 6 mm guides and about 12 mm of free reach. Aim at the actuators is unverified.
-- The pogo mount holes go through the body, so screw heads would sit on the mating face. Epoxy is the default and the pilots are optional.
-- This v0 matches the current brief: M2 inserts, 79 x 57 x 4.9 pouch, 5-way pogo, 65 deg dock, handheld about 33 mm deep pending stack-up review.
+- Pogo mount (both halves): held by 2 M2 nuts that overlap the ear tips by about 0.85 mm, not by screws through the ears. If the overlap proves too small on the coupon, the fallback is to bump `pogo_scr_dx` down or switch to a washer under each nut. The handheld tunnel roof and the ear seat bridge about 26 mm in X; print and check the coupon first. In the dock the shoulder and nut seats are small 65 deg overhangs, and the tunnel opening in the dock bottom is only partly under the cover plate.
+- Docs mismatch: REQUIREMENTS_v1 still says M2.5 inserts, a 103450 cell beside the Pico, 3 pogo contacts and a 20 deg dock. This v0 follows the current brief: M2 inserts, 79 x 57 x 4.9 pouch, 5-way pogo, 65 deg.
 - There's no inline battery switch in the model. HW notes recommend one; it would need a slot in the chin.
 
 ## Re-render
 
 `./render.sh` (needs `openscad`; on a headless box also `xvfb-run`).
+
+## Changed 2026-10-24
+- Screen window centred left to right in the shell: board 3.0 from the left inner wall, 8.0 from the right (end_gap_r), outer width 98.8 to 103.8. Assert in params.scad checks the centring.
+- Pogo ears are the full 4.0 body width (measured): outline is one 25.9 x 4.0 stadium. Body length 20.2 is still an estimate.
+
+## Changed 2026-10-24 (round 3 measurements)
+- Pogo body length measured 20.1, model keeps 20.2.
+- Board standoffs measured 5.5 OD with a female back end. The shelf standoffs are 5.5 to match. The locating pin is now a straight 1.9 mm pin with a 0.3 mm tip chamfer (it used to taper over the whole column and was only about 1.36 mm at the standoff face).
+- Pico header top end is flush with the PCB top edge, so the Pico top edge sits 0.1 past the board edge (was 0.5). BOOTSEL pinhole and the cell pocket moved 0.4 toward the dock edge. The Pico USB tip stays at the measured 1.8.
+- microSD opening 3.5 tall, centred on the measured 2.5 slot.
+- Audio jack hole 7.5 round with a 0.8 x 45 deg chamfer on the outside.
+- MAX17048 gauge bay, measured 22.19 x 25.53 x 7.18 with both plugs: 0.5 clearance per side, 6 mm cable bend room past each plug end, two 1.2 mm rails under the PCB so the 4 wire joints clear the shelf, and corner fences. It sits on the shelf under the board, between the cell PCM end and the Pico. Top of the gauge is 3.3 mm under the lowest board parts. Hold it with foam tape on the rails.
+- Reverse-block perfboard (15 x 25 x 1.6, 1N5822 5.0 x 8.88 plus the divider) gets a pocket in the chin, right of the pogo block: a slot wall at the left end, a ledge plus a snap clip at the right end, side tabs. Board sits 3.0 above the shelf. Tilt the left end into the slot, press the right end past the clip. Keep the outer hole column at each short end free of solder, and keep the tall parts above the first hole row near the RESET sleeve.
+- Cell lead slot moved to the lead end of the pocket with a relief in the end strip, so the leads bend straight up. Default lead end is LEFT (front view), set by `cell_lead_end`.
+- Case size unchanged.
+
+## Changed 2026-10-24 (round 4: pogo fitting order)
+- The handheld pogo now goes in from the inside with its 4 wires already soldered. The outer wall keeps a window the size of the pogo body, and the ears seat on a 1.7 mm shoulder behind it, so the magnet pull goes into the wall. The pogo drops into a slot open at the top of the chin block, slides out into the window, and a printed clamp (`part="clamp"`, `stl/pogo_clamp.stl`) goes over it with 2 M1.4 x 6 self tappers into the block cheeks. The clamp legs press on the ears, and the gap between them is the wire channel, so the wires leave toward the perfboard without being pinched.
+- The old outside pocket, its M1.2 pilots and the 2.5 mm wire slot are gone from the handheld.
+- Dock: the male half stays top fitted, but the pocket now has a tail relief (15.2 x 4.3 x 3) and the wire hole is 6 mm (was 5). Pre-soldered tails used to hit the pocket floor. Thread the free wire ends down the hole into the bay, seat the pogo, screw it, then solder the other ends at the micro USB breakout in the bay. No soldering happens at the pogo inside the dock.
+- Fit coupon pogo test is now the inside slot plus a real clamp.
+- New `pogo_closeup.scad` and `png/r4_*.png` close ups. Outer case size unchanged.
+
+## Changed 2026-10-24 (round 5: simple 2 screw pogo mount)
+- Same mount in the handheld and the dock: a plain stadium window with the face 0.2 proud, a 1.7 shoulder for the ears, and a straight stadium tunnel behind it that the pogo goes in through, wires already soldered. The tunnel is also the wire exit.
+- Fixing: 2 M2 x 6 countersunk screws, heads flush on the outside, into M2 hex nuts in traps on the inside. Countersink 4.0 at 90 deg over a 2.4 clearance hole, head about 0.1 under the surface. Hex trap 4.2 across flats (4.0 + 0.2), 1.8 deep (1.6 + 0.2), corner along the print Z so it needs no support.
+- The screws do not go through the ears. The ear holes are 23.42 apart, so each centre is only 1.61 from the body end: an M2 head or nut (3.8 to 4.0) would hit the body by about 0.4 mm, and a 2.1 mm hole leaves about 0.2 mm at the ear tip. The screws sit 14.1 from the pogo centre instead, just past each ear tip, and each nut overlaps its ear tip by about 0.85 mm and clamps it against the shoulder. No drilling.
+- Removed: the printed clamp (`part="clamp"`, `stl/pogo_clamp.stl`), the top-open slot, the M1.4 and M1.2 screws, the dock tail relief and the separate 6 mm dock wire hole (the dock tunnel replaces both: it is the pogo outline plus clearance, so the soldered wires follow the body straight out). The dock pogo is now fitted from below.
+- Walls: countersink to window 1.85, countersink to nut trap 1.9, trap to pad top 2.58, pad side 1.3, nut to pogo body back 1.9. No clash with the perfboard, the gauge or the cell (checked with CGAL intersections).
+- Fit coupon pogo test is the same window, tunnel, countersinks and nut traps. New close ups: `png/r5_pogo_outside.png`, `png/r5_pogo_inside.png`. Outer case size unchanged.

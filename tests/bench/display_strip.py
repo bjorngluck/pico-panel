@@ -5,7 +5,8 @@ A 37.5 MHz run is an INFO sweep only. Strip median of 20 over 20 ms fails.
 Eight strips (full 480x320) over 150 ms fails.
 
 Visual check (on the board): eight colour bars and a 1 px white border,
-origin top left. See tests/bench/README.md.
+origin top left. One 480x40 buffer is filled and blitted eight times.
+Backlight GP13 is driven high. See tests/bench/README.md.
 """
 
 import sys
@@ -66,7 +67,7 @@ def write_data_buf(spi, dc, cs, buf):
 
 
 def init_display(spi, dc, cs, rst, sleep_ms):
-    """LCD_TEST.py:63-125, plus GP13 held low before reset."""
+    """LCD_TEST.py:63-125. The caller turns GP13 on for the bars."""
     rst.value(1)
     sleep_ms(5)
     rst.value(0)
@@ -112,8 +113,8 @@ def _put_px(buf, x, y, colour):
     buf[off + 1] = colour & 0xFF
 
 
-def fill_bars(y0):
-    """One 480x40 strip of colour bars plus a 1 px border on the full frame."""
+def fill_bars(buf, y0):
+    """Fill the one 480x40 strip buffer. The same buffer is reused for every strip."""
     colours = (
         rgb565(255, 0, 0),
         rgb565(0, 255, 0),
@@ -126,7 +127,6 @@ def fill_bars(y0):
     )
     bar_w = WIDTH // len(colours)
     white = rgb565(255, 255, 255)
-    buf = bytearray(STRIP_BYTES)
     row = 0
     while row < STRIP_H:
         y = y0 + row
@@ -191,7 +191,7 @@ def time_us(ticks_us, ticks_diff, fn):
 def run_display(spi, dc, cs, rst, tp_cs, bl, sleep_ms, ticks_us, ticks_diff, reinit):
     """Drive the panel. reinit(baud) returns an SPI whose str() shows that rate."""
     failed = False
-    bl.value(0)
+    bl.value(1)
     tp_cs.value(1)
     cs.value(1)
     text = str(spi)
@@ -200,16 +200,13 @@ def run_display(spi, dc, cs, rst, tp_cs, bl, sleep_ms, ticks_us, ticks_diff, rei
     print("INFO baud %s" % baud)
 
     init_display(spi, dc, cs, rst, sleep_ms)
-    strips = []
-    y = 0
-    while y < HEIGHT:
-        strips.append(fill_bars(y))
-        y += STRIP_H
+    bl.value(1)
+    buf = bytearray(STRIP_BYTES)
+    fill_bars(buf, 0)
 
     samples = []
     n = 0
     while n < MEDIAN_N:
-        buf = strips[0]
         samples.append(time_us(ticks_us, ticks_diff, lambda: blit_strip(spi, dc, cs, 0, buf)))
         n += 1
     med = median(samples)
@@ -222,8 +219,10 @@ def run_display(spi, dc, cs, rst, tp_cs, bl, sleep_ms, ticks_us, ticks_diff, rei
 
     def full():
         i = 0
-        while i < len(strips):
-            blit_strip(spi, dc, cs, i * STRIP_H, strips[i])
+        while i < 8:
+            y = i * STRIP_H
+            fill_bars(buf, y)
+            blit_strip(spi, dc, cs, y, buf)
             i += 1
 
     full_us = time_us(ticks_us, ticks_diff, full)
@@ -247,14 +246,17 @@ def bench_once():
     """One init plus one strip blit, for the mem_spike heap checkpoint."""
     from machine import Pin, SPI
 
-    bl = Pin(BL, Pin.OUT, value=0)
+    bl = Pin(BL, Pin.OUT, value=1)
     tp_cs = Pin(TP_CS, Pin.OUT, value=1)
     cs = Pin(LCD_CS, Pin.OUT, value=1)
     dc = Pin(DC, Pin.OUT, value=1)
     rst = Pin(RST, Pin.OUT, value=1)
     spi = SPI(1, baudrate=BAUD, sck=Pin(SCK), mosi=Pin(MOSI), miso=Pin(MISO))
     init_display(spi, dc, cs, rst, time.sleep_ms)
-    blit_strip(spi, dc, cs, 0, fill_bars(0))
+    bl.value(1)
+    buf = bytearray(STRIP_BYTES)
+    fill_bars(buf, 0)
+    blit_strip(spi, dc, cs, 0, buf)
     tp_cs.value(1)
     cs.value(1)
     return spi
@@ -263,7 +265,7 @@ def bench_once():
 def main():
     from machine import Pin, SPI
 
-    bl = Pin(BL, Pin.OUT, value=0)
+    bl = Pin(BL, Pin.OUT, value=1)
     tp_cs = Pin(TP_CS, Pin.OUT, value=1)
     cs = Pin(LCD_CS, Pin.OUT, value=1)
     dc = Pin(DC, Pin.OUT, value=1)

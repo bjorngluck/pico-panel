@@ -17,9 +17,9 @@ jobs:
           fetch-depth: 0
       - name: refuse tracked bin and dumps
         run: |
-          hits=$(git ls-files | grep -E '(^|/)[^/]*\.bin$|(^|/)dumps/' || true)
+          hits=$(git ls-files | grep -iE '(^|/)[^/]*\.(bin|uf2)$|(^|/)dumps/' || true)
           if [ -n "$hits" ]; then
-            echo "refusing tracked .bin or dumps/ path:"
+            echo "refusing tracked .bin, .uf2 or dumps/ path:"
             echo "$hits"
             exit 1
           fi

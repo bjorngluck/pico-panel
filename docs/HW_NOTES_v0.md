@@ -203,6 +203,7 @@ Example: 2000 mAh in state A: 2000 x 0.85 = 1700 mAh / 205 mA = 8.3 h.
 | --- | --- | --- | --- | --- | --- | --- |
 | 1000 mAh pouch | 850 mAh | 4.1 h | 8.3 h | 14.7 h | 34 h | 10.4 h |
 | 2000 mAh pouch | 1700 mAh | 8.3 h | 16.5 h | 29.3 h | 68 h | 20.8 h |
+| 2800 mAh pouch | 2380 mAh | 11.6 h | 23.1 h | 41.0 h | 95 h | 29.1 h |
 | 3000 mAh pouch | 2550 mAh | 12.4 h | 24.8 h | 44.0 h | 102 h | 31.2 h |
 | 18650 3000 mAh | 2550 mAh | 12.4 h | 24.8 h | 44.0 h | 102 h | 31.2 h |
 | 18650 3500 mAh | 2975 mAh | 14.5 h | 28.9 h | 51.3 h | 119 h | 36.4 h |
@@ -297,14 +298,14 @@ Context (decided 2026-10-17, updated rev 8): the primary build is a desk dock wi
 | Pogo pinout | GND, 5V, NC, 5V, GND. |
 | Acceptance | DK0, USB tester inline: under 0.1 V drop at 1 A. Otherwise fall back to a 2.54 mm 5-pin pogo with the same pinout. |
 | Data | No data on the dock. Power and ground only. Dock sense is the GP27 divider on the 5 V rail, not a pogo contact. |
-| Dock sense | From the 5 V pogo rail through the GP27 divider, 5.1k (top) / 6.8k (bottom). Ratio 0.571 is a build-config value measured in DK0, not hardcoded. |
+| Dock sense | Stays on GP27. From the 5 V pogo rail through the divider, 5.1k (top) / 6.8k (bottom). Firmware reads GP27 as a digital input with pull-down and debounce. ADC is optional. Ratio 0.571 is a build-config value measured in DK0, not hardcoded. GP22 is the SD card CS and is never used. |
 | Phase 0 diode | 1N5822 reverse-block between the 5 V pogo rail and USB_5V, divider on the pogo side. |
 | v1 diode | LM66100 replaces the 1N5822 in the same bay. About 0.45 W of diode heat near the cell is one reason. |
-| DK0 leakage | Undocked, USB in, 1N5822 warmed to about 50 C. ADC1 must stay under 0.5 V. If it fails, swap the divider to 510/680 (same 0.571 ratio) and retest. If USB_5V at the charger input (ETA6096 VIN) lands under the 4.53 V cut-back, accept slower charging until the LM66100 in v1. During the charge run, log ICM-20948 die temperature every 30 s alongside charge state, and touch-check the shelf above the bay (about 0.45 W). |
+| DK0 leakage | Undocked, USB in, 1N5822 warmed to about 50 C. GP27 stays under 0.8 V (logic low). If it fails, swap the divider to 510/680 (same 0.571 ratio) and retest. If USB_5V at the charger input (ETA6096 VIN) lands under the 4.53 V cut-back, accept slower charging until the LM66100 in v1. During the charge run, a probe thermometer on the shelf over the diode bay is read every 30 s (or touch-checked). Stop charging if the shelf goes above about 45 C. ICM-20948 die temperature is logged every 30 s next to charge state as case-wide context only. |
 | Cell | 1S LiPo 2800 mAh, 10.4 Wh, measured 79 x 57 x 4.9 mm, in an 80 x 58 x 6.5 mm pocket under a 1.2 mm printed shelf. Standoffs rise from the shelf. The pouch never takes screw load. |
 | Case fasteners | M2 heat-set inserts. |
 | Pick-up to wake, polled | ICM-20948 magnetometer powered down at boot. Accelerometer stays in low-power mode with wake-on-motion. While dimmed, firmware polls the interrupt status register over I2C every 250 ms (tunable). No IMU interrupt pin in v1. Deep sleep wake sources are the button and a dock-sense change only. |
-| Chin bay | The 1N5822 and the 5.1k/6.8k divider sit in a 20 x 12 x 7.1 mm bay on the handheld shelf beside the pogo. The divider taps the pogo rail ahead of the diode. The dock holds only the USB input. The LM66100 uses the same bay in v1. DK0 touch-checks the shelf above the bay during charge (about 0.45 W). Add a vent or a foam pad if it is warm. |
+| Chin bay | The 1N5822 and the 5.1k/6.8k divider sit in a 20 x 12 x 7.1 mm bay on the handheld shelf beside the pogo. The divider taps the pogo rail ahead of the diode. The dock holds only the USB input. The LM66100 uses the same bay in v1. DK0 uses a probe thermometer on the shelf over the diode bay during charge (about 0.45 W) and stops charging above about 45 C. Add a vent or a foam pad if it is warm. |
 | RTC | Out of v1 unless phase 0 shows NTP over 3 s. |
 
 ### 7.1 Dock contacts and current
@@ -326,12 +327,12 @@ Context (decided 2026-10-17, updated rev 8): the primary build is a desk dock wi
 | Pico VBUS sense | On the Pico 2 W, VBUS sense is **WL_GPIO2 on the CYW43439** (not GPIO24; on the W, GPIO24 is the wireless SPI data/IRQ line). Because of D2 it **does not see dock power**, as expected. It only goes high when a cable is in the Pico's own USB port. D2 leakage on a hot day could lift VBUS by a few tens to a few hundred mV, well below a logic high in normal conditions | Pico 2 W DS + [SCH] + [EST] |
 | Battery back into USB_5V / pogo pads through the ETA6096 | The ETA6096 has an input OVP switch between VIN and PMID, and the datasheet gives only 20 uA quiescent at BAT (VBAT 3.6 V). There's no statement of a VIN back-drive path, so expect the pads to sit near 0 V when undocked on battery. The datasheet does not state reverse blocking explicitly, so **bench check: undocked, cell fitted, measure pogo 5V to GND (expect well under 0.5 V)** | [DS] + [EST] |
 | **Surprise: pads go live from a USB cable** | If a cable is plugged into the board micro USB, the pogo 5V pad sits at the full USB 5 V. If a cable is in the Pico's USB, it sits at ~4.6 V (through D2). A short across exposed pads (keys, a metal desk) then shorts the host port, through D2 in the second case. The divider also reads "docked" whenever a cable is plugged in | [SCH] |
-| Phase 0 part (rev 8) | **1N5822** reverse-block diode between the 5 V pogo rail and USB_5V, divider on the pogo side. A Schottky drop can put USB_5V at the charger input (ETA6096 VIN) under the 4.53 V cut-back; DK0 records that, and slower charging is accepted until v1. The diode is about 0.45 W while charging; DK0 touch-checks the shelf above the bay and logs ICM-20948 die temperature every 30 s with charge state. Leakage rises when the diode is hot: DK0 warms it to about 50 C, undocked with USB in, and requires ADC1 under 0.5 V. If that fails, swap the divider to 510/680 (same 0.571 ratio) and retest | [EST] |
+| Phase 0 part (rev 8) | **1N5822** reverse-block diode between the 5 V pogo rail and USB_5V, divider on the pogo side. A Schottky drop can put USB_5V at the charger input (ETA6096 VIN) under the 4.53 V cut-back; DK0 records that, and slower charging is accepted until v1. The diode is about 0.45 W while charging; DK0 reads a probe thermometer on the shelf over the bay every 30 s and stops charging above about 45 C. ICM-20948 die temperature is logged every 30 s with charge state as case-wide context only. Leakage rises when the diode is hot: DK0 warms it to about 50 C, undocked with USB in, and requires GP27 under 0.8 V (logic low). If that fails, swap the divider to 510/680 (same 0.571 ratio) and retest | [EST] |
 | v1 part | Replace the 1N5822 with an ideal diode (TI LM66100, 1.5 A, ~80 mOhm, SC-70), still with the divider on the pogo side. The pads stay dead unless docked, and the drop stays clear of the 4.53 V DPM | [EST] |
 
 ### 7.3 Dock sense pin: GP27 (I2S BCK), final
 
-**Decided (rev 8):** GP27 on ADC1, 5.1k/6.8k, ratio measured in DK0 and stored as build config (7.0). The 5.6k/8.2k figures in the rest of this section are the previous pass. The GP14 analysis below is kept for history only; that rework is dropped.
+**Decided (rev 8, sense read updated):** GP27 stays the dock sense pin, 5.1k/6.8k, ratio measured in DK0 and stored as build config (7.0). Firmware reads it as a digital input with pull-down and debounce. ADC on ADC1 is optional. GP22 is the SD card CS and is never used. The 5.6k/8.2k figures in the rest of this section are the previous pass. The GP14 analysis below is kept for history only; that rework is dropped.
 
 **GP14 path (historical, dropped) [SCH]:** GP14 = net BEEP -> **R29 1 kOhm** -> base of **Q2 S8050** (NPN). **R31 10 kOhm** from base to GND. Emitter to GND. Collector to buzzer **B1** pin 2, B1 pin 1 to 3V3. Nothing else is on GP14 (schematic net BEEP and the Waveshare pinout image).
 
@@ -360,7 +361,7 @@ Context (decided 2026-10-17, updated rev 8): the primary build is a desk dock wi
   - Check the chip marking on the Pico 2 W (RP2350A0A2 vs A0A4). A4 is not affected by E9.
   - **Previous pass: 5.6k top / 8.2k bottom**: 5 V x 8.2 / 13.8 = 2.97 V, Thevenin 3.3k, 0.36 mA from the dock only.
   - **Current (rev 8): 5.1k top / 6.8k bottom**: 5 V x 6.8 / 11.9 = 2.86 V, ratio 0.571, Thevenin about 2.9k, 0.42 mA from the dock only. Bottom 6.8k is still under the 8.2k E9 limit. Firmware stores the ratio DK0 measures and does not hardcode 6.8/11.9. Fallback if hot 1N5822 leakage fails DK0: **510 / 680 ohm**, same 0.571 ratio.
-  - Reading GP27 as an ADC disables the input buffer, so E9 doesn't apply in ADC mode. In digital/IRQ mode it does.
+  - The docked test is the digital input, so the 6.8k bottom resistor stays (it is under the 8.2k E9 limit) and firmware also enables the internal pull-down, then debounces. An ADC reading is optional. Reading GP27 as an ADC disables the input buffer, so E9 does not apply in ADC mode. In digital mode the strong pull-down is what holds the pin.
 
 ### 7.5 Wake sources
 
@@ -368,7 +369,7 @@ Context (decided 2026-10-17, updated rev 8): the primary build is a desk dock wi
 | --- | --- | --- | --- | --- |
 | Touch | GP17 | XPT2046 PENIRQ, active low, R7 100k pull-up to 3V3 | Works as a wake/edge source if the XPT2046 is left in power-down with PENIRQ enabled between reads | [SCH] |
 | KEY1 | GP2 | SW1 to GND, **no external pull-up** | Needs the internal pull-up (pull-ups are not affected by E9) | [SCH] |
-| Dock / undock | GP27 (ADC1, final) | 5.1k/6.8k divider from the 5 V pogo rail, pogo side of the phase 0 1N5822 (7.0) | Both edges are useful: dock = power present, undock = wake the screen / switch to battery mode. Deep sleep may use this edge | [SCH] + 7.0 |
+| Dock / undock | GP27 (digital input, pull-down, debounce; ADC optional) | 5.1k/6.8k divider from the 5 V pogo rail, pogo side of the phase 0 1N5822 (7.0). GP22 is SD card CS and is never used | Both edges are useful: dock = power present, undock = wake the screen / switch to battery mode. Deep sleep may use this edge | [SCH] + 7.0 |
 | Pick-up | ICM-20948 accel, polled | **No IMU interrupt pin in v1.** INT still reaches GP22 only via R12 (NC). Fitting R12 means removing R14, and that **kills the SD card** | v1: power the magnetometer down at boot, leave the accel in low-power wake-on-motion, and poll the interrupt status register over I2C every 250 ms (tunable) while dimmed. Deep sleep wake sources are the button and a dock-sense change only. A fly-wire of INT stays out of v1 | [SCH] + demo code |
 | LDR | GP26 (ADC0) | R8 photoresistor + R9 10k | **Not a wake source**: analog only, no comparator. Poll it on a timer | [SCH] |
 | RESET | RUN | SW2 | Hard reset, not a wake | [SCH] |

@@ -10,13 +10,24 @@ The throwaway bench CA is `local/bench-ca.pem` (gitignored). `ca_file` in `site.
 
 NTP over 3 s prints `WARN` and `RTC returns for display only`. TLS still runs when the NTP set succeeded.
 
-## Run
+The production build disables the UART REPL console. Only bench_build keeps it. These scripts run on the bench image.
+
+`scripts/make_bench_ca.sh` writes a throwaway bench CA and server cert under `local/` (ECDSA P-256). That CA is not the production CA. `tests/bench/host/tls_echo_server.py` serves a TLS echo with that cert. Host and port come from its arguments. The default bind is `0.0.0.0`.
+
+## Run sheet
+
+1. Flash only the official Pico 2 W UF2 from micropython.org. Record the SHA-256 of that file before you copy it. Do not flash a vendor UF2.
+2. Run order: D0 smoke, display strip, touch raw, mem spike.
+3. Expected numbers: strip median under 20 ms of 20 runs, full screen under 150 ms, touch at 2 MHz.
+4. Paste results as the JSON lines into the PR or the room.
 
 ```sh
 cp site.local.example site.local
 # Edit site.local. Replace placeholders. Keep ca_file=local/bench-ca.pem.
 # Put the throwaway bench CA at local/bench-ca.pem. No HA token.
+# scripts/make_bench_ca.sh '<bench-host>'
 
+mpremote mkdir :local
 mpremote cp site.local :site.local
 mpremote cp local/bench-ca.pem :local/bench-ca.pem
 mpremote cp tests/bench/site_config.py :
