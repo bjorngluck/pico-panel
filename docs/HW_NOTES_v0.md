@@ -100,7 +100,7 @@ The drawing (`hardware/src/dim.jpg`, https://www.waveshare.com/w/upload/1/10/Pic
 | Board | | 86.00 x 57.20 mm, holes on 77.80 x 49.00 mm, 4.10 mm from edges | [WIKI] |
 | Board micro USB ("USB TO UART") | top | ~15.4 to 23.5 mm (centre ~19.4 mm). **Sits between the Pico header rows, directly under the Pico's own micro USB** (Pico centre ~19 mm) | [EST] |
 | Pico 2 W micro USB | top | centre ~19 mm, overhangs top edge slightly; higher up (on the Pico) than the board USB | [EST] |
-| Audio jack (opening faces top) | top | 47.64 to 56.62 mm | [WIKI] |
+| Audio jack (opening faces top) | top | 47.64 to 56.62 mm. Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. The jack is still on the eval board. | [WIKI] |
 | microSD slot (card from top edge) | top | 62.96 to 78.85 mm | [WIKI] |
 | RESET button (side actuated) | bottom | 8.28 to 17.25 mm | [WIKI] |
 | KEY1 button (side actuated) | bottom | 20.18 to 29.15 mm | [WIKI] |
@@ -124,7 +124,7 @@ No height drawing exists in the wiki or schematic. All [EST]:
 | Eval PCB | 1.6 mm | standard |
 | Female headers on board | ~8.5 mm | standard 2.54 mm female header |
 | Pico 2 W on male headers | + ~2.5 mm spacer, 1 mm PCB, ~3 mm tallest parts (USB, BOOTSEL) | Pico DS (1 mm PCB) + typical parts |
-| Back side envelope above eval PCB | **~15 mm** with Pico fitted. Tallest other back side parts: buzzer (~9 to 10 mm), audio jack (~5 to 6 mm), battery connector (~4 to 6 mm). Logic ICs and FPC are ~2 mm | |
+| Back side envelope above eval PCB | **~15 mm** with Pico fitted. Tallest other back side parts: buzzer (~9 to 10 mm), audio jack (~5 to 6 mm), battery connector (~4 to 6 mm). Logic ICs and FPC are ~2 mm. Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. | |
 | Total board stack | ~3.6 + 1.6 + 15 = **~20 mm** before case walls | |
 
 Measure with calipers before CAD: header height, buzzer height, jack height, Pico top.
@@ -141,12 +141,12 @@ All candidates have no address clash with ICM-20948 (0x68) or AK09916 (0x0C).
 | LC709203F | 0x0B | 2.5 to 5 V | voltage + model | Adafruit #4712 (historical) | Would fit electrically | **Discontinued by onsemi**; Adafruit moved its Feathers to MAX17048 in 2023. Avoid |
 | BQ27441-G1 | 0x55 | cell powered, 1.8 V I/O internal LDO | true coulomb counting with 10 mOhm sense resistor | SparkFun Battery Babysitter (PRT-13777, combines BQ24075 charger + BQ27441) | Usable for gauging only; its own charger would fight/duplicate the ETA6096 unless wired carefully | Needs design capacity config. More accurate under changing load, more effort |
 | INA219 / INA226 | 0x40 to 0x4F (strap) | 3 to 5.5 V, 3.3 V I2C | shunt current + bus voltage; coulomb counting in firmware | Adafruit INA219 (#904), many generic INA226 modules (0.1 Ohm shunt) | Fits on I2C1 3.3 V side. Shunt goes in series with the battery lead (signed, sees charge and discharge) | Great for **measuring the real power budget** on the bench. SOC needs own integration and drift handling. INA219 draws about 1 mA unless put in power-down |
-| Resistor divider on a freed ADC pin | n/a | | VBAT/2 into ADC | none needed | Needs audio dropped: **GP28 (ADC2)** or GP27 (ADC1). Those nets stay tied to PCM5101A LRCK/BCK inputs (high-Z), acceptable. VBAT tap at the battery header pin 2 | e.g. 100k/100k + 100 nF: max 2.1 V at 4.2 V, ~21 uA drain. Voltage only, SOC via a lookup curve, load dependent. Keep impedance moderate because of RP2350 GPIO leakage erratum E9 (input buffer must be off for ADC use) |
+| Resistor divider on a freed ADC pin | n/a | | VBAT/2 into ADC | none needed | Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. GP27 is dock sense, so a VBAT divider would use GP28. Those nets stay tied to PCM5101A LRCK/BCK inputs (high-Z) until the DAC is out of circuit. VBAT tap at the battery header pin 2 | e.g. 100k/100k + 100 nF: max 2.1 V at 4.2 V, ~21 uA drain. Voltage only, SOC via a lookup curve, load dependent. Keep impedance moderate because of RP2350 GPIO leakage erratum E9 (input buffer must be off for ADC use) |
 | Pico ADC3 (VSYS/3) | n/a | | built in | none | already there | Crude: Schottky offset, blind on Pico USB, conflicts with Wi-Fi SPI on GPIO29. Fallback only |
 
 **Recommendation:** Adafruit MAX17048 (#5580) inline between cell and the eval board's battery header, Qwiic/STEMMA QT cable to GP6/GP7/3V3/GND tapped at the Pico header (pins 9, 10, 36, 38). Keeps audio and SD. For bench characterisation borrow an INA219/INA226 once to measure the real state currents below.
 
-Optional extra if audio is dropped (GP27 is taken by dock sense, see 7.3): GP28 for ETA6096 STAT (open drain, pull-up to 3V3 not VSYS) or as a VBAT divider backup, with GP3 as a further spare. STAT is a bare pin on a DFN3x3 with no trace, so that is a fine-wire mod, not a beginner job.
+Optional extra now that audio out is removed (GP27 is taken by dock sense, see 7.3): GP28 for ETA6096 STAT (open drain, pull-up to 3V3 not VSYS) or as a VBAT divider backup, with GP3 as a further spare. Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. STAT is a bare pin on a DFN3x3 with no trace, so that is a fine-wire mod, not a beginner job.
 
 ---
 
@@ -247,7 +247,7 @@ Typical generic dimensions (thickness x width x length, mm). Vendors vary by +/-
 Space behind the 86 x 57.2 board (Pico side) [EST, from dimension drawing scale]:
 
 - Pico zone: x ~8 to 30 mm, full board height, ~15 mm tall. Keep the bottom end (antenna) clear of metal and of pouch cells (aluminium laminate).
-- **Free zone right of the Pico:** about x 34 to 85 mm by y 13 to 47 mm (51 x 34 mm). Low parts only (SOIC logic, FPC, SD slot ~2 mm at its lower end). Bounded by the audio jack and SD slot at the top and by buzzer, RGB LED, battery connector and charger inductor along the bottom.
+- **Free zone right of the Pico:** about x 34 to 85 mm by y 13 to 47 mm (51 x 34 mm). Low parts only (SOIC logic, FPC, SD slot ~2 mm at its lower end). Bounded by the audio jack and SD slot at the top and by buzzer, RGB LED, battery connector and charger inductor along the bottom. Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later.
 
 | Option | Where | Fits? | Est. case depth |
 | --- | --- | --- | --- |
@@ -298,7 +298,7 @@ Context (decided 2026-10-17, updated rev 8): the primary build is a desk dock wi
 | Pogo pinout | GND, 5V, NC, 5V, GND. |
 | Acceptance | DK0, USB tester inline: under 0.1 V drop at 1 A. Otherwise fall back to a 2.54 mm 5-pin pogo with the same pinout. |
 | Data | No data on the dock. Power and ground only. Dock sense is the GP27 divider on the 5 V rail, not a pogo contact. |
-| Dock sense | Stays on GP27. From the 5 V pogo rail through the divider, 5.1k (top) / 6.8k (bottom). Firmware reads GP27 as a digital input with pull-down and debounce. ADC is optional. Ratio 0.571 is a build-config value measured in DK0, not hardcoded. GP22 is the SD card CS and is never used. |
+| Dock sense | Stays on GP27. From the 5 V pogo rail through the divider, 5.1k (top) / 6.8k (bottom). Firmware reads GP27 as a digital input with pull-down and debounce, not an ADC read. DK0 hot leakage: GP27 stays under 0.8 V with the diode at about 50 C. Ratio 0.571 is a build-config value measured in DK0, not hardcoded. GP22 is the SD card CS and is never used. Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. |
 | Phase 0 diode | 1N5822 reverse-block between the 5 V pogo rail and USB_5V, divider on the pogo side. |
 | v1 diode | LM66100 replaces the 1N5822 in the same bay. About 0.45 W of diode heat near the cell is one reason. |
 | DK0 leakage | Undocked, USB in, 1N5822 warmed to about 50 C. GP27 stays under 0.8 V (logic low). If it fails, swap the divider to 510/680 (same 0.571 ratio) and retest. If USB_5V at the charger input (ETA6096 VIN) lands under the 4.53 V cut-back, accept slower charging until the LM66100 in v1. During the charge run, a probe thermometer on the shelf over the diode bay is read every 30 s (or touch-checked). Stop charging if the shelf goes above about 45 C. ICM-20948 die temperature is logged every 30 s next to charge state as case-wide context only. |
@@ -332,14 +332,14 @@ Context (decided 2026-10-17, updated rev 8): the primary build is a desk dock wi
 
 ### 7.3 Dock sense pin: GP27 (I2S BCK), final
 
-**Decided (rev 8, sense read updated):** GP27 stays the dock sense pin, 5.1k/6.8k, ratio measured in DK0 and stored as build config (7.0). Firmware reads it as a digital input with pull-down and debounce. ADC on ADC1 is optional. GP22 is the SD card CS and is never used. The 5.6k/8.2k figures in the rest of this section are the previous pass. The GP14 analysis below is kept for history only; that rework is dropped.
+**Decided (rev 8, sense read updated):** GP27 stays the dock sense pin, 5.1k/6.8k, ratio measured in DK0 and stored as build config (7.0). Firmware reads it as a digital input with pull-down and debounce, not an ADC read. DK0 hot leakage: GP27 stays under 0.8 V with the diode at about 50 C. GP22 is the SD card CS and is never used. Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. The 5.6k/8.2k figures in the rest of this section are the previous pass. The GP14 analysis below is kept for history only; that rework is dropped.
 
 **GP14 path (historical, dropped) [SCH]:** GP14 = net BEEP -> **R29 1 kOhm** -> base of **Q2 S8050** (NPN). **R31 10 kOhm** from base to GND. Emitter to GND. Collector to buzzer **B1** pin 2, B1 pin 1 to 3V3. Nothing else is on GP14 (schematic net BEEP and the Waveshare pinout image).
 
 - Without rework, the divider (27.8k Thevenin, 2.96 V open circuit) drives the base through R29. The node is clamped near Vbe (~0.7 to 0.8 V), so GP14 **reads low** and Q2 is partly on, giving a buzzer tick or hum (it may also sound if B1 is an active type). **Rework is needed.**
 - **Rework: remove R29.** GP14 is then fully isolated. R31 holds Q2 off and the buzzer stays silent. Leave Q2, R31 and B1 in place (or remove B1 too if you want the board quieter, not required). The handheld loses the buzzer.
 
-**GP27 path [SCH]:** GP27 = net AUDIO_BCK, wired **directly** to PCM5101A pin 13 (BCK). No series resistor, no pull-up or pull-down on the board. Also on the PCM5101A [SCH]: DVDD (pin 20) = **3V3 from the Pico** (on whenever the Pico runs). AVDD and CPVDD = 3V3_A from U1 (fed from VSYS). SCK, FLT, DEMP and FMT are tied to GND. XSMT is tied to 3V3.
+**GP27 path [SCH]:** GP27 = net AUDIO_BCK, wired **directly** to PCM5101A pin 13 (BCK). Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. No series resistor, no pull-up or pull-down on the board. Also on the PCM5101A [SCH]: DVDD (pin 20) = **3V3 from the Pico** (on whenever the Pico runs). AVDD and CPVDD = 3V3_A from U1 (fed from VSYS). SCK, FLT, DEMP and FMT are tied to GND. XSMT is tied to 3V3.
 
 | Check | GP27 | Tag |
 | --- | --- | --- |
@@ -349,10 +349,10 @@ Context (decided 2026-10-17, updated rev 8): the primary build is a desk dock wi
 | DAC pulls | The datasheet lists none on BCK. Input leakage is +/-10 uA max (IIH/IIL) | [DS] |
 | Effect on the divider and ADC | Worst-case 10 uA x 3.3k (Thevenin of 5.6k/8.2k) = 0.03 V error. Typical leakage is far lower (nA), so in practice negligible. As a digital input it doesn't matter either way | [DS] + [EST] |
 | DAC power state | With BCK held high while docked, the DAC sits in clock-halt **standby** (~1 mA) instead of power-down (power-down needs BCK and LRCK low for > 1 s). Undocked, the 8.2k pulls BCK low and power-down is allowed again. While docked the 1 mA comes from the dock, so it doesn't matter | [DS] |
-| RP2350 side | GP27 is an ADC pin, so **not 5 V tolerant** (keep it under IOVDD + 0.3 = 3.63 V; the divider gives at most 3.25 V even at 5.5 V). Read as ADC1 it gives the actual dock voltage (useful for logging DPM problems). With the LM66100 and the divider on the pogo side, a USB cable no longer reaches the divider, so ADC1 reads dock power only (bench test DK3) | RP2350 DS + [EST] |
-| Cost | Audio is gone. Audio streaming is already a non-goal, the buzzer covers tap clicks and alerts, and GP3/GP28 become free (GP28 can take a VBAT divider or ETA6096 STAT) | REQUIREMENTS_v0 |
+| RP2350 side | GP27 is an ADC-capable pin, so **not 5 V tolerant** (keep it under IOVDD + 0.3 = 3.63 V; the divider gives at most 3.25 V even at 5.5 V). Firmware does not read it as an ADC. Docked and undocked are the digital level after debounce. With the LM66100 and the divider on the pogo side, a USB cable no longer reaches the divider, so the pin stays a logic low unless the dock is present (bench test DK3, under 0.8 V) | RP2350 DS + [EST] |
+| Cost | Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. GP28 can take a VBAT divider or ETA6096 STAT | REQUIREMENTS_v0 |
 
-**Decision: GP27.** No soldering, the buzzer stays, and the DAC is safe with it. Firmware never starts I2S/PIO audio on dock builds. The GP14 + R29 rework is dropped.
+**Decision: GP27.** No soldering, the buzzer stays, and the DAC is safe with the pin used as a digital input. Firmware never starts I2S/PIO audio. The GP14 + R29 rework is dropped. Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later.
 
 ### 7.4 VIH check and divider values (current: 5.1k/6.8k, see 7.0; 5.6k/8.2k is the previous pass)
 
@@ -361,7 +361,7 @@ Context (decided 2026-10-17, updated rev 8): the primary build is a desk dock wi
   - Check the chip marking on the Pico 2 W (RP2350A0A2 vs A0A4). A4 is not affected by E9.
   - **Previous pass: 5.6k top / 8.2k bottom**: 5 V x 8.2 / 13.8 = 2.97 V, Thevenin 3.3k, 0.36 mA from the dock only.
   - **Current (rev 8): 5.1k top / 6.8k bottom**: 5 V x 6.8 / 11.9 = 2.86 V, ratio 0.571, Thevenin about 2.9k, 0.42 mA from the dock only. Bottom 6.8k is still under the 8.2k E9 limit. Firmware stores the ratio DK0 measures and does not hardcode 6.8/11.9. Fallback if hot 1N5822 leakage fails DK0: **510 / 680 ohm**, same 0.571 ratio.
-  - The docked test is the digital input, so the 6.8k bottom resistor stays (it is under the 8.2k E9 limit) and firmware also enables the internal pull-down, then debounces. An ADC reading is optional. Reading GP27 as an ADC disables the input buffer, so E9 does not apply in ADC mode. In digital mode the strong pull-down is what holds the pin.
+  - The docked test is the digital input, not an ADC read, so the 6.8k bottom resistor stays (it is under the 8.2k E9 limit) and firmware also enables the internal pull-down, then debounces. In digital mode the strong pull-down is what holds the pin.
 
 ### 7.5 Wake sources
 
@@ -369,7 +369,7 @@ Context (decided 2026-10-17, updated rev 8): the primary build is a desk dock wi
 | --- | --- | --- | --- | --- |
 | Touch | GP17 | XPT2046 PENIRQ, active low, R7 100k pull-up to 3V3 | Works as a wake/edge source if the XPT2046 is left in power-down with PENIRQ enabled between reads | [SCH] |
 | KEY1 | GP2 | SW1 to GND, **no external pull-up** | Needs the internal pull-up (pull-ups are not affected by E9) | [SCH] |
-| Dock / undock | GP27 (digital input, pull-down, debounce; ADC optional) | 5.1k/6.8k divider from the 5 V pogo rail, pogo side of the phase 0 1N5822 (7.0). GP22 is SD card CS and is never used | Both edges are useful: dock = power present, undock = wake the screen / switch to battery mode. Deep sleep may use this edge | [SCH] + 7.0 |
+| Dock / undock | GP27 (digital input, pull-down, debounce, not ADC) | 5.1k/6.8k divider from the 5 V pogo rail, pogo side of the phase 0 1N5822 (7.0). GP22 is SD card CS and is never used. Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. | Both edges are useful: dock = power present, undock = wake the screen / switch to battery mode. Deep sleep may use this edge | [SCH] + 7.0 |
 | Pick-up | ICM-20948 accel, polled | **No IMU interrupt pin in v1.** INT still reaches GP22 only via R12 (NC). Fitting R12 means removing R14, and that **kills the SD card** | v1: power the magnetometer down at boot, leave the accel in low-power wake-on-motion, and poll the interrupt status register over I2C every 250 ms (tunable) while dimmed. Deep sleep wake sources are the button and a dock-sense change only. A fly-wire of INT stays out of v1 | [SCH] + demo code |
 | LDR | GP26 (ADC0) | R8 photoresistor + R9 10k | **Not a wake source**: analog only, no comparator. Poll it on a timer | [SCH] |
 | RESET | RUN | SW2 | Hard reset, not a wake | [SCH] |
@@ -403,7 +403,7 @@ The system is fed from the charger output (USB_5V -> ETA6096 -> VBAT -> D1 -> VS
 | Bus | I2C1 on the 3.3 V side: GP6 (SDA) / GP7 (SCL), 3V3 and GND from the Pico header (pins 9, 10, 36, 38), alongside the MAX17048 |
 | Backup | Needs its own coin cell or supercap. A flat main cell means no 3V3 at all |
 | Pull-ups | Board 4.7k + MAX17048 board 10k + typical RTC module 4.7k in parallel = ~1.9k, which is fine at 3.3 V (~1.7 mA sink). Remove module pull-ups if more devices are added |
-| Alarm / wake | An RTC INT/SQW output as a wake source needs a free pin (GP28 or GP3 once audio is dropped) |
+| Alarm / wake | An RTC INT/SQW output as a wake source needs a free pin (GP28 or GP3). Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. |
 | Module | Björn has one, **type to be confirmed** |
 
 Address check on I2C1 (3.3 V side, plus the IMU behind the LSF0204):
