@@ -79,7 +79,7 @@ def test_tls_connects_resolved_address():
     class SocketMod:
         def getaddrinfo(self, host, port):
             seen["lookup"] = (host, port)
-            return [(2, 1, 0, "", ("192.0.2.10", port))]
+            return [(2, 1, 0, "", ("<bench-host>", port))]
 
         def socket(self):
             return Sock()
@@ -124,14 +124,15 @@ def test_tls_connects_resolved_address():
     saved_gc = mem_spike.gc
     mem_spike.gc = FakeGc()
     try:
-        ok, _peak, err, _heap = mem_spike.tls_handshake(
-            "bench.example", 443, ca, socket_mod=SocketMod(), ssl_mod=SSLMod()
+        ok, _peak, err, _heap, _elapsed = mem_spike.tls_handshake(
+            "bench.example", 443, ca, socket_mod=SocketMod(), ssl_mod=SSLMod(),
+            ticks_ms=lambda: 1, ticks_diff=lambda a, b: a - b,
         )
     finally:
         mem_spike.gc = saved_gc
     assert ok, err
     assert seen["lookup"] == ("bench.example", 443)
-    assert seen["addr"] == ("192.0.2.10", 443)
+    assert seen["addr"] == ("<bench-host>", 443)
     assert seen["hostname"] == "bench.example"
     assert seen.get("closed") is True
 
@@ -207,25 +208,26 @@ def test_rssi_warn_on_7db_drop():
         "mem_free": lambda: 90000,
         "largest": lambda: 30000,
     }
-    cfg = {
-        "wifi_ssid": "<SecretSsid99>",
-        "endpoint": "secret.example",
-        "endpoint_port": "443",
-        "ca_file": "local/bench-ca.pem",
-        "rssi_label": "cell_in",
-        "mac": "panel-mac-token",
-    }
-    buf = io.StringIO()
-    with redirect_stdout(buf):
-        mem_spike.run_session(cfg, ops)
-    lines = [line for line in buf.getvalue().splitlines() if line]
-    payload = json.loads(lines[-1])
-    assert payload["rssi"] == "WARN"
-    blob = lines[-1]
-    assert "SecretSsid99" not in blob
-    assert "secret.example" not in blob
-    assert "panel-mac-token" not in blob
-    assert "ssid" not in blob.lower()
+    for label in ("cell_in", "cased"):
+        cfg = {
+            "wifi_ssid": "<SecretSsid99>",
+            "endpoint": "secret.example",
+            "endpoint_port": "443",
+            "ca_file": "local/bench-ca.pem",
+            "rssi_label": label,
+            "mac": "panel-mac-token",
+        }
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            mem_spike.run_session(cfg, ops)
+        lines = [line for line in buf.getvalue().splitlines() if line]
+        payload = json.loads(lines[-1])
+        assert payload["rssi"] == "WARN", label
+        blob = lines[-1]
+        assert "SecretSsid99" not in blob
+        assert "secret.example" not in blob
+        assert "panel-mac-token" not in blob
+        assert "ssid" not in blob.lower()
 
 
 def test_affine_within_8px():
@@ -371,6 +373,277 @@ def test_wifi_resets_before_connect():
     assert events[1] == ("active", False)
 
 
+def test_display_one_strip_buffer_and_backlight():
+    import display_strip
+
+    allocs = []
+    real_bytearray = bytearray
+
+    def counting(*args, **kwargs):
+        if args and isinstance(args[0], int):
+            allocs.append(args[0])
+        return real_bytearray(*args)
+
+    display_strip.bytearray = counting
+
+    class Bl:
+        def __init__(self):
+            self.v = 0
+
+        def value(self, val=None):
+            if val is None:
+                return self.v
+            self.v = val
+
+    spi = _Spi(18_750_000)
+    pins = _Pin()
+    bl = Bl()
+    ticks = {"n": 0}
+
+    def ticks_us():
+        ticks["n"] += 1000
+        return ticks["n"]
+
+    def ticks_diff(a, b):
+        return a - b
+
+    def reinit(baud):
+        spi.init(baudrate=baud)
+        return spi
+
+    try:
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = display_strip.run_display(
+                spi, pins, pins, pins, pins, bl,
+                lambda ms: None, ticks_us, ticks_diff, reinit,
+            )
+    finally:
+        del display_strip.bytearray
+    assert rc == 0, buf.getvalue()
+    assert bl.value() == 1
+    assert allocs.count(display_strip.STRIP_BYTES) == 1
+
+
+def test_touch_timeout_is_fail():
+    import touch_raw
+
+    class Irq:
+        def value(self, val=None):
+            return 1
+
+    class Cs:
+        def value(self, val=None):
+            return 1
+
+    clock = {"t": 0}
+
+    def ticks_ms():
+        clock["t"] += 10000
+        return clock["t"]
+
+    def ticks_diff(a, b):
+        return a - b
+
+    def sleep_ms(ms):
+        clock["t"] += ms
+
+    spi = _Spi(2_000_000)
+    out = io.StringIO()
+    with redirect_stdout(out):
+        rc = touch_raw.run_touch(
+            spi, Cs(), Cs(), Cs(), Irq(), ticks_ms, ticks_diff, sleep_ms
+        )
+    text = out.getvalue()
+    lines = [line for line in text.splitlines() if line]
+    assert rc == 1, text
+    assert lines[-1] == "FAIL"
+    assert "FAIL samples timeout" in text
+    assert "PASS" not in lines
+
+    class DrawSpi(_Spi):
+        pass
+
+    draw_spi = DrawSpi(2_000_000)
+    touch_raw.draw_crosshair(draw_spi, Cs(), Cs(), 40, 40)
+    assert draw_spi.writes > 0
+
+
+def test_xpt_readback():
+    import touch_raw
+
+    class Spi:
+        def write_readinto(self, tx, rx):
+            rx[0] = tx[0]
+            rx[1] = 0x12
+            rx[2] = 0x34
+
+    class Cs:
+        def __init__(self):
+            self.v = 1
+
+        def value(self, val=None):
+            if val is None:
+                return self.v
+            self.v = val
+
+    cs = Cs()
+    value = touch_raw.read_axis(Spi(), cs, 0xD0)
+    assert value == ((0x12 << 8) | 0x34) >> 3
+    assert cs.value() == 1
+
+    class Short:
+        def write(self, buf):
+            return None
+
+        def read(self, n, dummy=0):
+            return b"\x00"
+
+    assert touch_raw.read_axis(Short(), Cs(), 0x90) is None
+
+
+def test_mem_spike_checkpoints_and_tls_peak():
+    def connect(cfg):
+        return object(), True
+
+    def tls(host, port, ca):
+        return True, 2222, "", {"free": 50, "block": 16}, 30
+
+    ops = {
+        "ticks_ms": lambda: 10,
+        "ticks_diff": lambda a, b: 5,
+        "connect": connect,
+        "wifi_ms": 15,
+        "ntp": lambda cfg: (True, 100, "PASS"),
+        "read_ca": lambda path: b"ca",
+        "tls": tls,
+        "blit": lambda: None,
+        "touch": lambda: None,
+        "heap": lambda: {"free": 90000, "block": 30000},
+        "rssi": lambda wlan: [-40] * 20,
+        "load_ref": lambda: None,
+        "save_ref": lambda value: None,
+        "mem_free": lambda: 90000,
+        "largest": lambda: 30000,
+    }
+    cfg = {
+        "wifi_ssid": "<SecretSsid99>",
+        "endpoint": "secret.example",
+        "endpoint_port": "443",
+        "ca_file": "local/bench-ca.pem",
+        "rssi_label": "cell_out",
+        "mac": "panel-mac-token",
+    }
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = mem_spike.run_session(cfg, ops)
+    text = buf.getvalue()
+    assert rc == 0, text
+    for marker in (
+        "INFO heap_start",
+        "INFO heap_wifi",
+        "INFO tls_peak",
+        "INFO heap_socket_open",
+        "INFO heap_after_blit",
+        "INFO heap_after_touch",
+    ):
+        assert marker in text, marker
+    payload = json.loads([line for line in text.splitlines() if line][-1])
+    assert payload["heap_start"]["free"] == 90000
+    assert payload["heap_wifi"]["free"] == 90000
+    assert payload["heap_socket_open"]["free"] == 50
+    assert payload["heap_after_blit"]["free"] == 90000
+    assert payload["heap_after_touch"]["free"] == 90000
+    assert payload["tls_peak"] == 2222
+    blob = json.dumps(payload)
+    assert "SecretSsid99" not in blob
+    assert "secret.example" not in blob
+    assert "panel-mac-token" not in blob
+    assert "ssid" not in blob.lower()
+
+
+def test_tls_heap_probe_is_outside_handshake_timer():
+    seen = {}
+
+    class Sock:
+        def settimeout(self, value):
+            return None
+
+        def connect(self, addr):
+            seen["addr"] = addr
+
+        def close(self):
+            seen["closed"] = True
+
+    class SocketMod:
+        def getaddrinfo(self, host, port):
+            return [(2, 1, 0, "", ("<bench-host>", port))]
+
+        def socket(self):
+            return Sock()
+
+    class Ctx:
+        def load_verify_locations(self, cadata=None):
+            return None
+
+        def wrap_socket(self, sock, server_hostname=None):
+            return sock
+
+    class SSLMod:
+        PROTOCOL_TLS_CLIENT = 1
+        CERT_REQUIRED = 2
+
+        def SSLContext(self, proto):
+            return Ctx()
+
+    class FakeGc:
+        def collect(self):
+            return None
+
+        def disable(self):
+            return None
+
+        def enable(self):
+            return None
+
+        def mem_alloc(self):
+            return 1000
+
+        def mem_free(self):
+            return 4096
+
+    clock = {"t": 100, "probing": False}
+
+    def ticks():
+        if clock["probing"]:
+            clock["t"] += 9000
+        else:
+            clock["t"] += 5
+        return clock["t"]
+
+    def on_open():
+        clock["probing"] = True
+        ticks()
+        ticks()
+        clock["probing"] = False
+        return {"free": 10, "block": 10}
+
+    saved = mem_spike.gc
+    mem_spike.gc = FakeGc()
+    try:
+        ok, _peak, err, heap_open, elapsed = mem_spike.tls_handshake(
+            "<bench-host>", 443, b"ca",
+            socket_mod=SocketMod(), ssl_mod=SSLMod(),
+            on_open=on_open, ticks_ms=ticks, ticks_diff=lambda a, b: a - b,
+        )
+    finally:
+        mem_spike.gc = saved
+    assert ok, err
+    assert heap_open["free"] == 10
+    assert elapsed < 100
+    assert seen.get("closed") is True
+
+
 if __name__ == "__main__":
     test_example_placeholders_rejected()
     test_tls_connects_resolved_address()
@@ -379,4 +652,9 @@ if __name__ == "__main__":
     test_affine_within_8px()
     test_smoke_display_touch_without_site_local()
     test_wifi_resets_before_connect()
+    test_display_one_strip_buffer_and_backlight()
+    test_touch_timeout_is_fail()
+    test_xpt_readback()
+    test_mem_spike_checkpoints_and_tls_peak()
+    test_tls_heap_probe_is_outside_handshake_timer()
     print("PASS")

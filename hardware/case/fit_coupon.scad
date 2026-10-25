@@ -2,7 +2,7 @@
 // Tests, left to right:
 //  1. M2 heat-set insert boss (same hole as the seam bosses) plus a locating pin stub
 //  2. one corner of the cell pocket (end strip, bottom rail, pocket depth) with a loose shelf tab
-//  3. pogo socket recess + M1.4 pilots + one magnet pocket, in a vertical wall like the back shell
+//  3. round 5: pogo mount, a slice of the bottom wall plus the nut pad (window, shoulder, tunnel, 2 M2 countersinks, 2 nut traps)
 include <params.scad>
 include <lib.scad>
 
@@ -17,7 +17,9 @@ module t_insert() {
             cylinder(d = boss_d, h = 8);
             translate([8, 0, 0]) {
                 cylinder(d = stand_d, h = 3);
-                cylinder(d1 = stand_pin_d, d2 = stand_pin_d - 0.6, h = 3 + stand_pin_h);
+                // round 3: same straight pin with tip chamfer as the shelf, for the 5.5 OD female M2.5 standoff
+                translate([0, 0, 3 - eps]) cylinder(d = stand_pin_d, h = stand_pin_h - stand_pin_tip + eps);
+                translate([0, 0, 3 + stand_pin_h - stand_pin_tip]) cylinder(d1 = stand_pin_d, d2 = stand_pin_d - 2*stand_pin_tip, h = stand_pin_tip);
             }
         }
         translate([0, 0, 8 - insert_hole_depth]) cylinder(d = insert_hole, h = insert_hole_depth + 1);
@@ -39,23 +41,22 @@ module t_pocket() {
     }
 }
 
-// 3. pogo + magnet wall, printed standing (bottom face of the handheld is the -Y face)
-bw = 3 + (pogo_len + 2*pogo_clr)/2 + mag_dx + mag_d/2 + 3;
-bh = 10;
-bd = pogo_f_recess + pogo_f_depth + 3;
+// 3. round 5, 2026-10-24: pogo mount, same cuts as the back shell, printed the same way up (outer bottom face is the -Y
+//    face, Z up). Test: pogo in from the inside, ears on the shoulder, 2 M2 nuts in the traps, 2 M2 x 6 countersunk from
+//    the outside: heads flush, pogo face 0.2 proud, the pogo must not move when you push its pins. The dock uses the same cuts.
+cb_floor = 3.0;                                    // material under the tunnel
+cb_w = blk_x1 - blk_x0;                            // 35, same as the pad
+cb_d = wall + blk_d;                               // 4.5, outer face to the pad face
+cb_z0 = -(pogo_body_w/2 + pogo_clr + cb_floor);    // bed, local to the pogo centre
+cb_z1 = blk_z_top - z_pogo;                        // pad top
+foot = 8;                                          // inside foot so the slab stands up
 module t_pogo() {
-    px = 3 + (pogo_len + 2*pogo_clr)/2;
-    pz = bh/2;
-    difference() {
-        cube([bw, bd, bh]);
-        translate([px - (pogo_len + 2*pogo_clr)/2, -1, pz - (pogo_body_w + 2*pogo_clr)/2])
-            cube([pogo_len + 2*pogo_clr, 1 + pogo_f_recess + pogo_f_depth, pogo_body_w + 2*pogo_clr]);
-        for (s = [-1, 1]) translate([px + s*pogo_hole_dx/2, pogo_f_recess + pogo_f_depth + pogo_pilot_depth/2 - eps, pz])
-            rotate([90, 0, 0]) cylinder(d = pogo_pilot_d, h = pogo_pilot_depth, center = true);
-        // wire slot out of the back
-        translate([px - pogo_span/2 - 1, pogo_f_recess + pogo_f_depth - eps, pz - 1.25]) cube([pogo_span + 2, 10, 2.5]);
-        // magnet pocket
-        translate([px + mag_dx, (mag_t + mag_clr_t - 1)/2, pz]) teardrop_y(mag_d + mag_clr_d, mag_t + mag_clr_t + 1);
+    translate([cb_w/2, 0, -cb_z0]) difference() {
+        union() {
+            translate([-cb_w/2, 0, cb_z0]) cube([cb_w, cb_d, cb_z1 - cb_z0]);
+            translate([-cb_w/2, 0, cb_z0]) cube([cb_w, cb_d + foot, pad_t]);
+        }
+        pogo_mount_cuts(cb_d - pogo_shoulder + foot + 1, cb_d - pogo_nut_seat + 1);
     }
 }
 

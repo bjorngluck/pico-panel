@@ -1,6 +1,6 @@
-# Pico Panel: Firmware Implementation Plan v0 (rev 6)
+# Pico Panel: Firmware Implementation Plan v0 (rev 7)
 
-Status: draft for Björn. Author: Panel Firmware Eng. Date: 2026-10-17, rev 6.
+Status: draft for Björn. Author: Panel Firmware Eng. Date: 2026-10-25, rev 7.
 Authority: `REQUIREMENTS_v1.md` (rev 8) wins. `REQUIREMENTS_v0.md` section 13 (D1 to D10) applies only where v1 is silent. Hardware facts: v0 sections 4 and 5, `docs/HW_NOTES_v0.md` (section 7 for dock and wake, rev 8). Security: `docs/THREAT_MODEL_v0.md` v0.2 incl. sections 4b and 4c (read only, not edited).
 Scope: phase 0 bring-up and the v1 MVP firmware, plus the phase 2 firmware items v1 already names. Items owned by another role are marked **HANDOFF** and not decided here.
 
@@ -11,10 +11,21 @@ Citation shorthand:
 
 Every number marked **(est)** is a calculation, not a measurement, until the phase 0 bench replaces it.
 
+### Changes in rev 7
+- DK0 charge run: a probe thermometer on the shelf over the diode bay, stop charging above about 45 C. The ICM-20948 die temperature is logged too, but it is case-wide only and is not the stop signal.
+- M0 spells out the spike: heap checkpoints, timings, Wi-Fi RSSI, one JSON line.
+- New 5.2b: Wi-Fi RSSI with the cell in and out and in the case; WARN if the cell costs more than 6 dB.
+- New 5.2a: phase 0 script thresholds in one table.
+- New test IM0 for the polled pick-up wake.
+- 4.4: if NTP is slow, any RTC is display-only, and the DS3231 address clash is noted.
+- Production build disables the UART REPL console. Only the bench build keeps it.
+- Dock sense stays on GP27 and is read as a digital input with pull-down and debounce, not an ADC read. GP22 is the SD card CS and is never used. DK0 hot leakage: GP27 stays under 0.8 V (logic low) with the diode at about 50 C.
+- Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later.
+
 ### Changes in rev 6
 - G15 panel side of the pairing commit. The panel writes the issued key into the reserved sector with the state byte left at 0xFF (pending, the value at write time), reads it back, then sends an HMAC-SHA256 of the bridge nonce made with that key. If the readback fails, the MAC is rejected, or 60 s pass: erase the sector, verify every byte reads 0xFF, and show "pairing failed, new code needed". After the bridge acks the MAC, program the state byte to 0x00 (confirmed). That is a 1-to-0 write with no erase. At boot, any state other than 0x00 means erase the sector, verify 0xFF, and show unpaired.
 - Bench test PG3: cut power after the sector write and before the MAC, then reboot.
-- DK0 follows R1 rev 8. Phase 0 reverse-block diode is the 1N5822; measure its leakage undocked with USB in, diode warmed to about 50 C, and require ADC1 under 0.5 V. If that fails, swap the divider to 510/680 (same 0.571 ratio) and retest. If USB_5V at the charger input (ETA6096 VIN) lands under the 4.53 V cut-back, accept slower charging until the LM66100 in v1. During the charge run, log ICM-20948 die temperature every 30 s alongside charge state. That log is the measured shelf warmth check (the 1N5822 is about 0.45 W in the chin bay). Dock-sense divider is 5.1k/6.8k; the ratio firmware uses is the DK0 measurement, stored as build config, not a hardcoded constant.
+- DK0 follows R1 rev 8. Phase 0 reverse-block diode is the 1N5822; measure its leakage undocked with USB in, diode warmed to about 50 C, and rev 6 required ADC1 under 0.5 V (withdrawn in rev 7: digital input, GP27 under 0.8 V). If that fails, swap the divider to 510/680 (same 0.571 ratio) and retest. If USB_5V at the charger input (ETA6096 VIN) lands under the 4.53 V cut-back, accept slower charging until the LM66100 in v1. During the charge run, a probe thermometer (thermocouple or NTC probe, taped to the shelf over the diode bay) is the shelf warmth check. Read it every 30 s, or touch-check it if no probe is to hand. **Stop charging if the shelf goes above about 45 C**: the cell pocket is right under that 1.2 mm shelf, and Li-ion should not charge above about 45 C (HW 5). The 1N5822 dissipates about 0.45 W in the chin bay. ICM-20948 die temperature is logged every 30 s next to charge state as context only: it measures the whole case, not the bay, so it lags and reads low. Dock-sense divider is 5.1k/6.8k; the ratio firmware uses is the DK0 measurement, stored as build config, not a hardcoded constant.
 - Pick-up to wake is polled (R1 rev 8): magnetometer off, low-power accel with wake-on-motion, interrupt status read over I2C every 250 ms while dimmed. No IMU interrupt pin in v1.
 - Phase 0 bench scripts in `tests/bench/` print PASS/FAIL against the thresholds in this file. `mem_spike.py` prints WARN, not FAIL, when NTP takes over 3 s, with the text "RTC returns for display only" (R1 rev 8: an RTC stays out of v1 unless phase 0 shows that). TLS still runs when settime succeeded. The display strip bench requests 18.75 MHz; 37.5 MHz is an INFO sweep only.
 
@@ -25,7 +36,7 @@ Every number marked **(est)** is a calculation, not a measurement, until the pha
 - New bench tests SG2, SG10, SG11, SG13, RS1. DK3 pass is now the same 0.5 V limit as PG2.
 
 ### Changes in rev 4 (kept for history)
-- Dock sense final on GP27 (ADC1) with 5.6k over 8.2k on the pogo side of the LM66100; no audio or I2S on dock builds; GP14 buzzer only; tamper not in v1.
+- Dock sense final on GP27 (rev 4 used ADC1; rev 7 is a digital input, not ADC) with 5.6k over 8.2k on the pogo side of the LM66100; no audio or I2S on dock builds; GP14 buzzer only; tamper not in v1. Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later.
 - Docked charge rule (VCELL at least 4.1 V, CRATE near 0, backlight off or 10 percent or less). Bench image keeps the bridge client with bench-class keys. Pinned shared flash layout.
 
 Kept from rev 3: hardened image (4.0), two-step provisioning with pairing (4.1), one `DataSource` interface, TLS with pinned CA and fail-closed NTP, configurable NTP host, frame cap patch, config pull without signature, PIN widget with bridge nonce, power manager as MVP core, touch at 2 MHz, SD on SPI0 and out of MVP, placeholder JSON fixture.
@@ -62,15 +73,15 @@ The schematic is not in `research/`; Panel Hardware has it under `hardware/src/`
 | GP15 | LCD reset | `LCD_TEST.py:13`, `DEV_Config.h:25` | Verified |
 | GP16 | Touch CS | `LCD_TEST.py:14`, `DEV_Config.h:32`, `XPT2046_TEST.py:6` | Verified |
 | GP17 | Touch pen IRQ (active low) | `LCD_TEST.py:15,34,200`, `DEV_Config.h:33`, `XPT2046_TEST.py:5,11` | Verified. Demo sets no internal pull (`LCD_TEST.py:34`), C pull-up commented out (`DEV_Config.c:48`). R0 4.2: external 100k pull-up. |
-| GP27 | **Dock sense (final):** ADC1, analog read of the 5 V pogo rail through 5.1k over 6.8k (about 2.86 V at 5.0 V, ratio 0.571). The ratio firmware applies is the value measured in DK0 and stored as build config, not a hardcoded constant (R1 8, HW 7). Divider on the pogo side of the phase 0 1N5822 (LM66100 in v1). Also the PCM5101A BCK input (failsafe, rated to 3.9 V, HW 7.3). **Audio and I2S are never started on dock builds.** ADC mode keeps the digital input buffer off, so RP2350 E9 does not apply (HW 7.4). Not 5 V tolerant; the divider stays below 3.3 V even at 5.5 V. | R1 8, HW 7 | Not exercised by any demo. DK0, DK3. |
-| GP14 | Buzzer (transistor driven, HW 7.3). Out of the MVP; firmware leaves it as an output held low. | R0 4.2, HW 7.3 | Not exercised by any demo |
+| GP27 | **Dock sense (final):** digital input with pull-down and debounce, not an ADC read. The 5 V pogo rail feeds 5.1k over 6.8k (about 2.86 V at 5.0 V, ratio 0.571). The 6.8k is the pull-down. Divider on the pogo side of the phase 0 1N5822 (LM66100 in v1). Not 5 V tolerant; the divider stays below 3.3 V even at 5.5 V. Hot leakage limit: under 0.8 V, logic low, with the diode at about 50 C (DK0). Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. | R1 8, HW 7 | Not exercised by any demo. DK0, DK3. |
+| GP14 | Buzzer (transistor driven, HW 7.3). Out of the MVP; firmware leaves it as an output held low. Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. | R0 4.2, HW 7.3 | Not exercised by any demo |
 | GP6, GP7 | I2C1 SDA, SCL, 3.3 V side, 4.7k pull-ups (HW 1.7). ICM-20948 at 0x68 (HW 1.7), MAX17048 fuel gauge at 0x36 (R1 8) | `PY/06_I2C/I2C_TEST/I2C_TEST.py:3,10` | Verified for the bus. v1 powers the magnetometer down at boot and uses the accelerometer only (4.10). No IMU interrupt pin. |
 | GP2 | KEY1, **internal pull-up** (no external pull-up, HW 7.5). Factory reset at boot (recessed button, 4.1). Wake source. | R0 4.2, HW 7.5 | Not exercised by any demo. Checked in H9. |
 | GP26 | LDR, ADC0 | `PY/04_ADC/ADC.py:5`, `C/03_ADC/03_ADC.c:6,20` | Verified. LDR dimming is phase 2 (R1 9). |
 | GP4 | WS2812B data (PIO) | `PY/08_PIO/ws2812b/ws2812b.py:26` | Verified. Cut from MVP. |
 | GP0, GP1 | UART0 to CP2102 | `PY/05_UART/UART.py:4` | Verified. No REPL here in non-bench images (R1 SEC-12, H3). |
-| GP5, GP18, GP19, GP22 | SD in SPI mode on **SPI0** (SCK, MOSI, MISO, CS) | `PY/09_SD_CARD/Mount/boot.py:6-17`, `C/08_SD_CARD/examples/command_line/config/hw_config.c:50-53,84` | Verified. SD is on SPI0, not SPI1, and is out of the MVP. Firmware never touches these pins. |
-| GP3, GP28 | I2S data, LRCK | R0 4.2 only | Unused. Audio is permanently off on dock builds (R1 8). |
+| GP5, GP18, GP19, GP22 | SD in SPI mode on **SPI0** (SCK, MOSI, MISO, CS). **GP22 is the SD card CS. Never use it** (not dock sense, not an IMU interrupt). | `PY/09_SD_CARD/Mount/boot.py:6-17`, `C/08_SD_CARD/examples/command_line/config/hw_config.c:50-53,84` | Verified. SD is on SPI0, not SPI1, and is out of the MVP. Firmware never touches these pins. |
+| GP3, GP28 | Were I2S data and LRCK | R0 4.2 only | Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. |
 | GP25 | Demos use it as "LED" | `PY/01_Blink/Blink.py:3`, `PY/02_GPIO/GPIO.py:12`, `PY/03_PWM/PWM.py:5`, `PY/05_UART/UART.py:5`, `C/01_GPIO/GPIO.c:4` | **Do not use on Pico 2 W.** Wireless chip pin (R0 4.4, HW 1.6). Use `Pin("LED")`. |
 | GP29 / ADC3 | VSYS/3 | HW 1.6 | Not trusted (shared with Wi-Fi, R1 8). Not used. |
 
@@ -181,7 +192,7 @@ Basis: R1 6 (preamble, SEC-6, SEC-12, image separation), TM 3f mitigation 2, TM 
 6. **Boot-time file check (defence in depth only):** the frozen entry lists the flash root and `/lib`; any `.py` or `.mpy` file found is not executed (points 1 and 2 already ensure that), raises a local warning entity (`local:device.integrity`) and is reported to the bridge on connect. Firmware does not delete the files. The bridge decides what to do with the report (**HANDOFF Panel Security**).
 7. **Logging:** status codes only on UART0 at a minimal level, never secrets, keys, PIN or enrollment code digits, auth messages or headers (TM 2 T9). A build flag can turn UART logging off.
 
-**Bench image** (separate manifest, R1 BM and SEC-14): keeps the USB REPL and runs `.py` files from flash for fast iteration. It **keeps the bridge client**, so the phase 1 main path can be developed against the bridge, and authenticates only with **bench-class keys** (never granted PIN or sensitive actions whatever the config says, expire after 30 days, marked as bench in bridge logs; the bridge enforces this). The direct-HA DataSource is included only when its build flag is on; its throwaway non-admin HA token is revoked when bench work ends. The bench image **never gets production values**: no production Wi-Fi PSK, no production bridge key, no frozen production build file. A production key never touches a bench image or any REPL. A bench image is never handed out or left in a dock.
+**Bench image** (separate manifest, R1 BM and SEC-14): keeps the USB REPL and runs `.py` files from flash for fast iteration. The production build disables the UART REPL console. Only the bench build keeps it. It **keeps the bridge client**, so the phase 1 main path can be developed against the bridge, and authenticates only with **bench-class keys** (never granted PIN or sensitive actions whatever the config says, expire after 30 days, marked as bench in bridge logs; the bridge enforces this). The direct-HA DataSource is included only when its build flag is on; its throwaway non-admin HA token is revoked when bench work ends. The bench image **never gets production values**: no production Wi-Fi PSK, no production bridge key, no frozen production build file. A production key never touches a bench image or any REPL. A bench image is never handed out or left in a dock.
 
 **Production key found by a bench image (TM 4c G2):** the key record stores its class (`bench` or `prod`, 4.1a). At boot, before the REPL or any user `.py` runs (frozen `_boot` hook in the bench image), a bench image that finds a `prod` record: (1) asks the bridge to revoke it, best effort, authenticated with that key over pinned TLS, only if the frozen bench values can reach a bridge; (2) erases the key sector and verifies all 0xFF; (3) shows **"production key removed"** until tapped; (4) logs the event as a status code only. If the revoke could not be sent, the screen also says "revoke on the bridge by hand". **Scope:** this catches an accidental bench reflash of a production panel only. A hostile image simply skips the check; that case is the accepted risk G3 (6.4). Tested in SG2.
 
@@ -260,6 +271,7 @@ In dock and wall images the config schema accepts only the bridge data source; t
 - IoT SSID with a per-device PSK, both frozen in the personalised UF2. Reconnect with backoff 2 to 60 s plus jitter. Bluetooth off.
 - Outbound only to the bridge port on `<bridge-host>`, plus DNS and NTP to the local resolver and time source. No internet egress. Inbound nothing.
 - NTP: `ntptime.host` set from the frozen value (default placeholder `<ntp-host>`); never a public NTP pool, and the MicroPython default public host is never left in place.
+- **No RTC in v1.** `tests/bench/mem_spike.py` times Wi-Fi up to NTP synced. The rule is decided on the median of 5 cold boots, not one run. If that median is over 3 s, an RTC comes back for display only and never feeds TLS: TLS still waits for NTP and fails closed (4.5). A DS3231 sits at 0x68, the same address as the ICM-20948 (HW 7.8), so a returning RTC uses another part or moves the IMU to 0x69.
 - **No listening sockets** (R1 SEC-6): no `bind`/`listen`, no WebREPL, no web UI (checked in N3).
 
 ### 4.5 TLS (R1 SEC-3, TM 3c, TM 4b R10)
@@ -303,15 +315,16 @@ If a later handshake fails with ENOMEM, plan B is to free and reallocate the wid
 
 ### 4.10 Power manager (phase 1, MVP core, R1 5, R1 8, HW 7)
 Publishes `local:power.docked`, `local:battery.pct`, plus `local:battery.voltage`, `local:battery.crate` and `local:dock.voltage`.
-- **Dock sense: GP27, ADC1 (final).** Divider 5.1k (top) over 6.8k (bottom) from the 5 V pogo rail, on the pogo side of the phase 0 1N5822 reverse-block diode (LM66100 replaces it in v1; R1 8, HW 7). Read every 250 ms, median of 3. Thresholds **(est)**, set in DK0: docked above about 2.4 V, undocked below about 1.0 V, hysteresis between (about 2.86 V at 5.0 V if the ratio is 0.571; a 5.1 to 5.2 V dock gives about 2.91 to 2.97 V). **The scale ratio is the DK0 measurement, stored as build config. Firmware does not hardcode 6.8/11.9.** The published dock voltage uses that ratio: a dock near the charger's 4.53 V DPM point shows up in logs (HW 7.1).
-  - Because the divider is on the pogo side of the diode, a USB cable in the board or Pico port reads as docked only through diode leakage. DK0 checks that leakage hot (1N5822 at about 50 C, ADC1 under 0.5 V). DK3 is the same 0.5 V limit in normal conditions (HW 7.2).
-  - **Audio and I2S are never started on dock builds**: no I2S or PIO audio object is ever created on GP27; the pin stays in ADC mode. The audio HAL stub refuses to start in dock images.
+- **Dock sense: GP27, digital input (final).** Divider 5.1k (top) over 6.8k (bottom) from the 5 V pogo rail, on the pogo side of the phase 0 1N5822 reverse-block diode (LM66100 replaces it in v1; R1 8, HW 7). Firmware reads GP27 as a digital input with pull-down and debounce, not an ADC read. Docked is a logic high after debounce. Undocked is a logic low (under 0.8 V). The 6.8k bottom resistor is the pull-down (under the 8.2k E9 limit, HW 7.4). Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later.
+  - Because the divider is on the pogo side of the diode, a USB cable in the board or Pico port reads as docked only through diode leakage. DK0 hot leakage: GP27 stays under 0.8 V (logic low) with the 1N5822 at about 50 C. DK3 uses the same 0.8 V logic-low limit in normal conditions (HW 7.2).
+  - **No I2S or PIO audio object is ever created on GP27**; the pin stays a digital input. The audio HAL stub refuses to start. Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later.
+  - **GP22 is the SD card CS. Never use it.** Not for dock sense and not for an IMU interrupt. SD stays out of the MVP (1.1).
   - Dock and undock are both wake sources (HW 7.5); whether rp2 `lightsleep` wakes on them is checked in CO2.
-- **Fallback:** MAX17048 CRATE when the ADC reading is implausible (for example stuck mid-range); slow, fallback only.
+- **Fallback:** MAX17048 CRATE when the GP27 digital level is implausible (for example stuck between dock and undock); slow, fallback only. Dock sense itself is not an ADC read.
 - **Fuel gauge:** MAX17048 at 0x36 on I2C1 (GP6/GP7), VCELL, SOC and CRATE every 30 s, VCELL averaged so Wi-Fi TX dips do not trigger cutoff. Register map from the datasheet, checked in GA1.
 - **Docked, charge rule (R1 8, HW 7.6):** while charging, normal or dimmed screen as configured. When docked **and** VCELL is at least 4.1 V **and** CRATE is near 0, the backlight goes **off or to 10 percent or less** (25 percent is too close to the 130 mA termination point), so total load falls under the charger's 130 mA and it terminates. Touch shows the screen for a timeout, then it returns to off or 10 percent or less.
   - After termination the panel runs on the cell and the charger tops up again at about 4.05 V (HW 7.6). Expected, not a fault; the firmware must not read the resulting CRATE swings as undock events (dock sense comes from GP27, not CRATE).
-- **Undocked:** normal brightness and idle dimming. At about **3.4 V** averaged: show "battery empty", close the link cleanly, backlight off, display sleep, Wi-Fi off, lowest-power sleep with wake on dock (GP27 crossing the docked threshold, or a timer poll if ADC wake is not possible) and KEY1. The board floor of 3 to 4 mA continues (HW 1.4, 5), so the inline switch and cell protection still matter. Resume only when docked or VCELL above about 3.6 V.
+- **Undocked:** normal brightness and idle dimming. At about **3.4 V** averaged: show "battery empty", close the link cleanly, backlight off, display sleep, Wi-Fi off, lowest-power sleep with wake on dock (GP27 digital edge, debounced) and KEY1. The board floor of 3 to 4 mA continues (HW 1.4, 5), so the inline switch and cell protection still matter. Resume only when docked or VCELL above about 3.6 V.
 - **Pick-up to wake, polled (R1 rev 8).** At boot, power the ICM-20948 magnetometer down and leave the accelerometer in low-power mode with wake-on-motion. While the screen is dimmed, firmware polls the IMU interrupt status register over I2C every 250 ms (tunable). A set wake-on-motion bit brings the backlight back. **No IMU interrupt pin in v1.** Deep sleep wake sources are KEY1 and a dock-sense change only.
 - **Dock contacts carry no data** (R1 SEC-12): the 5-way pogo pinout is GND, 5V, NC, 5V, GND. Dock sense taps the 5 V pogo rail. The CP2102N is powered by dock 5 V; harmless with no UART REPL.
 - **Wall image:** no gauge, no cutoff; `local:power.docked` reports "usb".
@@ -344,8 +357,8 @@ Not in v1 and has no pin (R1 SEC-11: any free GPIO other than GP27 and GP14, cho
 
 | ID | Test | Pass |
 | --- | --- | --- |
-| M0 | Fresh boot: free heap, largest block (bench image) | Recorded |
-| M1 | Wi-Fi up | Recorded |
+| M0 | Phase 0 spike, bench image, `tests/bench/mem_spike.py`. Free heap and largest free block (binary-search alloc probe) at: script start, Wi-Fi up, right after the pinned TLS handshake with the socket open, after one strip blit, after one touch read, and at the end; TLS handshake peak by the 5.1 method. Timings: script start to Wi-Fi up, Wi-Fi up to NTP synced, TLS handshake (stop the timer before any heap probe). Wi-Fi RSSI (5.2b). Ends with one JSON line holding all of these, `tls_peak` included, and no SSID, host, IP, MAC or unique_id. 5 cold boots. | TLS peak under 40 KB; at least 60 KB free and a 16 KB largest block after the handshake (R1 4); NTP WARN over 3 s (4.4); RSSI WARN per 5.2b |
+| M1 | Wi-Fi up | Part of M0 |
 | M2 | Display driver plus widget buffer | Delta matches buffer within 2 KB |
 | M3 | Dock test variant: before TLS, handshake peak, steady after 10 min, with display loaded | Steady about 20 KB, peak under 40 KB, at least 60 KB free after |
 | S1 | TLS to the `<bench-host>` stub: correct cert, wrong CA, wrong hostname | Only the correct cert connects |
@@ -355,6 +368,23 @@ Not in v1 and has no pin (R1 SEC-11: any free GPIO other than GP27 and GP14, cho
 | J1 | Parse frames from the committed placeholder fixture: (a) largest allowed bridge `{id, state, attrs}` frame; (b) placeholder `subscribe_entities` frame of about 50 entities (bench direct-HA path) | (a) peak under 4 KB (est target); (b) peak under 50 percent of free heap, else chunked parser. Result sets `frame_cap`. |
 
 J1 fixture rules (R1 SEC-9): only the placeholder fixture is committed; a raw HA export stays in gitignored `local/fixtures/`.
+
+### 5.2a Phase 0 bench scripts (`tests/bench/`)
+| Script | Check | Target | FAIL / WARN |
+| --- | --- | --- | --- |
+| smoke | `os.uname`, `machine.freq`, `unique_id` (console only), `gc.mem_free`, `os.statvfs('/')`, `import network`, `Pin("LED")` | recorded | FAIL if `network` is missing |
+| display_strip | init per `PY/07_SPI/LCD/LCD_TEST.py:63-125`; 18.75 MHz read back from `str(spi)`; median of 20 strips 480x40 | about 16 ms | FAIL over 20 ms |
+| display_strip | 8 strips (full screen), one reused strip buffer | about 130 ms | FAIL over 150 ms |
+| touch_raw | 2 MHz, actual read back, abort over 2.5 MHz (`C/06_SPI/lib/lcd/LCD_Touch.c:31`); 100 X/Y/Z1 samples while GP17 is low | spread under 30 counts | FAIL 30 or more |
+| touch_raw | 5-point fit (4 corners, centre), atomic `calib.json` | every point within 8 px of its target after the fit | FAIL over 8 px, calibration not written |
+| mem_spike | M0, 5.2b | see M0 | see M0, 5.2b |
+
+### 5.2b Wi-Fi RSSI with the cell behind the antenna
+The cell pouch's aluminium laminate sits about 5 mm behind the Pico 2 W antenna end (`hardware/case/README.md`).
+- `mem_spike.py` logs the mean of 20 `wlan.status('rssi')` samples, 250 ms apart, after Wi-Fi is up.
+- `rssi_label` in `site.local`: `cell_out` (on USB, cell unplugged), `cell_in`, later `cased`. Same spot, same orientation, AP not moved. The `cell_out` run writes `rssi_cell_out.json` on the board (gitignored in the repo).
+- **WARN if `cell_in` is more than 6 dB below `cell_out`.** The `cased` run prints its delta against `cell_out` too, and WARNs at the same 6 dB. WARN, not FAIL; a WARN goes to Panel Hardware (spacer, move the cell, or turn the antenna end away).
+- RSSI moves a few dB between runs: 3 runs per label, compare medians before acting.
 
 ### 5.3 Hardened image and provisioning bench (dock image unless noted)
 
@@ -382,10 +412,10 @@ J1 fixture rules (R1 SEC-9): only the placeholder fixture is committed; a raw HA
 
 | ID | Test | Pass |
 | --- | --- | --- |
-| DK0 | GP27 ADC readings docked (dock supply at 5.0, 5.1 and 5.2 V) and undocked, PCM5101A fitted and idle. Record the divider ratio (5.1k/6.8k, about 0.571) as the build-config value; do not hardcode it. With a USB tester inline, measure pogo drop at 1 A (R1 rev 8: the 2.8 mm magnetic pogo is accepted only under 0.1 V, else fall back to a 2.54 mm 5-pin pogo, same pinout GND, 5V, NC, 5V, GND). Phase 0 diode is the 1N5822: undocked, USB cable in, warm the diode to about 50 C, and read ADC1. During the charge run, log ICM-20948 die temperature every 30 s alongside charge state. That log is the measured shelf warmth check for the about 0.45 W in the chin bay. | Docked about 2.86 V at 5.0 V, stable within 50 mV, ratio written into the build config; undocked near 0 V; PCM5101A undisturbed; thresholds recorded (a docked offset of about 0.03 V from BCK pin leakage is a known reading error, allowed for in the thresholds); firmware never creates an I2S object on GP27 (code check). Pogo drop at 1 A is under 0.1 V, or the fallback pogo is fitted and retested. Hot 1N5822 leakage: ADC1 stays under 0.5 V. If it does not, swap the divider to 510/680 (same 0.571 ratio) and retest. If USB_5V at the charger input (ETA6096 VIN) lands under the 4.53 V cut-back, record that and accept slower charging until the LM66100 in v1. The charge-run log has die temperature every 30 s next to charge state; note the shelf above the bay if it is warm |
+| DK0 | GP27 digital readings (pull-down, debounced, not ADC) docked (dock supply at 5.0, 5.1 and 5.2 V) and undocked, PCM5101A fitted and idle. Record the divider ratio (5.1k/6.8k, about 0.571) as the build-config value; do not hardcode it. Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. With a USB tester inline, measure pogo drop at 1 A (R1 rev 8: the 2.8 mm magnetic pogo is accepted only under 0.1 V, else fall back to a 2.54 mm 5-pin pogo, same pinout GND, 5V, NC, 5V, GND). Phase 0 diode is the 1N5822: undocked, USB cable in, warm the diode to about 50 C, and read GP27. During the charge run, a probe thermometer on the shelf over the diode bay is the warmth check. ICM-20948 die temperature is logged every 30 s alongside charge state as case-wide context only. | Docked is a stable logic high; undocked is a logic low; ratio written into the build config from the meter reading, not from an ADC sample; PCM5101A undisturbed; firmware never creates an I2S object on GP27 (code check). Pogo drop at 1 A is under 0.1 V, or the fallback pogo is fitted and retested. Hot 1N5822 leakage: GP27 stays under 0.8 V (logic low) with the diode at about 50 C. If it does not, swap the divider to 510/680 (same 0.571 ratio) and retest. If USB_5V at the charger input (ETA6096 VIN) lands under the 4.53 V cut-back, record that and accept slower charging until the LM66100 in v1. Shelf probe over the diode bay stays at or under about 45 C for the full charge run (stop charging and record it if not; then add a vent or foam pad, **HANDOFF Panel Hardware**). Die temperature logged as case-wide context only. For reference (est): pin voltage = leakage x 6.8k, so 0.8 V is about 118 uA with 5.1k/6.8k, and about 1.18 mA with 510/680. |
 | DK1 | Dock and undock 50 times, slow and fast | `local:power.docked` follows within 1 s, no false toggles |
 | DK2 | CRATE fallback with the GP27 reading forced implausible | Docked and undocked detected within 2 min each |
-| DK3 | Undocked with a USB cable in the board micro USB, then in the Pico USB | GP27 (ADC1) reads **under 0.5 V** (same limit as PG2) and `local:power.docked` stays false |
+| DK3 | Undocked with a USB cable in the board micro USB, then in the Pico USB | GP27 stays **under 0.8 V** (logic low, same hot-leakage limit as DK0) and `local:power.docked` stays false |
 | GA1 | I2C scan and gauge read | 0x36 and 0x68 present; VCELL within 50 mV of a meter; no I2C errors in 1 h |
 | CT1 | Charge termination, docked: confirm backlight goes off (and separately at 10 percent) once VCELL is at least 4.1 V and CRATE near 0, inline current meter | Charger terminates in both cases; top-up restarts near 4.05 V; no false undock during top-up cycles; touch wakes and returns to the docked level |
 | CT2 | Control: docked with screen on full, then at 25 percent | No termination (confirms HW 7.6) |
@@ -394,6 +424,7 @@ J1 fixture rules (R1 SEC-9): only the placeholder fixture is committed; a raw HA
 | PG1 | Dock contacts: check the cradle wiring and the handheld for any data line on pogo pins | Power and ground only. Centre pin NC. Dock sense is the GP27 divider on the 5 V rail, not a pogo contact (R1 SEC-12) |
 | PG2 | Back-feed: undocked, cell fitted, measure pogo 5 V pad to GND (R1 7.6) | Well under 0.5 V |
 | PG3 | Cut power after the key-sector write and before the HMAC-SHA256, then reboot | Panel shows unpaired. Bridge log shows the pending key deleted. The old enrollment code is rejected |
+| IM0 | Polled pick-up wake (4.10): WHO_AM_I 0xEA at 0x68; gyro disabled and AK09916 CNTL2 = 0x00 after a cold boot and after a warm reset that follows the vendor demo (`PY/06_I2C/ICM20948/ICM20948.py:146` sets 20 Hz); arm low-power wake-on-motion; poll the interrupt status register every 250 ms with the screen dimmed; pick the handheld up 20 times, slow and fast | WOM seen on every pick-up within 500 ms; none on a still desk over 10 min; status read clears it (or the latch setting is recorded); current with the IMU armed recorded against HW 3.1 (0.1 mA) |
 
 ### 5.5 Phase 1 MVP acceptance (R1 5)
 

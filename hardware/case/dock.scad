@@ -22,7 +22,6 @@ function to_world(p) = [p[0], p[1]*cos(a) - p[2]*sin(a), p[1]*sin(a) + p[2]*cos(
 
 // handheld features in the dock frame
 pogo_d = [pogo_x - cav_x/2, 0, z_pogo - hz];
-mag_d_pos = [for (s = [-1, 1]) [pogo_x - cav_x/2 + s*mag_dx, 0, z_pogo - hz]];
 
 module socket_outer_parts() {
     // floor
@@ -42,7 +41,9 @@ module dock_body() {
 }
 
 // bay outline (2D, world XY), also used for the cover
-pw = to_world(pogo_d + [0, -pogo_m_depth + pogo_m_face, 0]);
+// round 5: where the pogo tunnel axis leaves the dock bottom (desk plane), the wire groove starts here
+pw_d = (dock_lift + pogo_d[2]*cos(a))/sin(a);           // depth along the axis to the desk plane
+pw = to_world(pogo_d + [0, -pw_d, 0]);
 module bay2d() {
     translate([-bay_w/2, bay_y0]) square([bay_w, bay_y1 - bay_y0]);
     // groove from the pogo wire hole back to the bay
@@ -55,17 +56,12 @@ module dock() {
         dock_body();
         // socket: handheld envelope plus clearance, open upward
         place() translate([-sw/2, 0, zb]) cube([sw, 300, sd]);
-        // male pogo pocket, mount pilots, wire hole
-        place() translate(pogo_d) {
-            translate([-(pogo_len + 2*pogo_clr)/2, -pogo_m_depth + pogo_m_face, -(pogo_body_w + 2*pogo_clr)/2])
-                cube([pogo_len + 2*pogo_clr, pogo_m_depth + 1, pogo_body_w + 2*pogo_clr]);
-            for (s = [-1, 1]) translate([s*pogo_hole_dx/2, -pogo_m_depth + pogo_m_face - pogo_pilot_depth, 0])
-                rotate([-90, 0, 0]) cylinder(d = pogo_pilot_d, h = pogo_pilot_depth + eps);
-        }
-        translate([pw[0], pw[1], -1]) cylinder(d = 5, h = pw[2] + 1.5);
-        // alignment magnet pockets (glue, opposite pole to the handheld side)
-        for (m = mag_d_pos) place() translate(m + [0, -(mag_t + mag_clr_t), 0]) rotate([-90, 0, 0])
-            cylinder(d = mag_d + mag_clr_d, h = mag_t + mag_clr_t + 1);
+        // male pogo. round 5, 2026-10-24: same mount as the handheld, mirrored so its depth runs down the pogo axis (-Y here).
+        // Face 0.2 proud of the socket floor, 2 M2 countersinks flush in the floor, tunnel and nut traps go down and out of
+        // the dock bottom: fit the half from below (dock upside down, it drops face first into the window), drop the nuts in,
+        // screw from the floor. The tunnel is the wire exit into the groove. (round 4: top fitted, M1.2, tail relief, 6 mm hole)
+        place() translate(pogo_d) mirror([0, 1, 0]) pogo_mount_cuts(pogo_m_tunnel, pogo_m_tunnel);
+        // measured 2026-10-24: no separate magnet pockets, the pogo halves carry their own magnets
         // electronics bay (micro USB breakout and wiring only), open to the bottom, 45 deg gable roof
         hull() {
             translate([-bay_w/2, bay_y0, -1]) cube([bay_w, bay_y1 - bay_y0, bay_h + 1]);

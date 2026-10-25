@@ -42,7 +42,7 @@ Source: https://www.waveshare.com/wiki/Pico-Eval-Board and its schematic https:/
 | Light sensor | Photoresistor (LDR) on ADC0 (GP26) |
 | RGB LED | One WS2812B on GP4 (PIO driven) |
 | Buzzer | Transistor driven buzzer on GP14 |
-| Audio | PCM5101A I2S DAC to a 3.5 mm jack (data GP3, BCK GP27, LRCK GP28) |
+| Audio | PCM5101A I2S DAC to a 3.5 mm jack (data GP3, BCK GP27, LRCK GP28). Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. |
 | Storage | microSD slot wired for 4 bit SDIO (CLK GP5, CMD GP18, D0 to D3 GP19 to GP22). MicroPython demos use it in SPI mode. |
 | USB to UART | CP2102 on GP0/GP1 with its own micro USB port |
 | Buttons | KEY1 on GP2, plus a RESET (RUN) button |
@@ -55,7 +55,7 @@ Source: https://www.waveshare.com/wiki/Pico-Eval-Board and its schematic https:/
 | --- | --- |
 | GP0, GP1 | UART0 to CP2102 |
 | GP2 | KEY1 button |
-| GP3 | I2S data (audio) |
+| GP3 | I2S data (audio). Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. |
 | GP4 | WS2812B RGB LED |
 | GP5 | SD CLK |
 | GP6, GP7 | I2C1 SDA, SCL (IMU) |
@@ -69,7 +69,7 @@ Source: https://www.waveshare.com/wiki/Pico-Eval-Board and its schematic https:/
 | GP17 | Touch IRQ (pen down, active low, 100k pull-up) |
 | GP18 to GP22 | SD CMD, D0, D1, D2, D3 |
 | GP26 | LDR (ADC0) |
-| GP27, GP28 | I2S BCK, LRCK |
+| GP27, GP28 | I2S BCK, LRCK. Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. |
 
 Every header GPIO is already used by something on the board. Spare pins only come from giving up a feature (audio frees GP3, GP27, GP28; SD frees GP5, GP18 to GP22).
 
@@ -197,7 +197,7 @@ Power:
 
 Case:
 - Board 86.00 x 57.20 mm, holes on a 77.80 x 49.00 mm pattern. The LCD sits on the other side from the Pico and parts (check stack height with the Pico fitted).
-- Openings needed: micro USB (charging and UART), Pico USB (flashing), RESET and KEY buttons, audio jack (optional), microSD (optional), LDR window, RGB LED light pipe.
+- Openings needed: micro USB (charging and UART), Pico USB (flashing), RESET and KEY buttons, microSD (optional), LDR window, RGB LED light pipe. Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. The eval-board audio jack is not a v1 opening.
 - Battery bay behind the board, with strain relief for the lead.
 - Mount options: desk stand with tilt, wall mount, magnetic back plate, or a standard wall box cover.
 - Ventilation is not a big concern, but keep the charger IC area clear.

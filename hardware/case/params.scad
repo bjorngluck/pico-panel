@@ -18,56 +18,91 @@ brd_hole_edge = 4.10;    // [WIKI] hole centre from each edge
 brd_hole_dx = 77.80;     // [WIKI]
 brd_hole_dy = 49.00;     // [WIKI]
 brd_hole_d = 3.0;        // MEASURE board mounting hole diameter
-pcb_t = 1.6;             // MEASURE (standard FR4 assumed)
+pcb_t = 1.6;             // measured 2026-10-24
 
 // display module on the front of the PCB
-lcd_h = 3.6;             // MEASURE PCB front face to touch glass top
+lcd_h = 5.5;             // measured 2026-10-24: glass face down, table to PCB back 7.1 minus pcb_t
 lcd_foam = 0.5;          // thin foam tape between glass frame and bezel
-lcd_act = [73.44, 48.96];// [WIKI] active area
-lcd_act_off = [2.5, 0.0];// MEASURE active area centre minus board centre, front view (photo estimate)
+lcd_act = [73.2, 51.0];  // measured 2026-10-24: lit area, glass minus insets L6.3 R3.0 T1.8 B1.6 (was [WIKI] 73.44 x 48.96)
+lcd_act_off = [2.5, -0.5];// measured 2026-10-24: lit area centre minus board centre, front view (lit x 8.9..82.1, y 2.5..53.5)
+// touch glass, front view (measured 2026-10-24). Board to glass gaps were rough (L3 R1 T2 B1), scaled to fit
+glass = [82.5, 54.4];
+glass_off = [2.6, 0.9];  // glass lower left corner from board lower left (gaps L2.6 R0.9 T1.9 B0.9)
+glass_clr = 0.3;         // locating rim clearance per side
+glass_rim_t = 1.0; glass_rim_h = 1.5; // rim on the bezel plate inner face, hangs down around the glass edge
+// display flex tab on the LEFT glass edge (front view): sticks out 1.7, spans 7.7..17 below the glass top. no bezel contact
+flex_tab = [7.7, 17.0];  // from glass top edge
+flex_relief = [11.0, 2.5, 0.8]; // length along the edge, depth out from the glass edge, plate pocket depth
 win_margin = 0.6;        // window larger than the active area, each side
 win_chamfer = 1.2;       // 45 deg chamfer on the window, front face
 
 // stack below the PCB (Pico side)
-hdr_f_h = 8.5;           // MEASURE female header height on the eval board
-pico_spacer = 2.5;       // MEASURE male header plastic under the Pico
+hdr_f_h = 8.8;           // measured 2026-10-24 female header top above PCB back
+pico_usb_h = 2.6;        // [DS] estimate, Pico micro USB height above the Pico PCB
+pico_spacer = 15.4 - hdr_f_h - 1.0 - pico_usb_h; // derived 2026-10-24 from back_env, about 3.0 (was guess 2.5)
 pico_t = 1.0;            // [DS] Pico 2 W PCB
-back_env = 15.0;         // MEASURE tallest part below PCB back (Pico USB top), from PCB back
+back_env = 15.4;         // measured 2026-10-24 Pico USB top above PCB back
 stand_gap = 0.5;         // air between that envelope and the shelf
 
 // feature positions in board front-view coordinates [x, y] (y from board bottom)
-usb_brd_x  = brd_x - 19.45;          // MEASURE board micro USB ("USB TO UART") centre
-usb_pico_x = brd_x - 18.8;           // MEASURE Pico micro USB centre
-sd_x       = brd_x - (62.96+78.85)/2;// [WIKI] microSD socket centre
-jack_x     = brd_x - (47.64+56.62)/2;// [WIKI] audio jack centre
-key_x      = brd_x - (20.18+29.15)/2;// [WIKI] KEY1 (user button, GP2)
-rst_x      = brd_x - (8.28+17.25)/2; // [WIKI] RESET (RUN)
-ldr_y      = brd_y - 44.25;          // MEASURE LDR centre, it sits on the right edge (front view)
-bootsel_x  = brd_x - 15.4;           // MEASURE Pico BOOTSEL (from Pico DS drawing + header position)
-bootsel_y  = brd_y - 11.7;           // MEASURE
-bat_hdr    = [brd_x - 56, 5.5];      // MEASURE JST PH battery header centre (front view)
-pico_x0    = brd_x - 29.3;           // MEASURE Pico outline, front view
-pico_x1    = brd_x - 8.3;
+// Pico position: left header (back view) outer side 9.14 from the LDR edge, so the near pin row is at 10.41;
+// [DS] Pico pin rows are 1.61 in from its long edges -> Pico back-view x 8.8..29.8, centre 19.3 (matches the UART USB)
+pico_c_back = 9.14 + 1.27 - 1.61 + 10.5;
+// measured 2026-10-24 values below were taken in BACK view (x from the LDR edge), so x_front = brd_x - x_back
+usb_brd_x  = brd_x - (15.45+23.15)/2;// measured 2026-10-24 board micro USB ("USB TO UART") centre, 66.7 (was 66.55)
+usb_pico_x = brd_x - pico_c_back;    // Pico micro USB centre = Pico centre, 66.7 (was 67.2)
+sd_x       = brd_x - (62.6+77.45)/2; // measured 2026-10-24 microSD opening centre, 15.97 (was [WIKI] 15.1)
+jack_x     = brd_x - (49.36+54.20)/2;// measured 2026-10-24 audio jack centre, 34.22 (was [WIKI] 33.87)
+key_x      = brd_x - (21.0+28.0)/2;  // measured 2026-10-24 KEY1 (user button, GP2), 61.5
+rst_x      = brd_x - (9.2+16.2)/2;   // measured 2026-10-24 RESET (RUN), 73.3
+ldr_y      = (9.4+14.52)/2;          // measured 2026-10-24 LDR centre from the bottom edge, 11.96 (was 12.95). right edge, front view, faces out sideways
+// measured 2026-10-24 round 3: the female header's top end is flush with the PCB top edge. A 20 pin header ends 1.27
+// past its first pin, and [DS] the Pico's first pin is 1.37 from its end, so the Pico top edge sits 0.1 past the board edge
+pico_top_out = 1.37 - 1.27;          // 0.1 (was 0.5 from the USB overhang estimate). Pico USB tip stays at the measured 1.8
+// [DS] Pico 2 W BOOTSEL centre: 7.0 from the Pico edge (pin 1 side, back view left), 12.0 below the Pico top edge
+bootsel_x  = brd_x - (pico_c_back - 10.5 + 7.0); // 70.2 (was 70.6)
+bootsel_y  = brd_y + pico_top_out - 12.0;        // 45.7 (was 45.5)
+bat_hdr    = [brd_x - (52.35+59.8)/2, 1.55 + 3.0]; // measured 2026-10-24 x 29.9, near side 1.55 from bottom edge (body depth 6 assumed)
+// battery JST is side entry: plug comes in along the PCB from +X (front view), keep x 33.7..43.7 clear for plug and lead bend
+pico_x0    = brd_x - (pico_c_back + 10.5); // Pico outline, front view, 56.2..77.2
+pico_x1    = brd_x - (pico_c_back - 10.5);
 
 // feature heights (Z, PCB back = 0, negative toward the back)
-usb_brd_z  = -1.5;                   // MEASURE board micro USB centre
-pico_usb_z = -(hdr_f_h + pico_spacer + pico_t) - 1.3; // receptacle centre, about -13.3
-sd_z = -1.2;  sd_w = 14.0;  sd_h = 3.4;   // MEASURE card slot centre and opening
-jack_z = -2.6; jack_d = 6.5;              // MEASURE jack centre and opening
-btn_z = -1.8;                             // MEASURE side buttons actuator centre
-ldr_z = 0.5;                              // MEASURE
+usb_brd_z  = -2.1/2;                 // measured 2026-10-24 shell top 2.1 above PCB, sticks out about 1.0 past the top edge
+pico_usb_z = -(hdr_f_h + pico_spacer + pico_t) - pico_usb_h/2; // receptacle centre, about -14.1
+sd_slot_h = 2.5;                           // measured 2026-10-24 round 3: board surface to the top of the metal lip
+sd_z = -sd_slot_h/2;  sd_w = 15.0;  sd_h = sd_slot_h + 1.0; // opening 3.5 tall centred on the slot, 14.85 wide measured (was 3.4 on a guessed centre)
+jack_z = -3.31; jack_d = 7.5;              // measured 2026-10-24 hole centre 3.31 above PCB, body 6.6 x 14, top 4.93. round 3: 7.5 round hole fits most slim plugs (was 6.5)
+jack_chamfer = 0.8;                        // round 3: 45 deg chamfer on the outer face of the jack hole
+btn_z = -3.6/2;                            // measured 2026-10-24 actuator top 3.6 above PCB
+ldr_z = -2.6/2;                            // measured 2026-10-24 bead top 2.6 above PCB, inside the board outline
+// added 2026-10-24: LDR light channel through the right end wall (front view), replaces the plain side slot.
+// A printed tube shields the 8 mm gap left by the screen centring; it takes an optional 5 mm clear acrylic rod.
+ldr_bead_x = brd_x;          // bead face at the board right edge (inside the outline, no overhang, measured 2026-10-24)
+ldr_ch_d = 5.2;              // bore, push fit for a 5 mm rod (printed holes shrink about 0.1)
+ldr_ch_t = 1.2;              // tube wall
+ldr_ch_gap = 0.5;            // tube end to the LDR bead
+brd_stand_h = 4.2;                         // measured 2026-10-24 board's own M2.5 corner standoffs, length above PCB back
+brd_stand_od = 5.5;                        // measured 2026-10-24 round 3: 5.5 wide, back end is a FEMALE thread (was 5.0 guess)
 
 // ---------------------------------------------------------------- handheld shell
+// bench_build = true: phase 0 bench shell, BOOTSEL pinhole and open Pico USB notch.
+// false: production shell, no external BOOTSEL or Pico USB; recovery means opening the 4 seam screws.
+bench_build = true;
+prod_usb_skin = 0.8;     // production: outer skin left over the Pico USB blind pocket. MEASURE receptacle overhang first
 wall = 2.0;              // side, top, bottom and back walls
 wall_end = 3.4;          // left and right end walls (carry the seam bosses)
 fit_clr = 0.2;           // general fit clearance (per side)
-gap_top = 1.2;           // board top edge to inner top wall. MEASURE jack overhang (must be less)
-end_gap = 3.0;           // board left/right edge to inner end wall
+gap_top = 2.0;           // measured 2026-10-24: jack overhang 1.4, Pico USB 1.8, board USB about 1.0 (must all be less) (was 1.2)
+end_gap = 3.0;           // board LEFT edge to inner end wall (front view); boss clearance sets this
+// changed 2026-10-24: lit area sits 2.5 right of the board centre (measured), so the right gap grows by 2*2.5
+// to put the screen window on the shell centreline. Outer width +5.0 (left side cannot shrink: seam bosses)
+end_gap_r = end_gap + 2*lcd_act_off[0]; // 8.0, board RIGHT edge to inner end wall
 chin = 18.0;             // inner bottom wall to board bottom edge (room for pogo, magnets, gauge)
 case_r = 4.0;            // outline corner radius
 front_chamfer = 0.8;
 
-cav_x = brd_x + 2*end_gap;
+cav_x = brd_x + end_gap + end_gap_r; // changed 2026-10-24 (was brd_x + 2*end_gap)
 cav_y = chin + brd_y + gap_top;
 bx0 = end_gap;           // board origin in the cavity frame
 by0 = chin;
@@ -83,8 +118,8 @@ z_shelf_top = -(back_env + stand_gap);
 z_shelf_bot = z_shelf_top - shelf_t;
 
 // cell
-cell = [79, 57, 4.9];          // LiPo pouch as ordered
-cell_pocket = [80, 58, 6.5];   // pocket, gives 1.6 mm above the pouch
+cell = [80.41, 56.23, 5.05];   // measured 2026-10-24 incl PCM and kapton
+cell_pocket = [82, 58, 6.5];   // 0.8 mm per side on length, 1.45 mm above the pouch
 z_pocket_floor = z_shelf_bot - cell_pocket[2];
 z_back = z_pocket_floor - wall;
 
@@ -116,9 +151,11 @@ screw_len = 8;                 // M2 x 8
 screw_grip = 4.0;              // back shell material under the head
 
 // board standoffs on the shelf
-stand_d = 6.0;                 // MEASURE: may need 5.0 near the charger inductor
-stand_pin_d = 2.0;             // locating pin into the board hole
-stand_pin_h = 1.2;
+stand_d = 5.5;                 // measured 2026-10-24: 2R2 inductor is 3.6 from the hole centre, 5.5 clears it by 0.85 (was 6.0). round 3: matches the 5.5 brass standoff face
+stand_top = -brd_stand_h;      // measured 2026-10-24: shelf standoffs stop on the board's own 4.2 mm standoffs
+stand_pin_d = 1.9;             // locating pin into the M2.5 female standoff bore (thread minor about 2.0), confirmed female round 3
+stand_pin_h = 1.2;             // round 3: straight 1.9 pin with a 0.3 lead-in chamfer at the tip (was tapered over the whole column, so only 1.36 at the face)
+stand_pin_tip = 0.3;
 board_fix = "pin";             // "pin" (clamped by the bezel) or "insert"
 // The display module covers the board mounting holes from the front (product photo),
 // so the board cannot be screwed down from the front. Default is locating pins plus clamp.
@@ -129,34 +166,63 @@ brd_holes = [for (i = [0, 1], j = [0, 1])
 rib_h = 1.5; rib_t = 1.2;
 rib_y = [27, 40, 53];
 
-// ---------------------------------------------------------------- pogo and magnets
+// ---------------------------------------------------------------- pogo (magnets built in)
 pogo_pitch = 2.8;
 pogo_span = 4*pogo_pitch;      // 11.2, end pin to end pin
-pogo_body_w = 4.0;             // [shop] body width
-pogo_len = 20.0;               // MEASURE body length including mount ears
-pogo_hole_d = 1.5;             // [shop]
-pogo_hole_dx = 16.0;           // MEASURE mount hole spacing
-pogo_f_depth = 5.0;            // MEASURE female body depth (front face to back)
-pogo_f_recess = 0.3;           // female face sits this far inside the bottom face
-pogo_m_depth = 6.0;            // MEASURE male body depth without the pins
-pogo_stroke = 1.0;             // MEASURE pin travel
-pogo_m_face = 0.0;             // male body face above the dock floor; set so pins compress about half stroke
+pogo_body_w = 4.0;             // measured 2026-10-24 block, plate and ear width
+pogo_len = 25.9;               // measured 2026-10-24 overall incl. mount ears (was 20)
+pogo_hole_d = 1.34;            // measured 2026-10-24 (was 1.5)
+pogo_hole_dx = 23.42;          // measured 2026-10-24 mount hole centres (was 16). round 5: not used, the ears stay undrilled
+// each half: plate 1.0 with ears, block 1.9 above it (mating face) and 1.1 below (back), tails 1.5 out the back
+pogo_f_depth = 4.0;            // measured 2026-10-24 female half, face to back (was 5)
+pogo_f_recess = -0.2;          // measured 2026-10-24 plan: face sits 0.2 PROUD of the bottom face so the magnets meet (was 0.3 inside)
+pogo_m_depth = 4.0;            // measured 2026-10-24 male half without the pins (was 6)
+pogo_stroke = 1.2;             // measured 2026-10-24 pin tips 1.2 proud, push flush (was 1.0)
+pogo_m_face = 0.2;             // male face 0.2 proud of the dock floor: faces meet, pins at full stroke by design (was 0)
 pogo_clr = 0.15;
-pogo_pilot_d = 1.1;            // M1.4 self tapping pilot
-pogo_pilot_depth = 5.0;
-pogo_x = cav_x/2;
+// measured 2026-10-24: both halves are rounded (stadium) shapes, magnets sit in the rounded body ends
+pogo_face_h = 1.9;             // measured 2026-10-24 block height above the plate, mating face side
+pogo_plate_t = 1.0;            // measured 2026-10-24 flange plate with the ears
+pogo_body_len = 20.2;          // measured 2026-10-24 round 3: 20.1 by calipers, kept at 20.2 (0.1 extra room). raised body length, end radius = pogo_body_w/2
+pogo_ear_r = pogo_body_w/2;    // measured 2026-10-24: ears are the full 4.0 body width, so the outline is one 4.0 x 25.9 stadium (was estimate 1.24)
+pogo_plate_depth = pogo_face_h + pogo_plate_t; // 2.9, mating face to the back of the plate
+pogo_x = bx0 + brd_x/2;        // changed 2026-10-24: stays under the board centre (was cav_x/2, same place before the window centring), keeps the chin layout
 z_pogo = -8.0;
+// measured 2026-10-24: magnets are built into both pogo halves, the separate 6 x 3 disc magnets are gone
 
-mag_d = 6.0; mag_t = 3.0;      // alignment magnets (discs), default 6 x 3
-mag_clr_d = 0.3; mag_clr_t = 0.2;
-mag_dx = 15.0;                 // magnet centre from pogo centre, both sides (clears the pogo body)
-
-// block in the chin that carries pogo and magnets
-blk_d = 9.0;
+// ---- round 5, 2026-10-24: simple pogo mount, same in the handheld and the dock (replaces the round 4 clamp and slot)
+// Each half goes in from the inside with its wires soldered, through a straight stadium tunnel; the ears seat on a 1.7
+// shoulder behind a body sized window. 2 x M2 countersunk screws from the outside, flush, into M2 nuts in hex traps.
+// The screws sit just PAST each ear tip, not through the ears: the ear holes are only 1.61 from the body end, an M2 head
+// or nut needs 1.9 to 2.0, so through the ears both would hit the pogo body by about 0.4, and a 2.1 hole leaves 0.19 at
+// the ear tip. Here each nut overlaps its ear tip by 0.85 and clamps it against the shoulder. No drilling.
+pogo_shoulder = pogo_f_recess + pogo_face_h;   // 1.7, outer surface to the shoulder (ear front face); dock: pogo_m_face same 0.2
+pogo_scr_clear = 2.4;          // M2 clearance (same as the seam screws)
+pogo_scr_dx = pogo_len/2 + pogo_clr + 2.0/2;   // 14.1 from the pogo centre: shank edge on the pocket edge, 0.15 past the ear tip
+pogo_csk_d = 4.0;              // 90 deg countersink for an ISO 7046 / DIN 965 M2 head (dk 3.8, sits 0.1 under the surface)
+nut_af = 4.0; nut_clr = 0.2;   // M2 hex nut across flats, trap clearance (trap 4.2 across flats, 4.85 across corners)
+nut_t = 1.6; nut_t_clr = 0.2;  // nut thickness, trap 1.8 deep
+pogo_scr_len = 6;              // M2 x 6: outer surface to nut seat 2.7, nut 1.6, 1.6 of thread past the nut
+pogo_nut_seat = pogo_shoulder + pogo_plate_t;  // 2.7, outer surface to the ear back face = nut seat
+pogo_nut_over = pogo_len/2 - (pogo_scr_dx - nut_af/2);  // 0.85, nut overlap on the ear tip
+// handheld: a pad on the inner face of the bottom wall carries the traps (replaces the 9 deep chin block)
+blk_d = pogo_nut_seat + nut_t + nut_t_clr - wall;       // 2.5, pad depth past the inner wall face, the trap opens on its face
 blk_z_top = -3.0;
-blk_side = 1.4;
-blk_x0 = pogo_x - mag_dx - (mag_d + mag_clr_d)/2 - blk_side;
-blk_x1 = pogo_x + mag_dx + (mag_d + mag_clr_d)/2 + blk_side;
+blk_side = 1.3;                // pad wall outside each nut trap
+blk_x0 = pogo_x - pogo_scr_dx - (nut_af + nut_clr)/2 - blk_side;
+blk_x1 = pogo_x + pogo_scr_dx + (nut_af + nut_clr)/2 + blk_side;
+// dock: tunnel and traps run from the socket floor down along the pogo axis and out of the dock bottom
+pogo_m_tunnel = 40;            // long enough to break out of the bottom face
+pogo_wire_od = 1.5;            // measured 2026-10-24: wire OD with insulation
+pogo_tail = 1.5;               // solder tail length past the body back
+assert(pogo_shoulder >= 1.5, "pogo shoulder in the wall too thin");
+assert(pogo_shoulder - (pogo_csk_d - pogo_scr_clear)/2 >= 0.6, "no straight hole left under the countersink");
+assert(pogo_scr_dx - pogo_csk_d/2 - (pogo_body_len/2 + pogo_clr) >= 1.2, "countersink wall to the body window under 1.2");
+assert(pogo_nut_seat - (pogo_csk_d - pogo_scr_clear)/2 >= 1.2, "countersink to nut trap wall under 1.2");
+assert(blk_z_top - (z_pogo + (nut_af + nut_clr)/sqrt(3)) >= 1.2, "nut trap to the pad top under 1.2");
+assert(pogo_scr_dx - (nut_af + nut_clr)/2 - pogo_body_len/2 >= 1.0, "nut hits the pogo body back");
+assert(pogo_nut_over >= 0.6, "nut overlap on the ear tip too small");
+assert(pogo_scr_len >= pogo_nut_seat + nut_t + 0.8, "screw too short for the nut");
 
 // KEY1 and RESET pin access through the bottom wall (paperclip)
 pin_hole_d = 1.6;
@@ -164,21 +230,60 @@ sleeve_len = 6.0;
 sleeve_w = 4.0;
 sleeve_h = 4.0;
 
-// bays on the shelf top, in the chin
-max_brd = [25.4, 17.8, 6.0];   // Adafruit MAX17048 (#5580) incl. JST PH, MEASURE height
-// fuel gauge sits on the shelf under the board's low-part zone (SOIC logic, FPC), next to the battery header
-max_bay = [bx0 + 5, by0 + 12, max_brd[0] + 0.6, max_brd[1] + 0.6]; // x0, y0, w, h
-// reverse-block bay in the chin, on the shelf above the cell pocket (shelf separates it from the pouch).
-// Sits between the pogo 5V rail and the board USB_5V; the 5.1k/6.8k dock-sense divider sits on the pogo side.
-// Phase 0: 1N5822 (DO-201AD) lying flat plus the two divider resistors. v1: LM66100 board in the same bay.
-// Only ONE reverse-block part is ever fitted.
-diode = [9.5, 5.3];            // 1N5822 DO-201AD body length and diameter
-aux_bay = [blk_x1 + 1.5, 1.4, 20, 12];   // x0, y0, w, h: diode body + bent leads along X, divider beside it
-// height budget: shelf top up to the underside of the RESET pin sleeve at the bay's wall-side edge
-aux_bay_h = (btn_z - sleeve_h/2 - sleeve_len + aux_bay[1]) - z_shelf_top;
-assert(aux_bay_h >= diode[1] + 0.8, "chin bay too low for the 1N5822");
+// bays on the shelf top
+// cell leads and PCM: on one short edge. Default LEFT (front view), next to the board battery JST and the charger.
+// MEASURE: confirm which end your leads come out. "right" mirrors the lead slot; the gauge is off both ends anyway.
+cell_lead_end = "left";
+cell_pcm_len = 8.0;            // MEASURE PCM strip length along the cell (typical 5 to 8)
+cell_x0 = pocket_x0 + (cell_pocket[0] - cell[0])/2;   // cell left end in the pocket
+cell_x1 = cell_x0 + cell[0];
+pcm_keep = 4.0;                // gauge envelope stays this far past the PCM strip
+// ---- MAX17048 fuel gauge (Adafruit #5580), measured 2026-10-24 round 3
+// board 20.26 along the JST PH axis x 25.53, both plugs in 22.19 (excl cable), 7.18 at the highest point.
+// 4 thin wires soldered straight into VIN/GND/SDA/SCL, no header pins. Plug axis runs along X (front view).
+max_brd = [22.19, 25.53, 7.18];   // envelope with both plugs fitted
+max_pcb_x = 20.26;
+max_clr = 0.5;                 // per side
+max_bend = 6.0;                // cable bend room past each plug end (along X), kept clear of fences and the Pico
+max_rest = 1.2;                // two rails under the PCB: solder joints of the 4 wires clear the shelf
+max_fence_h = max_rest + 1.6 + 0.6; // fences stop 0.6 above the gauge PCB top, below the parts
+max_pocket = [max_brd[0] + 2*max_clr, max_brd[1] + 2*max_clr];
+// placed on the shelf under the board's low-part zone, between the PCM keep-out and the Pico
+max_zone = [cell_x0 + cell_pcm_len + pcm_keep, bx0 + pico_x0 - 0.5];   // usable X span incl the bend room
+max_bay = [(max_zone[0] + max_zone[1])/2 - max_pocket[0]/2, by0 + 0.5, max_pocket[0], max_pocket[1]]; // x0, y0, w, h
+assert(max_bay[0] - max_bend >= max_zone[0], "gauge bend room runs onto the cell PCM end");
+assert(max_bay[0] + max_bay[2] + max_bend <= max_zone[1], "gauge bend room runs under the Pico");
+assert(cell_lead_end == "right" || max_bay[0] - max_bend > cell_x0 + cell_pcm_len, "gauge sits over the PCM end");
+assert(max_bay[0] + max_bay[2] + max_bend < cell_x1 - cell_pcm_len, "gauge sits over the PCM end (right)");
+// height: top of the gauge vs the board's back side parts (all within brd_stand_h, battery JST 5.5 but outside the bay)
+z_max_top = z_shelf_top + max_rest + max_brd[2];
+assert(z_max_top < -brd_stand_h - 1.0, "gauge too tall under the board");
+// ---- reverse block + dock-sense divider on a perfboard, chin bay (right of the pogo block), measured 2026-10-24 round 3
+// 1N5822 body 5.0 dia x 8.88 lying flat, 5.1k/6.8k divider beside it. Phase 0 only; v1 LM66100 board uses the same pocket.
+diode = [8.88, 5.0];           // measured 2026-10-24 round 3 (was [9.5, 5.3] from the DO-201AD drawing)
+pb = [25.0, 15.0, 1.6];        // perfboard, cut to size (6 x 10 holes)
+pb_parts_h = 7.0;              // tallest part above the perfboard (diode 5.0 plus bent leads and joints)
+pb_rest = 3.0;                 // perfboard underside above the shelf: solder joints and lead stubs, and it lengthens the snap clip arm
+pb_clr = [0.3, 0.5];           // X (ends, slot and clip) and Y (sides)
+pb_e = 1.0;                    // slot and clip ledge engagement under or into each short end (keep the end hole columns unsoldered)
+pb_x0 = 66.6;                  // perfboard left edge (front view): clears the KEY sleeve. round 5: fixed at the round 4 value (was blk_x1 + 4.5)
+pb_y0 = 3.0;                   // perfboard bottom edge (top edge 18.0 = board bottom edge, the buttons stay clear)
+pb_z0 = z_shelf_top + pb_rest;
+clip_t = 0.8; clip_w = 7.0; clip_hook = 0.35; // snap clip at the right end, flexes outward. 2 perimeters thick
+clip_strain = 1.5*clip_t*(pb_clr[0] + clip_hook)/pow(pb_rest + pb[2] + 0.1, 2); // cantilever bending strain on assembly
+assert(clip_strain < 0.04, "perfboard clip strain too high for PETG");
+aux_bay = [pb_x0 - pb_clr[0], pb_y0 - pb_clr[1], pb[0] + 2*pb_clr[0], pb[1] + 2*pb_clr[1]]; // pocket x0, y0, w, h (kept for the rib cut)
+z_pb_top = pb_z0 + pb[2] + pb_parts_h;
+// tall parts under the RESET sleeve: sleeve underside at y is btn_z - sleeve_h/2 - sleeve_len + y
+pb_tall_y = z_pb_top - (btn_z - sleeve_h/2 - sleeve_len);   // tall parts must sit above this y
+assert(aux_bay[0] + aux_bay[2] + pb_clr[0] + clip_t + 0.3 < boss_pos[2][0] - boss_d/2 - fit_clr, "perfboard clip hits the right seam boss");
+assert(aux_bay[0] - 1.5 > bx0 + key_x + sleeve_w/2 - 2.5, "perfboard slot wall too far under the KEY sleeve");
+assert(pb_y0 + pb[1] + pb_clr[1] < brd_holes[2][1] - stand_d/2 - 0.3, "perfboard hits the lower right standoff");
 fence_h = 1.5; fence_t = 1.0;
-lead_slot = [max_bay[0] + 4, max_bay[1] - fence_t - 3.5, 16, 3.0]; // x0, y0, w, h: cell lead up through the shelf
+// cell lead slot through the shelf, right over the lead end of the pocket (lead bends straight up)
+lead_slot_y = [26, 40];
+lead_slot = [cell_lead_end == "left" ? pocket_x0 - 3.0 : pocket_x0 + cell_pocket[0] - 3.0, lead_slot_y[0], 6.0, lead_slot_y[1] - lead_slot_y[0]]; // x0, y0, w, h
+assert(lead_slot[1] > brd_holes[0][1] + stand_d/2 + 0.5, "lead slot hits the lower standoff");
 
 // vents (back wall and shelf, above the Pico area, away from the cell)
 vent_w = 1.8; vent_pitch = 4.5;
@@ -198,6 +303,18 @@ key_c = 4.0;
 
 // ---------------------------------------------------------------- handheld outer
 hh_w = cav_x + 2*wall_end;     // overall width (X)
+// added 2026-10-24: LDR channel geometry in the cavity frame, and clash checks
+ldr_ch_x0 = bx0 + ldr_bead_x + ldr_ch_gap;           // tube inner end
+ldr_ch_r = ldr_ch_d/2 + ldr_ch_t;                    // tube outer radius 3.8
+ldr_ch_c = [by0 + ldr_y, ldr_z];                     // tube axis [y, z]
+assert(ldr_ch_x0 > bx0 + brd_x, "LDR channel hits the board edge");
+assert(ldr_ch_c[1] - ldr_ch_r - (cav_x - ldr_ch_x0) > z_shelf_top + 1, "LDR channel gusset hits the shelf");
+assert(abs(ldr_ch_c[0] - boss_y_in) > ldr_ch_r + boss_d/2 + 1 && abs(ldr_ch_c[0] - (cav_y - boss_y_in)) > ldr_ch_r + boss_d/2 + 1, "LDR channel hits a seam boss");
+assert(ldr_ch_c[0] - ldr_ch_r > brd_holes[0][1] + stand_d/2 + 0.5, "LDR channel hits the lower right standoff");
+assert(ldr_ch_c[1] + ldr_ch_r + (cav_x - ldr_ch_x0) > z_plate_in, "LDR gusset must reach the bezel plate");
+// added 2026-10-24: screen window centred left to right in the shell
+win_cx = bx0 + brd_x/2 + lcd_act_off[0];
+assert(abs(win_cx - cav_x/2) < 0.1, "screen window not centred in the shell");
 hh_h = cav_y + 2*wall;         // overall height (Y)
 hh_d = z_front - z_back;       // overall depth (Z)
 hz = (z_front + z_back)/2;     // depth centre
