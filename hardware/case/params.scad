@@ -73,6 +73,7 @@ pico_usb_z = -(hdr_f_h + pico_spacer + pico_t) - pico_usb_h/2; // receptacle cen
 sd_slot_h = 2.5;                           // measured 2026-10-24 round 3: board surface to the top of the metal lip
 sd_z = -sd_slot_h/2;  sd_w = 15.0;  sd_h = sd_slot_h + 1.0; // opening 3.5 tall centred on the slot, 14.85 wide measured (was 3.4 on a guessed centre)
 jack_z = -3.31; jack_d = 7.5;              // measured 2026-10-24 hole centre 3.31 above PCB, body 6.6 x 14, top 4.93. round 3: 7.5 round hole fits most slim plugs (was 6.5)
+audio_jack = false;                       // 2026-10-26: jack hole closed (audio dropped in v1, GP27 is dock sense)
 jack_chamfer = 0.8;                        // round 3: 45 deg chamfer on the outer face of the jack hole
 btn_z = -3.6/2;                            // measured 2026-10-24 actuator top 3.6 above PCB
 ldr_z = -2.6/2;                            // measured 2026-10-24 bead top 2.6 above PCB, inside the board outline

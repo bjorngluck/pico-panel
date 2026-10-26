@@ -6,6 +6,7 @@
 # dns-name defaults to localhost. Pass the same name you put in site.local
 # as the bench endpoint, for example: scripts/make_bench_ca.sh '<bench-host>'
 set -eu
+umask 077
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 out="$root/local"
 case "$out" in
