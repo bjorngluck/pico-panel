@@ -25,7 +25,7 @@ Pico USB into the PC powers the board and skews dock current and the gauge CRATE
 
 The on-board LED blinks once at each backlight step. On Pico 2 W that is `Pin("LED")`. GPIO 25 is the wireless clock and is not driven. The current step label and duty are drawn on the LCD.
 
-`place.txt` is one word, `docked` or `undocked`, copied before unplugging so the log lines name the run. Delete `main.py` after copying the log so the next boot does not start the bench again.
+`place.txt` is one word, `docked` or `undocked`, copied before unplugging so the log lines name the run. Logs open in append mode, so remove the flash log after each copy. Otherwise the next run keeps the previous lines. Delete `main.py` after copying the log so the next boot does not start the bench again. The backlight meter run is docked only. Undocked, the dock meter reads 0. Run that pass after charging finishes (the board charge LED is off) so the meter shows load only, not charge current.
 
 ```sh
 cp site.local.example site.local
@@ -49,6 +49,7 @@ mpremote cp tests/bench/gauge.py :main.py
 # Unplug the Pico USB. Leave the handheld docked for 30 min.
 # Plug the Pico USB back in. Ctrl-C if the run is still going.
 mpremote cp :log_gauge.jsonl .
+mpremote rm :log_gauge.jsonl
 mpremote rm :main.py
 mv log_gauge.jsonl log_gauge_docked.jsonl
 
@@ -59,6 +60,7 @@ mpremote cp tests/bench/gauge.py :main.py
 # Unplug the Pico USB. Leave the handheld off the dock for 30 min.
 # Plug the Pico USB back in.
 mpremote cp :log_gauge.jsonl .
+mpremote rm :log_gauge.jsonl
 mpremote rm :main.py
 mv log_gauge.jsonl log_gauge_undocked.jsonl
 
@@ -68,24 +70,21 @@ mv log_gauge.jsonl log_gauge_undocked.jsonl
 mpremote cp tests/bench/dock_sense.py :
 mpremote run dock_sense.py 180
 
-# Display init (USB on, timing lines), then backlight current steps (USB off).
+# Display init (USB on, timing lines), then one docked backlight run (USB off).
+# Wait until charging has finished and the board charge LED is off, so the
+# dock meter shows load only, not charge current. There is no undocked
+# backlight meter run: undocked, that meter reads 0.
 mpremote run display_strip.py
 printf '%s\n' docked > place.txt
 mpremote cp place.txt :place.txt
 mpremote cp tests/bench/backlight.py :main.py
-# Unplug the Pico USB. Read the dock USB meter during each on-screen step.
+# Unplug the Pico USB. Read the dock USB meter during each on-screen step:
+# 100%, 50%, 20%, 5%, off, and idle-dim 20%.
 # Plug the Pico USB back in.
 mpremote cp :log_backlight.jsonl .
+mpremote rm :log_backlight.jsonl
 mpremote rm :main.py
 mv log_backlight.jsonl log_backlight_docked.jsonl
-
-printf '%s\n' undocked > place.txt
-mpremote cp place.txt :place.txt
-mpremote cp tests/bench/backlight.py :main.py
-# Unplug the Pico USB. Repeat the meter readings undocked.
-# Plug the Pico USB back in.
-mpremote cp :log_backlight.jsonl .
-mpremote rm :main.py
 
 mpremote run touch_raw.py
 mpremote run mem_spike.py
@@ -93,18 +92,16 @@ mpremote run mem_spike.py
 
 ### Dock supply table
 
-Fill this from the meter during the backlight steps, screen on, screen dimmed, and screen off. Both docked and undocked. Paste the filled table into the room.
+One docked backlight run, after the board charge LED is off. Fill V, A, and W from the dock meter. Paste the filled table into the room. The saved log is `log_backlight_docked.jsonl`.
 
-| Condition | Docked V | Docked A | Undocked V | Undocked A |
-| --- | --- | --- | --- | --- |
-| on 100% |  |  |  |  |
-| 50% |  |  |  |  |
-| 20% |  |  |  |  |
-| 5% |  |  |  |  |
-| off |  |  |  |  |
-| screen on |  |  |  |  |
-| screen dimmed |  |  |  |  |
-| screen off |  |  |  |  |
+| Step | V | A | W |
+| --- | --- | --- | --- |
+| 100% |  |  |  |
+| 50% |  |  |  |
+| 20% |  |  |  |
+| 5% |  |  |  |
+| off |  |  |  |
+| idle-dim 20% |  |  |  |
 
 ### Closed-case UART check
 
