@@ -48,11 +48,13 @@ module shared_port_cuts() {
     box([bx0 + sd_x - sd_w/2, cav_y - 1, sd_z - sd_h/2], [bx0 + sd_x + sd_w/2, cav_y + wall + 1, sd_z + sd_h/2]);
     // finger scoop for the card, outer face only
     translate([bx0 + sd_x, cav_y + wall + 2.2, sd_z]) rotate([0, 90, 0]) cylinder(r = 3.0, h = sd_w, center = true);
-    // audio jack
-    translate([bx0 + jack_x, cav_y + wall/2, jack_z]) teardrop_y(jack_d, wall + 3);
-    // round 3: 0.8 x 45 deg chamfer on the outer face of the jack hole
-    translate([bx0 + jack_x, cav_y + wall - jack_chamfer, jack_z]) rotate([-90, 0, 0])
-        cylinder(d1 = jack_d, d2 = jack_d + 2*(jack_chamfer + 1), h = jack_chamfer + 1);
+    // audio jack (2026-10-26: off by default, jack dropped in v1 because GP27 is used for dock sense)
+    if (audio_jack) {
+        translate([bx0 + jack_x, cav_y + wall/2, jack_z]) teardrop_y(jack_d, wall + 3);
+        // round 3: 0.8 x 45 deg chamfer on the outer face of the jack hole
+        translate([bx0 + jack_x, cav_y + wall - jack_chamfer, jack_z]) rotate([-90, 0, 0])
+            cylinder(d1 = jack_d, d2 = jack_d + 2*(jack_chamfer + 1), h = jack_chamfer + 1);
+    }
     // changed 2026-10-24: LDR light channel bore (was a 6 x 4 side slot), through the end wall and the tube
     translate([ldr_ch_x0 - 1, ldr_ch_c[0], ldr_ch_c[1]]) rotate([0, 90, 0]) cylinder(d = ldr_ch_d, h = cav_x - ldr_ch_x0 + wall_end + 2);
     // KEY1 and RESET paperclip holes through the bottom wall

@@ -1,6 +1,6 @@
 # Phase 0 bench scripts
 
-Scripts: `smoke.py`, `display_strip.py`, `touch_raw.py`, `mem_spike.py`. Wi-Fi, the bench endpoint, NTP host, RSSI label and throwaway CA path come from the gitignored `site.local`. Copy `site.local.example` from the repo root and replace every value that still starts with `<`. Do not put an HA token in that file or on the board.
+Scripts: `gauge.py`, `dock_sense.py`, `backlight.py`, `smoke.py`, `display_strip.py`, `touch_raw.py`, `mem_spike.py`. Wi-Fi, the bench endpoint, NTP host, RSSI label and throwaway CA path come from the gitignored `site.local`. Copy `site.local.example` from the repo root and replace every value that still starts with `<`. Do not put an HA token in that file or on the board.
 
 `smoke.py`, `display_strip.py` and `touch_raw.py` do not read `site.local` and do not join Wi-Fi. `mem_spike.py` does.
 
@@ -17,9 +17,15 @@ The production build disables the UART REPL console. Only bench_build keeps it. 
 ## Run sheet
 
 1. Flash only the official Pico 2 W UF2 from micropython.org. Record the SHA-256 of that file before you copy it. Do not flash a vendor UF2.
-2. Run order: D0 smoke, display strip, touch raw, mem spike.
-3. Expected numbers: strip median under 20 ms of 20 runs, full screen under 150 ms, touch at 2 MHz.
-4. Paste results as the JSON lines into the PR or the room.
+2. Bring-up order: gauge (docked, then undocked), dock sense, display init plus backlight current steps, then touch raw, then mem spike.
+3. Expected numbers: strip median under 20 ms of 20 runs, full screen under 150 ms, touch at 2 MHz. Dock sense: 10 dock and 10 undock cycles, exactly 10 `docked` lines and 10 `undocked` lines after the baseline line.
+4. Paste the JSON lines and the filled table into the room. Do not commit them.
+
+Pico USB into the PC powers the board and skews dock current and the gauge CRATE. `gauge.py` and `backlight.py` run as `main.py` with that USB unplugged. Power for those two runs is the dock supply or the cell. Each JSON line is appended on the board (`/log_gauge.jsonl`, `/log_backlight.jsonl`). Ctrl-C flushes and closes the file.
+
+The on-board LED blinks once at each backlight step. On Pico 2 W that is `Pin("LED")`. GPIO 25 is the wireless clock and is not driven. The current step label and duty are drawn on the LCD.
+
+`place.txt` is one word, `docked` or `undocked`, copied before unplugging so the log lines name the run. Logs open in append mode, so remove the flash log after each copy. Otherwise the next run keeps the previous lines. Delete `main.py` after copying the log so the next boot does not start the bench again. The backlight meter run is docked only. Undocked, the dock meter reads 0. Run that pass after charging finishes (the board charge LED is off) so the meter shows load only, not charge current.
 
 ```sh
 cp site.local.example site.local
@@ -36,11 +42,70 @@ mpremote cp tests/bench/display_strip.py :
 mpremote cp tests/bench/touch_raw.py :
 mpremote cp tests/bench/mem_spike.py :
 
-mpremote run smoke.py
+# Gauge, docked. Unplug the Pico USB after main.py is copied.
+printf '%s\n' docked > place.txt
+mpremote cp place.txt :place.txt
+mpremote cp tests/bench/gauge.py :main.py
+# Unplug the Pico USB. Leave the handheld docked for 30 min.
+# Plug the Pico USB back in. Ctrl-C if the run is still going.
+mpremote cp :log_gauge.jsonl .
+mpremote rm :log_gauge.jsonl
+mpremote rm :main.py
+mv log_gauge.jsonl log_gauge_docked.jsonl
+
+# Gauge, undocked. Same pattern.
+printf '%s\n' undocked > place.txt
+mpremote cp place.txt :place.txt
+mpremote cp tests/bench/gauge.py :main.py
+# Unplug the Pico USB. Leave the handheld off the dock for 30 min.
+# Plug the Pico USB back in.
+mpremote cp :log_gauge.jsonl .
+mpremote rm :log_gauge.jsonl
+mpremote rm :main.py
+mv log_gauge.jsonl log_gauge_undocked.jsonl
+
+# Dock sense stays on the USB REPL. It is a digital level, not a current reading.
+# Do 10 dock and 10 undock cycles. Ignore the first baseline line.
+# After that, expect exactly 10 docked and 10 undocked lines.
+mpremote cp tests/bench/dock_sense.py :
+mpremote run dock_sense.py 180
+
+# Display init (USB on, timing lines), then one docked backlight run (USB off).
+# Wait until charging has finished and the board charge LED is off, so the
+# dock meter shows load only, not charge current. There is no undocked
+# backlight meter run: undocked, that meter reads 0.
 mpremote run display_strip.py
+printf '%s\n' docked > place.txt
+mpremote cp place.txt :place.txt
+mpremote cp tests/bench/backlight.py :main.py
+# Unplug the Pico USB. Read the dock USB meter during each on-screen step:
+# 100%, 50%, 20%, 5%, off, and idle-dim 20%.
+# Plug the Pico USB back in.
+mpremote cp :log_backlight.jsonl .
+mpremote rm :log_backlight.jsonl
+mpremote rm :main.py
+mv log_backlight.jsonl log_backlight_docked.jsonl
+
 mpremote run touch_raw.py
 mpremote run mem_spike.py
 ```
+
+### Dock supply table
+
+One docked backlight run, after the board charge LED is off. Fill V, A, and W from the dock meter. Paste the filled table into the room. The saved log is `log_backlight_docked.jsonl`.
+
+| Step | V | A | W |
+| --- | --- | --- | --- |
+| 100% |  |  |  |
+| 50% |  |  |  |
+| 20% |  |  |  |
+| 5% |  |  |  |
+| off |  |  |  |
+| idle-dim 20% |  |  |  |
+
+### Closed-case UART check
+
+On a production image (UART console not attached), at 115200 through the CP2102, send Enter, Ctrl-C, Ctrl-A, Ctrl-E, and Ctrl-D. Expect no `>>>` and no raw REPL banner. The UI keeps running. `firmware/uart_app.py` accepts only a fixed 4-byte frame and drops bytes 0x01 through 0x05. This check is not the official UF2 bench. The official UF2 still has a REPL.
 
 `mpremote` runs the file from the host, so copy `site_config.py` before `mem_spike.py` (it imports that module on the board). `display_strip.py` and `touch_raw.py` are also copied because `mem_spike.py` imports them for the heap checkpoints.
 

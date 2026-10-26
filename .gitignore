@@ -26,4 +26,8 @@ site.local.*
 dumps/
 hardware/case/stl/
 hardware/case/png/
+hardware/case/MEASURED.md
+hardware/case/*.zip
 rssi_cell_out.json
+log_*.jsonl
+place.txt
