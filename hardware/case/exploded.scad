@@ -35,6 +35,7 @@ module screws() {
 
 translate([0, 0, z_back - gap - 12]) screws();
 color("teal") back_shell();
+color("white") translate([0, 8, gap]) buttons_in_place(); // 2026-10-26: push button plungers, fitted from inside before the board, then slid out into their channels
 color("blue") translate([pocket_x0 + 0.8, pocket_y0 + 0.9, z_pocket_floor + gap]) cube(cell);
 translate([0, 0, 2*gap]) shelf_parts();
 translate([0, 0, 3*gap + 6]) board_dummy();

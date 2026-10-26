@@ -225,11 +225,36 @@ assert(pogo_scr_dx - (nut_af + nut_clr)/2 - pogo_body_len/2 >= 1.0, "nut hits th
 assert(pogo_nut_over >= 0.6, "nut overlap on the ear tip too small");
 assert(pogo_scr_len >= pogo_nut_seat + nut_t + 0.8, "screw too short for the nut");
 
-// KEY1 and RESET pin access through the bottom wall (paperclip)
-pin_hole_d = 1.6;
-sleeve_len = 6.0;
-sleeve_w = 4.0;
-sleeve_h = 4.0;
+
+// ---- 2026-10-26: KEY1 and RESET printed push buttons in the bottom edge (replace the paperclip holes and 6 mm sleeves)
+// Both switches face down into the chin, actuator centre at btn_z. Each gets a plunger: a straight 4.0 x 2.2 stem in a
+// guide channel through the bottom wall plus a boss on its inner face, with a flange on the inner end so it can't fall
+// out. Fitted from the inside before the board. Both plungers are the same part (part="buttons" in handheld_back.scad).
+btn_xs = [bx0 + key_x, bx0 + rst_x];   // cavity X of KEY1 and RESET
+btn_tip_out = 0.0;             // MEASURE actuator tip past the board bottom edge (photo: about flush). Plus moves it out (-Y)
+btn_stem = [4.0, 2.2];         // stem X (across) x Z (depth), centred on the actuator
+btn_clr = 0.2;                 // guide clearance per side
+btn_gap = 0.2;                 // plunger tip to actuator at rest
+btn_recess = 0.5;              // outer face below the bottom surface at rest, so the dock floor can't press it
+btn_wall = 1.2;                // guide channel wall
+btn_guide = 6.0;               // guide boss length past the inner face of the bottom wall (guide total wall + 6.0)
+btn_flange = [6.0, 1.0];       // flange width X (1.0 past the stem each side) x thickness along the stem
+btn_relief = [1.0, 1.0];       // dock floor pocket under each button: depth, margin past the stem face per side
+btn_ch = [btn_stem[0] + 2*btn_clr, btn_stem[1] + 2*btn_clr];   // channel 4.4 x 2.6
+btn_boss = [btn_ch[0] + 2*btn_wall, btn_ch[1] + 2*btn_wall];   // boss 6.8 x 5.0
+btn_boss_z0 = btn_z - btn_boss[1]/2;  // boss bottom at its inner end, the underside runs down to the wall at 45 deg
+btn_y_out = -wall + btn_recess;       // outer face at rest (flange on the boss)
+btn_y_tip = by0 - btn_tip_out - btn_gap;
+btn_len = btn_y_tip - btn_y_out;      // plunger length, 19.3
+btn_fl_y = btn_guide - btn_y_out;     // flange position from the outer face, 7.5 (= guided length at rest)
+btn_travel = btn_recess;              // face to flush: gap 0.2, then 0.3 into the switch
+assert(btn_flange[0] >= btn_ch[0] + 1.0, "button flange can pass the channel");
+assert(btn_recess > btn_gap + 0.1, "button: pressing to flush does not reach the switch");
+assert(btn_z - btn_stem[1]/2 > -3.6 - 0.1 && btn_z + btn_stem[1]/2 < 0, "button stem outside the switch body height");
+// pogo mount: KEY guide channel wall above the nut traps and countersinks, clear of the tunnel in X
+assert(btn_boss_z0 - (z_pogo + (nut_af + nut_clr)/sqrt(3)) >= 1.2, "KEY guide wall hits the pogo nut trap");
+assert(btn_z - btn_ch[1]/2 - (z_pogo + pogo_csk_d/2) >= 1.2, "KEY channel hits the pogo countersink");
+assert(btn_xs[0] - btn_ch[0]/2 - (pogo_x + pogo_len/2 + pogo_clr) >= 1.2, "KEY channel hits the pogo tunnel");
 
 // bays on the shelf top
 // cell leads and PCM: on one short edge. Default LEFT (front view), next to the board battery JST and the charger.
@@ -267,7 +292,7 @@ pb_parts_h = 7.0;              // tallest part above the perfboard (diode 5.0 pl
 pb_rest = 3.0;                 // perfboard underside above the shelf: solder joints and lead stubs, and it lengthens the snap clip arm
 pb_clr = [0.3, 0.5];           // X (ends, slot and clip) and Y (sides)
 pb_e = 1.0;                    // slot and clip ledge engagement under or into each short end (keep the end hole columns unsoldered)
-pb_x0 = 66.6;                  // perfboard left edge (front view): clears the KEY sleeve. round 5: fixed at the round 4 value (was blk_x1 + 4.5)
+pb_x0 = 66.6;                  // perfboard left edge (front view). round 5: fixed at the round 4 value (was blk_x1 + 4.5)
 pb_y0 = 3.0;                   // perfboard bottom edge (top edge 18.0 = board bottom edge, the buttons stay clear)
 pb_z0 = z_shelf_top + pb_rest;
 clip_t = 0.8; clip_w = 7.0; clip_hook = 0.35; // snap clip at the right end, flexes outward. 2 perimeters thick
@@ -275,12 +300,18 @@ clip_strain = 1.5*clip_t*(pb_clr[0] + clip_hook)/pow(pb_rest + pb[2] + 0.1, 2); 
 assert(clip_strain < 0.04, "perfboard clip strain too high for PETG");
 aux_bay = [pb_x0 - pb_clr[0], pb_y0 - pb_clr[1], pb[0] + 2*pb_clr[0], pb[1] + 2*pb_clr[1]]; // pocket x0, y0, w, h (kept for the rib cut)
 z_pb_top = pb_z0 + pb[2] + pb_parts_h;
-// tall parts under the RESET sleeve: sleeve underside at y is btn_z - sleeve_h/2 - sleeve_len + y
-pb_tall_y = z_pb_top - (btn_z - sleeve_h/2 - sleeve_len);   // tall parts must sit above this y
 assert(aux_bay[0] + aux_bay[2] + pb_clr[0] + clip_t + 0.3 < boss_pos[2][0] - boss_d/2 - fit_clr, "perfboard clip hits the right seam boss");
-assert(aux_bay[0] - 1.5 > bx0 + key_x + sleeve_w/2 - 2.5, "perfboard slot wall too far under the KEY sleeve");
 assert(pb_y0 + pb[1] + pb_clr[1] < brd_holes[2][1] - stand_d/2 - 0.3, "perfboard hits the lower right standoff");
 fence_h = 1.5; fence_t = 1.0;
+// 2026-10-26: plungers over the perfboard. Past the boss end only the stem and flange pass, above the 7 mm parts envelope.
+// Under the RESET boss (its underside slopes 45 deg down to the wall) the first pb_low_y of the perfboard is height limited.
+assert(btn_z - btn_stem[1]/2 - z_pb_top >= 1.0, "button stem or flange hits the perfboard parts");
+pb_low_y = btn_guide - pb_y0 + 0.5;  // 3.5, band along the perfboard lower edge under the RESET boss
+pb_low_h = btn_boss_z0 - (btn_guide - pb_y0) - (pb_z0 + pb[2]) - 0.5; // max part height above the perfboard in that band, 3.5
+assert(pb_low_h >= 2.5, "RESET boss too low over the perfboard edge");
+assert(btn_boss_z0 - btn_guide + (pb_y0 - pb_clr[1] - fence_t) - (pb_z0 + pb[2]) >= 1.2, "RESET boss hits the perfboard side tab");
+assert(btn_boss_z0 - btn_guide - (z_shelf_top + fence_h) >= 1.2, "button boss hits the shelf");
+assert(pb_y0 + pb[1]/2 - 4.5 >= btn_guide || btn_boss_z0 - (z_shelf_top + pb_rest + pb[2] + 1.4) >= 1.2, "KEY boss hits the perfboard slot wall");
 // cell lead slot through the shelf, right over the lead end of the pocket (lead bends straight up)
 lead_slot_y = [26, 40];
 lead_slot = [cell_lead_end == "left" ? pocket_x0 - 3.0 : pocket_x0 + cell_pocket[0] - 3.0, lead_slot_y[0], 6.0, lead_slot_y[1] - lead_slot_y[0]]; // x0, y0, w, h
