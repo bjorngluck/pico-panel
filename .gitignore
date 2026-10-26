@@ -29,6 +29,5 @@ hardware/case/png/
 hardware/case/MEASURED.md
 hardware/case/*.zip
 rssi_cell_out.json
-log_gauge.jsonl
-log_backlight.jsonl
+log_*.jsonl
 place.txt
