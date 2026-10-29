@@ -13,6 +13,7 @@ function e(n) = exploded ? n : 0;
 module pico_z() translate([0, 0, -(hdr_f_h + pico_spacer + pico_t)]) children();
 if (comp == "front") translate([0, 0, e(5*gap)]) front_bezel();
 if (comp == "back") back_shell();
+if (comp == "buttons") translate([0, e(8), e(gap)]) buttons_in_place(); // 2026-10-26: push button plungers (fitted from inside)
 if (comp == "shelf") translate([0, 0, e(2*gap)]) shelf_plate();
 // round 3: measured gauge and the perfboard (with the diode and divider), from lib.scad
 if (comp == "gauge") translate([0, 0, e(2*gap)]) gauge_dummy();

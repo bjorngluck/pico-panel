@@ -49,11 +49,6 @@ module front_bezel() {
             }
             // added 2026-10-24: upper half of the LDR light channel, 0.1 above the seam so the halves never hold the seam open
             ldr_channel(z_seam + 0.1, z_plate_in + eps);
-            // upper half of the paperclip sleeves
-            intersection() {
-                union() for (x = [bx0 + key_x, bx0 + rst_x]) pin_sleeve(x);
-                box([-10, -1, z_seam], [cav_x + 10, 20, z_plate_in + eps]);
-            }
         }
         // insert holes
         for (p = boss_pos) translate([p[0], p[1], z_seam - 1]) cylinder(d = insert_hole, h = insert_hole_depth + 1);

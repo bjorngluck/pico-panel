@@ -32,11 +32,26 @@ module box(p0, p1) {
 // board point (front view) to cavity frame
 function bp(p) = [bx0 + p[0], by0 + p[1]];
 
-// sleeve guiding a paperclip toward a side button, profile is 45 deg on both faces
-module pin_sleeve(x) {
-    translate([x - sleeve_w/2, 0, 0]) rotate([90, 0, 90]) linear_extrude(sleeve_w)
-        polygon([[-eps, btn_z - sleeve_h/2 - sleeve_len], [sleeve_len, btn_z - sleeve_h/2],
-                 [sleeve_len, btn_z + sleeve_h/2], [-eps, btn_z + sleeve_h/2 + sleeve_len]]);
+// 2026-10-26: push button guide boss on the inner face of the bottom wall (replaces the paperclip sleeve).
+// Flat top (prints as a 4.4 bridge), 45 deg underside down to the wall, so it prints back face down without support.
+module btn_boss(x) {
+    translate([x - btn_boss[0]/2, 0, 0]) rotate([90, 0, 90]) linear_extrude(btn_boss[0])
+        polygon([[-eps, btn_boss_z0 - btn_guide], [btn_guide, btn_boss_z0],
+                 [btn_guide, btn_boss_z0 + btn_boss[1]], [-eps, btn_boss_z0 + btn_boss[1]]]);
+}
+// guide channel through the bottom wall and the boss (cut from both shells, it crosses the seam by 0.5)
+module btn_channel(x) {
+    box([x - btn_ch[0]/2, -wall - 1, btn_z - btn_ch[1]/2], [x + btn_ch[0]/2, btn_guide + 1, btn_z + btn_ch[1]/2]);
+}
+// plunger, local frame: Y = 0 is the outer face, Y = btn_len the tip, centred on X and Z. Same part for KEY1 and RESET.
+module btn_plunger() {
+    c = 0.3;   // chamfer on the outer face edges and the tip
+    hull() {
+        translate([-btn_stem[0]/2 + c, 0, -btn_stem[1]/2]) cube([btn_stem[0] - 2*c, eps, btn_stem[1]]);
+        translate([-btn_stem[0]/2, c, -btn_stem[1]/2]) cube([btn_stem[0], btn_len - 2*c, btn_stem[1]]);
+        translate([-btn_stem[0]/2 + c, btn_len - eps, -btn_stem[1]/2]) cube([btn_stem[0] - 2*c, eps, btn_stem[1]]);
+    }
+    translate([-btn_flange[0]/2, btn_fl_y, -btn_stem[1]/2]) cube([btn_flange[0], btn_flange[1], btn_stem[1]]);
 }
 
 // cuts shared by the front bezel and the back shell (anything that straddles the seam)
@@ -57,9 +72,8 @@ module shared_port_cuts() {
     }
     // changed 2026-10-24: LDR light channel bore (was a 6 x 4 side slot), through the end wall and the tube
     translate([ldr_ch_x0 - 1, ldr_ch_c[0], ldr_ch_c[1]]) rotate([0, 90, 0]) cylinder(d = ldr_ch_d, h = cav_x - ldr_ch_x0 + wall_end + 2);
-    // KEY1 and RESET paperclip holes through the bottom wall
-    for (x = [bx0 + key_x, bx0 + rst_x])
-        translate([x, (sleeve_len - wall)/2, btn_z]) teardrop_y(pin_hole_d, sleeve_len + wall + 2);
+    // 2026-10-26: KEY1 and RESET push button channels (were paperclip holes)
+    for (x = btn_xs) btn_channel(x);
 }
 
 // assembled handheld outer, used by the dock and previews (simple solid, no details)

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Render every printable part to STL and a PNG preview. Needs openscad (and xvfb-run on a headless box).
 # Updated 2026-10-24: all PNGs 1200x900, production back shell, review views, exploded view.
+# Updated 2026-10-26: push button plungers (handheld_buttons.stl) and their close ups.
 set -e
 cd "$(dirname "$0")"
 mkdir -p stl png
@@ -18,6 +19,7 @@ run handheld_shelf   handheld_back.scad  "-D part=\"shelf\"" 0,0,0,40,0,25,0
 run dock             dock.scad           "-D part=\"dock\""  0,0,0,60,0,35,0
 run dock_cover       dock.scad           "-D part=\"cover\"" 0,0,0,40,0,25,0
 run fit_coupon       fit_coupon.scad     ""                  0,0,0,55,0,25,0
+run handheld_buttons handheld_back.scad  "-D part=\"buttons\"" 0,0,0,40,0,25,0
 # previews (not print files)
 P="$X openscad --preview --imgsize=$S --colorscheme=Tomorrow"
 $P -o png/assembly_section.png --camera=60,38,-9,90,0,270,170 -D section=true -D cut_x=60 assembly.scad
@@ -49,3 +51,8 @@ for c in hh_out hh_in dk_out dk_in hh_pogo dk_pogo wires screws nuts; do
 done
 $P -o png/r5_pogo_outside.png --camera=0,0,-4,78,0,-6,190 -D 'view="outside"' pogo_closeup.scad
 $P -o png/r5_pogo_inside.png --camera=0,4,-4,62,0,180,190 -D 'view="inside"' pogo_closeup.scad
+# 2026-10-26: push buttons. Section through KEY1 and RESET (cross section at the button centre: Z across, Y up), bottom edge from below
+$P -o png/btn_section_key1.png --projection=o --camera=0,0,0,0,0,0,0 --viewall --autocenter -D 'view="section"' -D btn=0 buttons_closeup.scad
+$P -o png/btn_section_reset.png --projection=o --camera=0,0,0,0,0,0,0 --viewall --autocenter -D 'view="section"' -D btn=1 buttons_closeup.scad
+$P -o png/btn_bottom_edge.png --camera=66,-2,-6,100,0,0,75 -D 'view="outside"' buttons_closeup.scad
+$P -o png/btn_dock_relief.png --camera=0,10,30,40,0,200,170 -D 'part="dock"' dock.scad

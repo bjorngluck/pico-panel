@@ -29,6 +29,7 @@ module dummies() {
     color("red") translate([pogo_x, -wall + pogo_f_recess, z_pogo]) rotate([-90, 0, 0]) pogo_wires(6);
     translate([pogo_x, -wall, z_pogo]) { color("silver") pogo_mount_hw(true, false); color("gold") pogo_mount_hw(false, true); }
     if (show_shelf) { gauge_dummy(); perfboard_dummy(); } // round 3: measured gauge and the chin perfboard
+    color("white") buttons_in_place(); // 2026-10-26: KEY1 and RESET push button plungers
 }
 
 module whole() {

@@ -2,8 +2,6 @@
 
 Status: **draft, not printed, not fit-checked against real parts.** Every file compiles in OpenSCAD 2021.01 with no warnings. All numbers marked MEASURE are guesses: print `fit_coupon` first, then measure the real parts and update `params.scad`.
 
-The production shell has no BOOTSEL pinhole and no open Pico USB; only bench_build keeps them.
-
 ## Files
 
 | File | What it is |
@@ -17,7 +15,8 @@ The production shell has no BOOTSEL pinhole and no open Pico USB; only bench_bui
 | `shelf_closeup.scad` | Preview only: round 3 close ups of the gauge bay and the chin perfboard pocket |
 | `assembly.scad` | Preview only: whole stack with dummy board, LCD, Pico, cell and gauge, optional section cut |
 | `render.sh` | Re-renders every STL and PNG |
-| `stl/` | `handheld_front.stl`, `handheld_back.stl`, `handheld_shelf.stl`, `dock.stl`, `dock_cover.stl`, `fit_coupon.stl` (all in print orientation) |
+| `stl/` | `handheld_front.stl`, `handheld_back.stl`, `handheld_shelf.stl`, `handheld_buttons.stl`, `dock.stl`, `dock_cover.stl`, `fit_coupon.stl` (all in print orientation) |
+| `buttons_closeup.scad` | Preview only: push button cross sections and the bottom edge from outside (2026-10-26) |
 | `png/` | One preview per STL, plus `assembly_section.png` and `dock_with_handheld.png` |
 
 ## Overall size (from the STLs)
@@ -36,15 +35,15 @@ Stack from the front: bezel plate (2.0) / 0.5 mm foam on the LCD frame / LCD 3.6
 - The shelf is a separate plate because a 1.2 mm shelf spanning 80 x 58 can't be printed in one piece without supports. It drops in on the end strips, rails and pillars.
 - **Seam:** 4 x M2 x 8 screws go in from the back through counterbores (about 20 mm deep, so use a long driver) into heat-set inserts in the bezel bosses. A 1.5 mm tongue on the back shell locates the bezel. The seam is at Z = -1.0, just behind the PCB.
 - **Void stickers:** 9 mm round recess over the bottom-left seam screw. 14 x 10 mm recess over the BOOTSEL pinhole on the back. 15 x 8 mm recess on the top face over the Pico USB opening.
-- **Ports:** board micro USB and Pico micro USB share one opening in the top edge. It's open down from the seam so the Pico USB, which sticks out about 2.4 mm, can drop in. Also on the top edge: microSD slot with a finger scoop. The audio jack hole is closed (`audio_jack` is false in `params.scad`). Set `audio_jack` true only if a jack is fitted again. Light sensor: a 3 mm front window plus a 6 x 4 mm side slot, right end. KEY1 and RESET: paperclip holes in the bottom edge with 6 mm guide sleeves (recessed, so the dock can't press them). BOOTSEL: 1.4 mm pinhole through the back wall, with a tube that bypasses the cell pocket.
+- **Ports:** board micro USB and Pico micro USB share one opening in the top edge. It's open down from the seam so the Pico USB, which sticks out about 2.4 mm, can drop in. Also on the top edge: microSD slot with a finger scoop. The audio jack hole is closed (`audio_jack = false`, audio dropped in v1). Light sensor: a light channel through the right end wall. KEY1 and RESET: printed push buttons in the bottom edge, about flush, with relief pockets in the dock floor so docking never presses them (see Changed 2026-10-26). BOOTSEL: 1.4 mm pinhole through the back wall, with a tube that bypasses the cell pocket.
 - **`bench_build` (params.scad, default true):** the BOOTSEL pinhole, its sticker and the open Pico USB notch exist only in the bench build. Production shell (`bench_build=false`): no external BOOTSEL or USB access. Recovery means opening the 4 seam screws. The Pico USB notch becomes a blind pocket with a 0.8 mm outer skin (`prod_usb_skin`, check against the measured receptacle overhang). The board micro USB stays open in both builds because it is the charging input.
 - **Vents:** 13 slots in the back wall and the shelf, in the band above the Pico. That's outside the cell pocket.
-- **Chin, left to right (front view):** pogo socket (magnets are built into the pogo halves), then the reverse-block bay (20 x 12 mm, 7.1 mm clear height under the RESET sleeve). It sits on the shelf, so the shelf separates it from the pouch. Phase 0 it takes the 1N5822 (DO-201AD, 5.3 x 9.5 mm, lying flat with bent leads) plus the 5.1k/6.8k divider. In v1 the LM66100 board goes into the same bay. The diode sits between the pogo 5V rail and the board USB_5V, with the divider on the pogo side, so a USB cable in the board can't make the exposed pogo pads live. The MAX17048 bay is on the shelf under the board's low-part zone (see Changed 2026-10-24 round 3). A 6 x 14 mm lead slot in the shelf, over the lead end of the cell pocket, brings the cell lead up.
+- **Chin, left to right (front view):** pogo socket (magnets are built into the pogo halves), then the reverse-block bay (20 x 12 mm). The RESET plunger passes over it: parts up to 7 mm, except within 3.5 mm of the perfboard's lower edge under RESET, where they must stay under 3.5 mm (the guide boss is above them). It sits on the shelf, so the shelf separates it from the pouch. Phase 0 it takes the 1N5822 (DO-201AD, 5.3 x 9.5 mm, lying flat with bent leads) plus the 5.1k/6.8k divider. In v1 the LM66100 board goes into the same bay. The diode sits between the pogo 5V rail and the board USB_5V, with the divider on the pogo side, so a USB cable in the board can't make the exposed pogo pads live. The MAX17048 bay is on the shelf under the board's low-part zone (see Changed 2026-10-24 round 3). A 6 x 14 mm lead slot in the shelf, over the lead end of the cell pocket, brings the cell lead up.
 - **Dock:** solid hull cradle with a 0.5 mm per side socket. A 45 deg key fills the back-bottom corner and matches a 4 mm chamfer on the handheld, so the handheld only seats screen-forward. The male pogo sits in the socket floor and uses the same mount as the handheld: it goes in from below through a straight stadium tunnel that runs along the pogo axis out of the dock bottom, so the half goes in with its wires already soldered and the tunnel is the wire exit. 2 M2 x 6 countersunk screws go in flush from the socket floor into M2 nuts in hex traps that are reached up the same tunnel from below. A vertical wire hole and a groove lead to a bottom-open bay (24 x 15 mm, 45 deg gable roof) for the micro USB breakout and wiring only (no diode in the dock). Micro USB input is on the rear face. A cover plate is held by 2 M2 screws into inserts, plus 4 recesses for 10 mm rubber feet.
 
 ## Parts list (per handheld + dock)
 
-Printed: handheld_front, handheld_back, handheld_shelf, dock, dock_cover (fit_coupon first).
+Printed: handheld_front, handheld_back, handheld_shelf, handheld_buttons (2 plungers), dock, dock_cover (fit_coupon first).
 
 | Qty | Part |
 | --- | --- |
@@ -69,6 +68,7 @@ Typical values, so tune them to your printer and filament: nozzle 235 to 245 C, 
 | handheld_front | front face down | window chamfer and LDR hole on the bed, bosses up | 1 h 42, 17 g |
 | handheld_back | back face down | port and pocket holes are teardrops or short flat bridges, counterbores open on the bed | 4 h 57, 50 g |
 | handheld_shelf | flat, standoffs up | | 1 h 37, 13 g |
+| handheld_buttons | flat, as exported | 2 plungers, 2.2 mm tall, no supports. Use a brim or slow first layer, they are small | not sliced |
 | dock | base down | inclined faces stay within 25 deg of vertical or face up, bay roof is 45 deg | 6 h 07, 85 g |
 | dock_cover | flat | | 19 min, 3 g |
 
@@ -101,6 +101,7 @@ Board, screen, cell and pogo were measured with calipers on 2026-10-24 (see `MEA
 | `sd_z`, `sd_w`, `sd_h` | -1.2, 14, 3.4 | microSD slot height and opening |
 | `jack_z`, `jack_d` | -2.6, 6.5 | jack centre height and the diameter of your plug body; also how far the jack sticks out past the board edge (must be under `gap_top` = 1.2) |
 | `btn_z` | -1.8 | KEY1 and RESET actuator height |
+| `btn_tip_out` | 0.0 | KEY1 and RESET actuator tip past the board bottom edge (2026-10-26, plunger length depends on it) |
 | `ldr_y`, `ldr_z` | 12.95, 0.5 | LDR position on the right edge and which way it faces (front window vs side slot) |
 | `bootsel_x`, `bootsel_y` | 70.6, 45.5 | Pico BOOTSEL centre in front-view board coords (from the Pico datasheet drawing + header position). The pinhole must hit it |
 | `bat_hdr` | [30, 5.5] | JST PH header position and which way its opening faces (affects lead routing only) |
@@ -123,7 +124,7 @@ Board, screen, cell and pogo were measured with calipers on 2026-10-24 (see `MEA
 - **Wi-Fi:** the pouch's aluminium laminate sits about 5 mm behind the Pico, including its antenna end. Expect some detuning. Compare RSSI with the cell fitted and with it out before committing.
 - The charger inductor sits over the cell area (the board layout forces it). The vents are on the far band. Watch the cell temperature while it charges in the dock.
 - **Charge path drop (one diode only):** the only reverse-block part in the path is the one in the handheld bay. With the phase 0 1N5822 it drops about 0.4 to 0.5 V at 1 A. Add pogo and cable losses and a 5.1 V dock supply can land under the charger's 4.53 V DPM, and the charge current folds back. Measure the voltage at USB_5V under charge. A 5.25 V supply fixes it for phase 0. The v1 LM66100 replaces the 1N5822 in the same bay and drops under 0.1 V. The 1N5822 also dissipates about 0.45 W in the chin while charging, so check it isn't warming the cell through the shelf.
-- The paperclip holes for KEY1 and RESET have 6 mm guides and about 12 mm of free reach. Aim at the actuators is unverified.
+- Push buttons: the actuator tip position along the board edge (`btn_tip_out`) is assumed flush with the board edge from the photo. If it sticks out, the plungers are pre-pressed (RESET held = board dead). Measure it before printing the back. Plungers rattle about 0.2 mm along their axis when the handheld is off the dock.
 - Pogo mount (both halves): held by 2 M2 nuts that overlap the ear tips by about 0.85 mm, not by screws through the ears. If the overlap proves too small on the coupon, the fallback is to bump `pogo_scr_dx` down or switch to a washer under each nut. The handheld tunnel roof and the ear seat bridge about 26 mm in X; print and check the coupon first. In the dock the shoulder and nut seats are small 65 deg overhangs, and the tunnel opening in the dock bottom is only partly under the cover plate.
 - Docs mismatch: REQUIREMENTS_v1 still says M2.5 inserts, a 103450 cell beside the Pico, 3 pogo contacts and a 20 deg dock. This v0 follows the current brief: M2 inserts, 79 x 57 x 4.9 pouch, 5-way pogo, 65 deg.
 - There's no inline battery switch in the model. HW notes recommend one; it would need a slot in the chin.
@@ -143,7 +144,7 @@ Board, screen, cell and pogo were measured with calipers on 2026-10-24 (see `MEA
 - microSD opening 3.5 tall, centred on the measured 2.5 slot.
 - Audio jack hole 7.5 round with a 0.8 x 45 deg chamfer on the outside.
 - MAX17048 gauge bay, measured 22.19 x 25.53 x 7.18 with both plugs: 0.5 clearance per side, 6 mm cable bend room past each plug end, two 1.2 mm rails under the PCB so the 4 wire joints clear the shelf, and corner fences. It sits on the shelf under the board, between the cell PCM end and the Pico. Top of the gauge is 3.3 mm under the lowest board parts. Hold it with foam tape on the rails.
-- Reverse-block perfboard (15 x 25 x 1.6, 1N5822 5.0 x 8.88 plus the divider) gets a pocket in the chin, right of the pogo block: a slot wall at the left end, a ledge plus a snap clip at the right end, side tabs. Board sits 3.0 above the shelf. Tilt the left end into the slot, press the right end past the clip. Keep the outer hole column at each short end free of solder, and keep the tall parts above the first hole row near the RESET sleeve.
+- Reverse-block perfboard (15 x 25 x 1.6, 1N5822 5.0 x 8.88 plus the divider) gets a pocket in the chin, right of the pogo block: a slot wall at the left end, a ledge plus a snap clip at the right end, side tabs. Board sits 3.0 above the shelf. Tilt the left end into the slot, press the right end past the clip. Keep the outer hole column at each short end free of solder, and keep the tall parts above the first hole row near the RESET sleeve (now the RESET guide boss, see Changed 2026-10-26).
 - Cell lead slot moved to the lead end of the pocket with a relief in the end strip, so the leads bend straight up. Default lead end is LEFT (front view), set by `cell_lead_end`.
 - Case size unchanged.
 
@@ -161,3 +162,16 @@ Board, screen, cell and pogo were measured with calipers on 2026-10-24 (see `MEA
 - Removed: the printed clamp (`part="clamp"`, `stl/pogo_clamp.stl`), the top-open slot, the M1.4 and M1.2 screws, the dock tail relief and the separate 6 mm dock wire hole (the dock tunnel replaces both: it is the pogo outline plus clearance, so the soldered wires follow the body straight out). The dock pogo is now fitted from below.
 - Walls: countersink to window 1.85, countersink to nut trap 1.9, trap to pad top 2.58, pad side 1.3, nut to pogo body back 1.9. No clash with the perfboard, the gauge or the cell (checked with CGAL intersections).
 - Fit coupon pogo test is the same window, tunnel, countersinks and nut traps. New close ups: `png/r5_pogo_outside.png`, `png/r5_pogo_inside.png`. Outer case size unchanged.
+
+## Changed 2026-10-26 (push buttons for KEY1 and RESET)
+- The paperclip holes and the 6 mm guide sleeves are gone. KEY1 (GP2) and RESET (RUN) now each get a printed plunger (`handheld_buttons.stl`, 2 identical parts, `part="buttons"` in `handheld_back.scad`).
+- Plunger: 4.0 x 2.2 mm stem, 19.3 mm long, with a 6.0 x 1.0 mm flange 7.5 mm from the outer face. The stem slides in a 4.4 x 2.6 mm channel (0.2 mm per side) through the bottom wall and a 6 mm guide boss on its inner face, so it is guided for 7.5 mm. Boss walls 1.2 mm, flat top (4.4 mm bridge), 45 deg underside, prints back face down with no supports.
+- At rest the flange sits on the boss, the outer face is 0.5 mm inside the bottom face and the tip is 0.2 mm short of the switch. Press the face flush: 0.2 mm free, then 0.3 mm into the switch.
+- Fitting: drop each plunger into the open back shell outer end first and slide it out through its channel, flange inside. Pull both out to the flange before the board goes in, so the board can't land on a tip.
+- The channel crosses the seam by 0.5 mm, so the bezel bottom wall has a small notch over each button.
+- Dock: a 1.0 mm deep relief pocket in the socket floor under each button (stem plus 1.0 mm each side), so docking never presses them.
+- Clearances: KEY guide wall is 1.27 mm above the right pogo nut trap. The nut traps now run on past the KEY boss, so the nuts still drop in straight. RESET stem 1.4 mm over the perfboard 7 mm parts envelope. Under the RESET boss, the first 3.5 mm of the perfboard takes parts up to 3.5 mm tall, which is fine for the divider resistors. Asserts in `params.scad` and `dock.scad` check all of this.
+- Measure first: `btn_tip_out`, the actuator tip relative to the board edge (assumed flush).
+- New close ups: `png/btn_section_key1.png`, `png/btn_section_reset.png`, `png/btn_bottom_edge.png`, `png/btn_dock_relief.png`.
+- Top edge text fixed: the audio jack hole is closed (`audio_jack = false`).
+- Outer case size unchanged.

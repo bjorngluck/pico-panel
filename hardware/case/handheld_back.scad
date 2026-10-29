@@ -1,6 +1,7 @@
 // Pico Panel case v0: handheld back shell and the cell shelf plate.
 // part = "back"  : back shell. Print back face down on the bed, no supports.
 // part = "shelf" : shelf plate with board standoffs. Print flat, standoffs up, no supports.
+// part = "buttons": 2026-10-26, the two push button plungers (KEY1, RESET; same part). Print flat, no supports.
 // part = "both"  : preview of both in place (not for printing).
 include <params.scad>
 include <lib.scad>
@@ -45,11 +46,8 @@ module back_shell() {
             // round 5, 2026-10-24: pad on the inner face of the bottom wall carrying the pogo nut traps
             // (was the 9 deep chin block with a 45 deg underside). Sits on the bottom rail, so it prints without support.
             box([blk_x0, -eps, z_shelf_bot - eps], [blk_x1, blk_d, blk_z_top]);
-            // paperclip sleeves for KEY1 and RESET, clipped below the seam
-            intersection() {
-                union() for (x = [bx0 + key_x, bx0 + rst_x]) pin_sleeve(x);
-                box([-10, -1, z_shelf_top + 1], [cav_x + 10, 20, z_seam]);
-            }
+            // 2026-10-26: guide bosses for the KEY1 and RESET push buttons (were paperclip sleeves)
+            for (x = btn_xs) btn_boss(x);
         }
         // counterbores and clearance holes for the seam screws
         for (p = boss_pos) translate([p[0], p[1], 0]) {
@@ -82,7 +80,8 @@ module back_shell() {
         // pogo socket (female). round 5, 2026-10-24: straight stadium tunnel from the inside (wires soldered first, they leave
         // straight into the case), body window and 1.7 shoulder in the wall, 2 M2 countersinks flush on the bottom face,
         // 2 hex nut traps open on the pad face. (round 4: top-open slot, printed clamp, M1.4 pilots; earlier: outside pocket, M1.2)
-        translate([pogo_x, -wall, z_pogo]) pogo_mount_cuts(wall + blk_d - pogo_shoulder + 1, blk_d + wall - pogo_nut_seat + 1);
+        // 2026-10-26: nut traps run on past the KEY boss so the nuts still go in straight
+        translate([pogo_x, -wall, z_pogo]) pogo_mount_cuts(wall + blk_d - pogo_shoulder + 1, btn_guide + wall - pogo_nut_seat + 1);
         // measured 2026-10-24: no separate magnet pockets, the pogo halves carry their own magnets
         // dock key chamfer on the back-bottom edge
         translate([-wall_end - 1, 0, 0]) rotate([90, 0, 90]) linear_extrude(hh_w + 2)
@@ -170,6 +169,12 @@ module shelf_plate() {
     }
 }
 
+// 2026-10-26: push button plungers in place (outer face at rest, flange on the boss)
+module buttons_in_place() for (x = btn_xs) translate([x, btn_y_out, btn_z]) btn_plunger();
+// print layout: both lying flat on their 4.0 wide face, 10 mm apart
+module buttons_print() for (i = [0, 1]) translate([i*10, 0, btn_stem[1]/2]) btn_plunger();
+
 if (part == "back") translate([0, 0, -z_back]) back_shell();
+else if (part == "buttons") buttons_print();
 else if (part == "shelf") translate([0, 0, -z_shelf_bot]) shelf_plate();
-else { back_shell(); color("orange") shelf_plate(); }
+else { back_shell(); color("orange") shelf_plate(); color("white") buttons_in_place(); }
