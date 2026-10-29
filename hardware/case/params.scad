@@ -148,6 +148,8 @@ boss_pos = [[-boss_off, boss_y_in], [-boss_off, cav_y - boss_y_in],
             [cav_x + boss_off, boss_y_in], [cav_x + boss_off, cav_y - boss_y_in]];
 screw_clear = 2.4;
 screw_head_d = 4.2;            // counterbore for M2 socket or pan head (3.8 mm)
+// 2026-10-29: boss joins. The crescent left on the cavity side of the counterbore must print as 2 perimeters (check_bosses.py checks the STL)
+assert((boss_d - screw_head_d)/2 >= 0.8, "seam boss ring thinner than 0.8 around the counterbore");
 screw_len = 8;                 // M2 x 8
 screw_grip = 4.0;              // back shell material under the head
 
@@ -176,7 +178,7 @@ pogo_hole_d = 1.34;            // measured 2026-10-24 (was 1.5)
 pogo_hole_dx = 23.42;          // measured 2026-10-24 mount hole centres (was 16). round 5: not used, the ears stay undrilled
 // each half: plate 1.0 with ears, block 1.9 above it (mating face) and 1.1 below (back), tails 1.5 out the back
 pogo_f_depth = 4.0;            // measured 2026-10-24 female half, face to back (was 5)
-pogo_f_recess = -0.2;          // measured 2026-10-24 plan: face sits 0.2 PROUD of the bottom face so the magnets meet (was 0.3 inside)
+pogo_f_recess = 0.0;            // 2026-10-29: face flush with the bottom face (was -0.2 proud). Same as pogo_face_out
 pogo_m_depth = 4.0;            // measured 2026-10-24 male half without the pins (was 6)
 pogo_stroke = 1.2;             // measured 2026-10-24 pin tips 1.2 proud, push flush (was 1.0)
 pogo_m_face = 0.2;             // male face 0.2 proud of the dock floor: faces meet, pins at full stroke by design (was 0)
@@ -191,40 +193,23 @@ pogo_x = bx0 + brd_x/2;        // changed 2026-10-24: stays under the board cent
 z_pogo = -8.0;
 // measured 2026-10-24: magnets are built into both pogo halves, the separate 6 x 3 disc magnets are gone
 
-// ---- round 5, 2026-10-24: simple pogo mount, same in the handheld and the dock (replaces the round 4 clamp and slot)
-// Each half goes in from the inside with its wires soldered, through a straight stadium tunnel; the ears seat on a 1.7
-// shoulder behind a body sized window. 2 x M2 countersunk screws from the outside, flush, into M2 nuts in hex traps.
-// The screws sit just PAST each ear tip, not through the ears: the ear holes are only 1.61 from the body end, an M2 head
-// or nut needs 1.9 to 2.0, so through the ears both would hit the pogo body by about 0.4, and a 2.1 hole leaves 0.19 at
-// the ear tip. Here each nut overlaps its ear tip by 0.85 and clamps it against the shoulder. No drilling.
-pogo_shoulder = pogo_f_recess + pogo_face_h;   // 1.7, outer surface to the shoulder (ear front face); dock: pogo_m_face same 0.2
-pogo_scr_clear = 2.4;          // M2 clearance (same as the seam screws)
-pogo_scr_dx = pogo_len/2 + pogo_clr + 2.0/2;   // 14.1 from the pogo centre: shank edge on the pocket edge, 0.15 past the ear tip
-pogo_csk_d = 4.0;              // 90 deg countersink for an ISO 7046 / DIN 965 M2 head (dk 3.8, sits 0.1 under the surface)
-nut_af = 4.0; nut_clr = 0.2;   // M2 hex nut across flats, trap clearance (trap 4.2 across flats, 4.85 across corners)
-nut_t = 1.6; nut_t_clr = 0.2;  // nut thickness, trap 1.8 deep
-pogo_scr_len = 6;              // M2 x 6: outer surface to nut seat 2.7, nut 1.6, 1.6 of thread past the nut
-pogo_nut_seat = pogo_shoulder + pogo_plate_t;  // 2.7, outer surface to the ear back face = nut seat
-pogo_nut_over = pogo_len/2 - (pogo_scr_dx - nut_af/2);  // 0.85, nut overlap on the ear tip
-// handheld: a pad on the inner face of the bottom wall carries the traps (replaces the 9 deep chin block)
-blk_d = pogo_nut_seat + nut_t + nut_t_clr - wall;       // 2.5, pad depth past the inner wall face, the trap opens on its face
-blk_z_top = -3.0;
-blk_side = 1.3;                // pad wall outside each nut trap
-blk_x0 = pogo_x - pogo_scr_dx - (nut_af + nut_clr)/2 - blk_side;
-blk_x1 = pogo_x + pogo_scr_dx + (nut_af + nut_clr)/2 + blk_side;
-// dock: tunnel and traps run from the socket floor down along the pogo axis and out of the dock bottom
-pogo_m_tunnel = 40;            // long enough to break out of the bottom face
+// ---- 2026-10-29: glued pogo mount, same idea in the handheld and the dock (replaces the round 5 shoulder, 2 M2 screws and nut traps)
+// The half goes in from the inside (handheld) or from below (dock) with its wires soldered, through a straight stadium tunnel,
+// and is glued. A snug window (0.15 per side) takes the raised face block; the land behind it is a thin wall (pogo_land) the
+// ear tips can sit against. With the face at the wanted height the ears stop short of the land: that gap is the glue pocket.
+// The face is NOT set by the land: stand the part face down on a flat table (dock: lay a flat plate on the floor, 0.2 shim
+// under it) and glue with the pogo face pressed to it. This works whatever the real ear thickness is.
+pogo_face_out = -pogo_f_recess; // handheld face height past the outer surface, 0 = flush. The dock uses pogo_m_face
+pogo_land = 1.2;               // outer surface to the land, also the depth of the snug window. wall in front of the ears
+pogo_glue_gap = pogo_face_h - pogo_face_out - pogo_land;   // 0.7 handheld, ear front to land (glue pocket)
+pogo_glue_gap_m = pogo_face_h - pogo_m_face - pogo_land;   // 0.5 dock
+pogo_m_tunnel = 40;            // dock: long enough to break out of the bottom face
 pogo_wire_od = 1.5;            // measured 2026-10-24: wire OD with insulation
 pogo_tail = 1.5;               // solder tail length past the body back
-assert(pogo_shoulder >= 1.5, "pogo shoulder in the wall too thin");
-assert(pogo_shoulder - (pogo_csk_d - pogo_scr_clear)/2 >= 0.6, "no straight hole left under the countersink");
-assert(pogo_scr_dx - pogo_csk_d/2 - (pogo_body_len/2 + pogo_clr) >= 1.2, "countersink wall to the body window under 1.2");
-assert(pogo_nut_seat - (pogo_csk_d - pogo_scr_clear)/2 >= 1.2, "countersink to nut trap wall under 1.2");
-assert(blk_z_top - (z_pogo + (nut_af + nut_clr)/sqrt(3)) >= 1.2, "nut trap to the pad top under 1.2");
-assert(pogo_scr_dx - (nut_af + nut_clr)/2 - pogo_body_len/2 >= 1.0, "nut hits the pogo body back");
-assert(pogo_nut_over >= 0.6, "nut overlap on the ear tip too small");
-assert(pogo_scr_len >= pogo_nut_seat + nut_t + 0.8, "screw too short for the nut");
-
+assert(pogo_land >= 1.2, "pogo land (wall in front of the ears) under 1.2");
+assert(pogo_land <= wall - 0.4, "pogo land leaves no tunnel in the wall");
+assert(pogo_glue_gap_m >= 0.3, "pogo glue gap too small (dock)");
+assert(pogo_glue_gap >= 0.3, "pogo glue gap too small (handheld)");
 
 // ---- 2026-10-26: KEY1 and RESET printed push buttons in the bottom edge (replace the paperclip holes and 6 mm sleeves)
 // Both switches face down into the chin, actuator centre at btn_z. Each gets a plunger: a straight 4.0 x 2.2 stem in a
@@ -251,9 +236,7 @@ btn_travel = btn_recess;              // face to flush: gap 0.2, then 0.3 into t
 assert(btn_flange[0] >= btn_ch[0] + 1.0, "button flange can pass the channel");
 assert(btn_recess > btn_gap + 0.1, "button: pressing to flush does not reach the switch");
 assert(btn_z - btn_stem[1]/2 > -3.6 - 0.1 && btn_z + btn_stem[1]/2 < 0, "button stem outside the switch body height");
-// pogo mount: KEY guide channel wall above the nut traps and countersinks, clear of the tunnel in X
-assert(btn_boss_z0 - (z_pogo + (nut_af + nut_clr)/sqrt(3)) >= 1.2, "KEY guide wall hits the pogo nut trap");
-assert(btn_z - btn_ch[1]/2 - (z_pogo + pogo_csk_d/2) >= 1.2, "KEY channel hits the pogo countersink");
+// pogo tunnel (X) clear of the KEY channel
 assert(btn_xs[0] - btn_ch[0]/2 - (pogo_x + pogo_len/2 + pogo_clr) >= 1.2, "KEY channel hits the pogo tunnel");
 
 // bays on the shelf top
@@ -269,18 +252,32 @@ pcm_keep = 4.0;                // gauge envelope stays this far past the PCM str
 // 4 thin wires soldered straight into VIN/GND/SDA/SCL, no header pins. Plug axis runs along X (front view).
 max_brd = [22.19, 25.53, 7.18];   // envelope with both plugs fitted
 max_pcb_x = 20.26;
-max_clr = 0.5;                 // per side
+max_clr = 0.2;                 // PCB to pocket, per side (2026-10-29 fit test: 25.5 x 20.26 board, pocket was far too big)
+max_plug_over = (max_brd[0] - max_pcb_x)/2;   // each JST plug sticks out past the PCB end, 0.97
 max_bend = 6.0;                // cable bend room past each plug end (along X), kept clear of fences and the Pico
 max_rest = 1.2;                // two rails under the PCB: solder joints of the 4 wires clear the shelf
 max_fence_h = max_rest + 1.6 + 0.6; // fences stop 0.6 above the gauge PCB top, below the parts
-max_pocket = [max_brd[0] + 2*max_clr, max_brd[1] + 2*max_clr];
+max_pocket = [max_pcb_x + 2*max_clr, max_brd[1] + 2*max_clr];   // the PCB only: 20.66 x 25.93. The plugs and wires overhang the X and Y ends
+// 2026-10-29: two snap hooks hold the PCB, one on each X edge, diagonal (each beside a plug, not in front of it). Same idea
+// as the perfboard clip: a thin arm outside the edge flexes out, the hook lip sits 0.1 over the PCB top. 2 perimeters thick.
+gclip_t = 0.8; gclip_w = 4.0; gclip_hook = 0.2;   // arm thickness, width along the edge, lip overhang past the PCB edge
+gclip_dy = 6.8;                // hook centre from the PCB centre line along Y (plug is +-3.5, corner fences start at 9.5)
+gclip_arm_h = max_rest + 1.6 + 1.0;   // arm top: lip underside 0.1 over the PCB, lip 0.2 thick, then the 45 deg lead-in up to the arm
+gclip_strain = 1.5*gclip_t*(gclip_hook + 0.05)/pow(max_rest + 1.6 + 0.1, 2);   // cantilever bending strain while the PCB snaps in
+assert(gclip_strain < 0.04, "gauge hook strain too high for PETG");
+assert(gclip_dy - gclip_w/2 >= 3.5 + 1.0, "gauge hook too close to the JST plug");
+assert(gclip_dy + gclip_w/2 + 0.5 <= max_brd[1]/2 + max_clr - 3.5, "gauge hook runs into the corner fence");
+// 2026-10-29 round 2b: left hook moved to the +Y edge (vent side), from past the left corner fence to the middle
+gclip2_x0 = 3.5 + 0.5;                 // from the pocket left edge: corner fence leg 3.5 plus a 0.5 gap (arm stays free to flex)
+gclip2_w = 4.0;                        // 2026-10-29: shifted left, ends about 2.3 short of the middle, clear of the STEMMA socket
+assert(gclip2_w >= 4, "+Y gauge hook too narrow");
 // placed on the shelf under the board's low-part zone, between the PCM keep-out and the Pico
 max_zone = [cell_x0 + cell_pcm_len + pcm_keep, bx0 + pico_x0 - 0.5];   // usable X span incl the bend room
 max_bay = [(max_zone[0] + max_zone[1])/2 - max_pocket[0]/2, by0 + 0.5, max_pocket[0], max_pocket[1]]; // x0, y0, w, h
-assert(max_bay[0] - max_bend >= max_zone[0], "gauge bend room runs onto the cell PCM end");
-assert(max_bay[0] + max_bay[2] + max_bend <= max_zone[1], "gauge bend room runs under the Pico");
-assert(cell_lead_end == "right" || max_bay[0] - max_bend > cell_x0 + cell_pcm_len, "gauge sits over the PCM end");
-assert(max_bay[0] + max_bay[2] + max_bend < cell_x1 - cell_pcm_len, "gauge sits over the PCM end (right)");
+assert(max_bay[0] + max_clr - max_plug_over - max_bend >= max_zone[0], "gauge bend room runs onto the cell PCM end");
+assert(max_bay[0] + max_bay[2] - max_clr + max_plug_over + max_bend <= max_zone[1], "gauge bend room runs under the Pico");
+assert(cell_lead_end == "right" || max_bay[0] + max_clr - max_plug_over - max_bend > cell_x0 + cell_pcm_len, "gauge sits over the PCM end");
+assert(max_bay[0] + max_bay[2] - max_clr + max_plug_over + max_bend < cell_x1 - cell_pcm_len, "gauge sits over the PCM end (right)");
 // height: top of the gauge vs the board's back side parts (all within brd_stand_h, battery JST 5.5 but outside the bay)
 z_max_top = z_shelf_top + max_rest + max_brd[2];
 assert(z_max_top < -brd_stand_h - 1.0, "gauge too tall under the board");
@@ -309,7 +306,15 @@ assert(btn_z - btn_stem[1]/2 - z_pb_top >= 1.0, "button stem or flange hits the 
 pb_low_y = btn_guide - pb_y0 + 0.5;  // 3.5, band along the perfboard lower edge under the RESET boss
 pb_low_h = btn_boss_z0 - (btn_guide - pb_y0) - (pb_z0 + pb[2]) - 0.5; // max part height above the perfboard in that band, 3.5
 assert(pb_low_h >= 2.5, "RESET boss too low over the perfboard edge");
-assert(btn_boss_z0 - btn_guide + (pb_y0 - pb_clr[1] - fence_t) - (pb_z0 + pb[2]) >= 1.2, "RESET boss hits the perfboard side tab");
+// 2026-10-29: the shelf has to pass the two bosses on its way in (it drops in along -Z). A slot per boss in the shelf, open to the
+// bottom edge, takes the boss footprint (boss width, guide length) plus a clearance. The perfboard wall-side tab moved clear of it.
+shelf_slot_clr = 0.3;
+shelf_slot_w = btn_boss[0] + 2*shelf_slot_clr;   // 7.4
+shelf_slot_l = btn_guide + shelf_slot_clr;       // 6.3 from the inner face of the bottom wall
+pb_tab_x = [pb_x0 + 2.6, pb_x0 + pb[0] - 7];     // wall-side tabs
+assert(btn_xs[1] - shelf_slot_w/2 - (pb_tab_x[0] + 3) >= 0.3, "perfboard tab runs into the RESET shelf slot");
+assert(pb_tab_x[0] - (btn_xs[0] + shelf_slot_w/2) >= 0.3, "perfboard tab runs into the KEY shelf slot");
+assert(pb_tab_x[1] - (btn_xs[1] + shelf_slot_w/2) >= 0.3, "perfboard tab runs into the RESET shelf slot (right)");
 assert(btn_boss_z0 - btn_guide - (z_shelf_top + fence_h) >= 1.2, "button boss hits the shelf");
 assert(pb_y0 + pb[1]/2 - 4.5 >= btn_guide || btn_boss_z0 - (z_shelf_top + pb_rest + pb[2] + 1.4) >= 1.2, "KEY boss hits the perfboard slot wall");
 // cell lead slot through the shelf, right over the lead end of the pocket (lead bends straight up)
@@ -322,13 +327,25 @@ vent_w = 1.8; vent_pitch = 4.5;
 vent_x0 = 12; vent_x1 = 66;
 vent_y0 = pocket_y1 + top_rail + 1.5;
 vent_y1 = cav_y - 2 - 1.5;
+// 2026-10-29: vent windows through the divider rail between the cell pocket and the vent section (the rail at pocket_y1, top_rail thick).
+// Same X slots as the back face vents. A sill below and a lintel above each window keep it a closed comb: ribs vent_pitch - vent_w
+// wide, 1.2 sill, 1.2 lintel (bridges 1.8). Cell locating stays: the rail is still a full height wall between the windows.
+sticker_d = 9.0;
+sticker_depth = 0;            // 2026-10-29: no recesses on the bed face. A 0.3 recess there is an unsupported ring that prints as a blob. Stickers go on flat.
+// 2026-10-29: BOOTSEL pinhole 2.4 (the 1.4 hole closed up in print), same in the shell and the shelf. Vertical = print axis, no teardrop
+// needed. Plain tube (hole + 2 x 1.2 wall) fused to the divider rail, round sticker recess like the screw ones (was 14 x 10).
+bootsel_pin_d = 2.4;
+bootsel_tube_d = bootsel_pin_d + 2*1.2;
+bootsel_sticker_d = sticker_d;
+div_sill = 1.2; div_lintel = 1.2;
+div_z0 = z_pocket_floor + div_sill;
+div_z1 = z_shelf_bot - div_lintel;
+assert(vent_pitch - vent_w >= 1.2, "divider rib under 1.2");
+assert(div_z1 - div_z0 >= 2.5, "divider window too short");
+assert(bx0 + bootsel_x - bootsel_tube_d/2 - (vent_x1 + vent_w/2) >= 1.2, "divider window next to the BOOTSEL tube under 1.2");
+assert(vent_x0 - vent_w/2 - pocket_x0 >= 1.2, "divider window next to the end strip under 1.2");
 
 // tamper-evident void stickers
-sticker_d = 9.0;
-sticker_depth = 0.3;
-bootsel_sticker = [14, 10];
-bootsel_pin_d = 1.4;
-bootsel_tube_d = 4.0;
 
 // dock key: 45 deg chamfer on the back-bottom edge of the handheld
 key_c = 4.0;

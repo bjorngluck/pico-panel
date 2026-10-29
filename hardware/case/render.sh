@@ -2,6 +2,7 @@
 # Render every printable part to STL and a PNG preview. Needs openscad (and xvfb-run on a headless box).
 # Updated 2026-10-24: all PNGs 1200x900, production back shell, review views, exploded view.
 # Updated 2026-10-26: push button plungers (handheld_buttons.stl) and their close ups.
+# Updated 2026-10-29: glued pogo, gauge hooks, shelf slots, divider vents, BOOTSEL, boss feet, assembly path and boss checks.
 set -e
 cd "$(dirname "$0")"
 mkdir -p stl png
@@ -43,16 +44,37 @@ $P -o png/r3_shelf_electronics.png --camera=48,30,-14,40,0,15,170 shelf_closeup.
 $X openscad --render --imgsize=$S --colorscheme=Tomorrow -o png/r3_perfboard_pocket_section.png --projection=o --camera=79.5,0,-12,90,0,0,80 -D 'view="pb_section"' shelf_closeup.scad
 $X openscad --render --imgsize=$S --colorscheme=Tomorrow -o png/r3_gauge_bay_section.png --projection=o --camera=39.5,0,-11,90,0,0,95 -D 'view="gauge_section"' shelf_closeup.scad
 $P -o png/r3_top_edge_ports.png --camera=48.5,330,-3,48.5,77,-3 assembly.scad
-# 2026-10-24 round 5: simple pogo mount, outside (flush M2 heads) and inside (nut traps, wire exit), handheld and dock
+# 2026-10-29: glued pogo mount. Components to stl/closeup/, then the section across the pogo (handheld above, dock below)
 mkdir -p stl/closeup
 rm -f stl/closeup/*.stl
-for c in hh_out hh_in dk_out dk_in hh_pogo dk_pogo wires screws nuts; do
+for c in hh_out hh_in dk_out dk_in hh_pogo dk_pogo wires hh_s dk_s hh_pogo_s dk_pogo_s; do
     openscad -o stl/closeup/$c.stl -D "comp=\"$c\"" pogo_closeup.scad
 done
-$P -o png/r5_pogo_outside.png --camera=0,0,-4,78,0,-6,190 -D 'view="outside"' pogo_closeup.scad
-$P -o png/r5_pogo_inside.png --camera=0,4,-4,62,0,180,190 -D 'view="inside"' pogo_closeup.scad
+rm -f png/r5_pogo_outside.png png/r5_pogo_inside.png
+$P -o png/fit2_pogo_section.png --projection=o --camera=0,4,0,90,0,90,85 -D 'view="section"' pogo_closeup.scad
+$P -o png/fit2_pogo_outside.png --camera=0,0,-4,78,0,-6,190 -D 'view="outside"' pogo_closeup.scad
+$P -o png/fit2_pogo_inside.png --camera=0,4,-4,62,0,180,190 -D 'view="inside"' pogo_closeup.scad
+# 2026-10-29: fit round 2 close ups: gauge hooks, shelf slots, divider vents, BOOTSEL, seam boss feet
+R="$X openscad --render --imgsize=$S --colorscheme=Tomorrow"
+$P -o png/fit2_gauge_clips.png --camera=39.5,31.5,-14,40,0,15,75 -D 'view="gauge_clips"' shelf_closeup.scad
+$P -o png/fit2b_gauge_clips.png --camera=39.5,31.5,-14,40,0,15,75 -D 'view="gauge_clips"' shelf_closeup.scad
+$P -o png/fit2_gauge_hook_section.png --projection=o --camera=31,0,-14,90,0,0,22 -D 'view="gauge_hook_section"' shelf_closeup.scad
+$P -o png/fit2_shelf_slots.png --camera=72,8,-14,45,0,5,75 -D 'view="shelf_slots"' shelf_closeup.scad
+$R -o png/fit2_divider_vents.png --camera=36,62,-21,60,0,0,75 -D 'view="divider"' shelf_closeup.scad
+$R -o png/fit2_bootsel.png --camera=73,63,-22,55,0,20,45 -D 'view="bootsel"' shelf_closeup.scad
+$R -o png/fit2_bootsel_back_face.png --camera=73,63,-25,180,0,0,40 -D 'view="bootsel"' shelf_closeup.scad
+$R -o png/fit2_boss_feet.png --camera=92,14,-14,40,0,200,60 -D 'view="boss_feet"' shelf_closeup.scad
+# 2026-10-29: assembly path and print checks (each check_insertion view must come out EMPTY, check_bosses.py checks the STLs)
+for v in shelf plunger; do
+    if openscad -o stl/check_$v.stl -D "view=\"$v\"" check_insertion.scad 2>&1 | grep -q "top level object is empty"; then echo "insertion check $v: clear";
+    else echo "insertion check $v: BLOCKED, see stl/check_$v.stl"; exit 1; fi
+    rm -f stl/check_$v.stl
+done
 # 2026-10-26: push buttons. Section through KEY1 and RESET (cross section at the button centre: Z across, Y up), bottom edge from below
 $P -o png/btn_section_key1.png --projection=o --camera=0,0,0,0,0,0,0 --viewall --autocenter -D 'view="section"' -D btn=0 buttons_closeup.scad
 $P -o png/btn_section_reset.png --projection=o --camera=0,0,0,0,0,0,0 --viewall --autocenter -D 'view="section"' -D btn=1 buttons_closeup.scad
 $P -o png/btn_bottom_edge.png --camera=66,-2,-6,100,0,0,75 -D 'view="outside"' buttons_closeup.scad
 $P -o png/btn_dock_relief.png --camera=0,10,30,40,0,200,170 -D 'part="dock"' dock.scad
+# 2026-10-29: every seam boss and insert boss must be one piece with its wall, no region may start in mid air
+if command -v python3 >/dev/null 2>&1; then python3 check_bosses.py stl/handheld_back.stl stl/handheld_front.stl; else echo "python3 missing, boss check skipped"; fi
+python3 section_pngs.py

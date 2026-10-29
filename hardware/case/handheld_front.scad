@@ -35,12 +35,12 @@ module front_bezel() {
             }
             // seam bosses with heat-set inserts, clipped to the outline
             intersection() {
-                for (p = boss_pos) translate([p[0], p[1], z_seam]) cylinder(d = boss_d, h = z_plate_in - z_seam + eps);
-                translate([0, 0, z_seam]) linear_extrude(z_plate_in - z_seam + eps) hh_outline2d();
+                translate([0, 0, z_seam]) linear_extrude(z_plate_in - z_seam + 0.6) for (p = boss_pos) boss_foot2d(p);   // 2026-10-29: 0.6 into the plate (was 0.01), flared foot
+                translate([0, 0, z_seam]) linear_extrude(z_plate_in - z_seam + 0.6) hh_outline2d();
             }
             // measured 2026-10-24: locating rim around the touch glass, 0.3 clearance, gap at the flex tab
             difference() {
-                translate([0, 0, z_plate_in - glass_rim_h]) linear_extrude(glass_rim_h + eps) difference() {
+                translate([0, 0, z_plate_in - glass_rim_h]) linear_extrude(glass_rim_h + 0.6) difference() {   // 2026-10-29: 0.6 into the plate
                     translate([g0[0] - glass_clr - glass_rim_t, g0[1] - glass_clr - glass_rim_t])
                         square([glass[0] + 2*(glass_clr + glass_rim_t), glass[1] + 2*(glass_clr + glass_rim_t)]);
                     translate([g0[0] - glass_clr, g0[1] - glass_clr]) square([glass[0] + 2*glass_clr, glass[1] + 2*glass_clr]);
@@ -48,7 +48,7 @@ module front_bezel() {
                 box([g0[0] - flex_relief[1] - 1, fr[0], z_plate_in - glass_rim_h - 1], [g0[0] + 1, fr[1], z_plate_in + 1]);
             }
             // added 2026-10-24: upper half of the LDR light channel, 0.1 above the seam so the halves never hold the seam open
-            ldr_channel(z_seam + 0.1, z_plate_in + eps);
+            ldr_channel(z_seam + 0.1, z_plate_in + 0.6);   // 2026-10-29: 0.6 into the plate
         }
         // insert holes
         for (p = boss_pos) translate([p[0], p[1], z_seam - 1]) cylinder(d = insert_hole, h = insert_hole_depth + 1);
