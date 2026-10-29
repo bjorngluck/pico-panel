@@ -32,8 +32,6 @@ if (comp == "screws") translate([0, 0, exploded ? z_back - gap - 12 : z_seam - s
     cylinder(d = 3.8, h = 2); translate([0, 0, 2 - eps]) cylinder(d = 2, h = screw_len);
 }
 if (comp == "pogo_f") translate([pogo_x, -wall + pogo_f_recess + e(12), z_pogo]) rotate([-90, 0, 0]) pogo_dummy();
-// round 5: pre soldered wires, 2 M2 countersunk screws from outside, 2 M2 nuts in the traps
+// pre soldered wires
 if (comp == "pogo_wires") translate([pogo_x, -wall + pogo_f_recess + e(12), z_pogo]) rotate([-90, 0, 0]) pogo_wires(6);
-if (comp == "pogo_nuts") translate([pogo_x, -wall + e(20), z_pogo]) pogo_mount_hw(false, true);
-if (comp == "pogo_screws") translate([pogo_x, -wall - e(10), z_pogo]) pogo_mount_hw(true, false);
 if (comp == "pogo_m") translate([pogo_x, -wall + pogo_f_recess - (exploded ? 2*yp : 0), z_pogo]) rotate([90, 0, 0]) pogo_dummy();

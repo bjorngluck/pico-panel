@@ -32,12 +32,25 @@ module box(p0, p1) {
 // board point (front view) to cavity frame
 function bp(p) = [bx0 + p[0], by0 + p[1]];
 
+// 2026-10-29: seam boss footprint = the round boss plus a flared foot that runs 0.5 into the end wall and 0.6 along its inner face,
+// 1.2 past the boss on both sides. The crescent of material left beside the counterbore now joins the wall over a wide foot, not
+// at a 0.9 mm neck. Use offset(delta = fit_clr) of it for every clearance cut around a boss.
+module boss_foot2d(p) {
+    s = p[0] < 0 ? 1 : -1;                         // +1 = cavity lies in +X
+    wx = p[0] < 0 ? 0 : cav_x;                     // inner face of the end wall
+    x0 = min(wx - s*0.5, wx + s*0.6);
+    hull() {
+        translate(p) circle(d = boss_d);
+        translate([x0, p[1] - boss_d/2 - 1.2]) square([1.1, boss_d + 2.4]);
+    }
+}
+
 // 2026-10-26: push button guide boss on the inner face of the bottom wall (replaces the paperclip sleeve).
 // Flat top (prints as a 4.4 bridge), 45 deg underside down to the wall, so it prints back face down without support.
 module btn_boss(x) {
     translate([x - btn_boss[0]/2, 0, 0]) rotate([90, 0, 90]) linear_extrude(btn_boss[0])
-        polygon([[-eps, btn_boss_z0 - btn_guide], [btn_guide, btn_boss_z0],
-                 [btn_guide, btn_boss_z0 + btn_boss[1]], [-eps, btn_boss_z0 + btn_boss[1]]]);
+        polygon([[-0.6, btn_boss_z0 - btn_guide - 0.6], [btn_guide, btn_boss_z0],      // 2026-10-29: 0.6 into the bottom wall (was 0.01)
+                 [btn_guide, btn_boss_z0 + btn_boss[1]], [-0.6, btn_boss_z0 + btn_boss[1]]]);
 }
 // guide channel through the bottom wall and the boss (cut from both shells, it crosses the seam by 0.5)
 module btn_channel(x) {
@@ -92,12 +105,13 @@ module hh_solid() {
 // z0..z1 clips it to one part. The bore is cut by shared_port_cuts().
 module ldr_channel(z0, z1) {
     L = cav_x - ldr_ch_x0;
+    ov = 0.6;   // 2026-10-29: tube and gusset run 0.6 into the end wall (was 0.01), so they are fused, not touching
     intersection() {
         hull() {
-            translate([ldr_ch_x0, ldr_ch_c[0], ldr_ch_c[1]]) rotate([0, 90, 0]) cylinder(r = ldr_ch_r, h = L + eps);
-            translate([cav_x - eps, ldr_ch_c[0] - ldr_ch_r, ldr_ch_c[1] - ldr_ch_r - L]) cube([eps, 2*ldr_ch_r, 2*(ldr_ch_r + L)]);
+            translate([ldr_ch_x0, ldr_ch_c[0], ldr_ch_c[1]]) rotate([0, 90, 0]) cylinder(r = ldr_ch_r, h = L + ov);
+            translate([cav_x + ov - eps, ldr_ch_c[0] - ldr_ch_r, ldr_ch_c[1] - ldr_ch_r - L]) cube([eps, 2*ldr_ch_r, 2*(ldr_ch_r + L)]);
         }
-        box([ldr_ch_x0 - 1, ldr_ch_c[0] - ldr_ch_r - 1, z0], [cav_x + eps, ldr_ch_c[0] + ldr_ch_r + 1, z1]);
+        box([ldr_ch_x0 - 1, ldr_ch_c[0] - ldr_ch_r - 1, z0], [cav_x + ov, ldr_ch_c[0] + ldr_ch_r + 1, z1]);
     }
 }
 
@@ -117,8 +131,8 @@ module pogo_dummy() {
 // ---------------------------------------------------------------- shelf electronics dummies (added 2026-10-24 round 3)
 // MAX17048 gauge, in the cavity frame, sitting in max_bay on its rails
 module gauge_dummy() {
-    x0 = max_bay[0] + max_clr; y0 = max_bay[1] + max_clr; z0 = z_shelf_top + max_rest;
-    px = x0 + (max_brd[0] - max_pcb_x)/2;
+    px = max_bay[0] + max_clr; y0 = max_bay[1] + max_clr; z0 = z_shelf_top + max_rest;   // px = PCB left edge
+    x0 = px - max_plug_over;                                                             // left plug end
     color("purple") translate([px, y0, z0]) cube([max_pcb_x, max_brd[1], 1.6]);
     // JST PH plugs on both ends, one in from the cell, one out to the board
     color("white") for (x = [x0, x0 + max_brd[0] - 6.0]) translate([x, y0 + max_brd[1]/2 - 3.5, z0 + 1.6]) cube([6.0, 7.0, max_brd[2] - 1.6]);
@@ -132,39 +146,15 @@ module perfboard_dummy() {
     color("tan") for (i = [0, 1]) translate([pb_x0 + 6 + i*8, pb_y0 + 5.0, pb_z0 + pb[2] + 1.0]) rotate([0, 90, 0]) cylinder(d = 2.4, h = 6.3);
 }
 
-// ---------------------------------------------------------------- round 5, 2026-10-24: simple pogo mount (handheld and dock)
+// ---------------------------------------------------------------- 2026-10-29: glued pogo mount (handheld and dock)
 // Local frame: origin at the pogo centre on the OUTER surface, X along the pogo, Y = depth into the part, Z across the pogo.
-// The pogo goes in from the inside with its wires soldered: a straight stadium tunnel, the ears seat on a 1.7 shoulder
-// behind a body sized window (magnet pull goes into the wall). Two M2 countersunk screws from the outside, flush, just past
-// each ear tip, into M2 nuts in hex traps; each nut overlaps its ear tip and clamps it against the shoulder. No drilling.
-// tunnel_len: tunnel length from the shoulder inward. nut_len: hex trap length from the nut seat inward (open end).
-module pogo_mount_cuts(tunnel_len, nut_len) {
-    yb = pogo_shoulder + pogo_plate_t;   // ear back face = nut seat
-    // body window through the shoulder, the face block sits 0.2 proud
-    translate([0, -1, 0]) rotate([-90, 0, 0]) linear_extrude(pogo_shoulder + 1 + eps) stadium(pogo_body_len + 2*pogo_clr, pogo_body_w + 2*pogo_clr);
-    // ear level and the tunnel behind it, same stadium as the part outline: insertion path and wire exit
-    translate([0, pogo_shoulder, 0]) rotate([-90, 0, 0]) linear_extrude(tunnel_len) stadium(pogo_len + 2*pogo_clr, pogo_body_w + 2*pogo_clr);
-    for (s = [-1, 1]) translate([s*pogo_scr_dx, 0, 0]) {
-        // hex nut trap, a corner points along Z (prints without support when Z is up), flats face the pogo
-        translate([0, yb, 0]) rotate([-90, 0, 0]) linear_extrude(nut_len) rotate(90) circle(r = (nut_af + nut_clr)/sqrt(3), $fn = 6);
-        // M2 clearance and the 90 deg countersink, flush with the outer surface
-        translate([0, -1, 0]) rotate([-90, 0, 0]) cylinder(d = pogo_scr_clear, h = yb + 1 + eps, $fn = 24);
-        translate([0, -1, 0]) rotate([-90, 0, 0]) cylinder(d = pogo_csk_d, h = 1 + eps, $fn = 32);
-        rotate([-90, 0, 0]) cylinder(d1 = pogo_csk_d, d2 = pogo_scr_clear, h = (pogo_csk_d - pogo_scr_clear)/2, $fn = 32);
-    }
+// Snug window for the raised body (0.15 per side) from the outer surface to the land (pogo_land deep), then a straight stadium
+// tunnel for the ears and the wires: insertion path from the inside, wire exit, and the glue pocket in front of the ears.
+// No screws, no nut traps. tunnel_len: tunnel length from the land inward.
+module pogo_mount_cuts(tunnel_len) {
+    translate([0, -1, 0]) rotate([-90, 0, 0]) linear_extrude(pogo_land + 1 + eps) stadium(pogo_body_len + 2*pogo_clr, pogo_body_w + 2*pogo_clr);
+    translate([0, pogo_land, 0]) rotate([-90, 0, 0]) linear_extrude(tunnel_len) stadium(pogo_len + 2*pogo_clr, pogo_body_w + 2*pogo_clr);
 }
-// hardware dummies in the same local frame, fitted: M2 countersunk screw (head top 0.1 under the surface) and the nuts
-module pogo_mount_hw(scr = true, nut = true) {
-    yb = pogo_shoulder + pogo_plate_t;
-    for (s = [-1, 1]) translate([s*pogo_scr_dx, 0, 0]) rotate([-90, 0, 0]) {
-        if (scr) translate([0, 0, 0.1]) difference() {
-            union() { cylinder(d1 = 3.8, d2 = 2.0, h = 0.9, $fn = 24); cylinder(d = 2.0, h = pogo_scr_len - 0.1, $fn = 16); }
-            for (r = [0, 90]) rotate(r) translate([-1.2, -0.3, -1]) cube([2.4, 0.6, 1.6]); // cross recess
-        }
-        if (nut) translate([0, 0, yb]) rotate(90) m2_nut();
-    }
-}
-module m2_nut() difference() { cylinder(r = nut_af/sqrt(3), h = nut_t, $fn = 6); translate([0, 0, -1]) cylinder(d = 2.0, h = nut_t + 2, $fn = 16); }
 // dummy wires on the 4 used tails (5V at +-2.8, GND at +-5.6, middle NC), local frame of pogo_dummy (Z = depth)
 module pogo_wires(len = 8) {
     for (x = [-2, -1, 1, 2]) translate([x*pogo_pitch, 0, pogo_f_depth]) {
