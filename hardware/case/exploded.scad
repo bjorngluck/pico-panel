@@ -1,6 +1,6 @@
 // Pico Panel case v0: exploded view along the stacking axis (Z), preview only, not a print file.
 // Added 2026-10-24. From the back: seam screws, back shell, cell, shelf plate (gauge and diode on it),
-// board with display and Pico, heat-set inserts, front bezel. Round 5: the female pogo slides out of its tunnel along +Y (fitted from inside), nuts behind it, screws below the chin; the male half sits below.
+// board with display and Pico, heat-set inserts, front bezel. 2026-10-29: the female pogo slides out of its tunnel along +Y (fitted from inside, then glued); the male half sits below.
 include <params.scad>
 include <lib.scad>
 use <handheld_front.scad>
@@ -41,9 +41,7 @@ translate([0, 0, 2*gap]) shelf_parts();
 translate([0, 0, 3*gap + 6]) board_dummy();
 translate([0, 0, z_seam + 4*gap]) inserts();
 translate([0, 0, 5*gap]) color("lightgrey") front_bezel();
-// pogo: female half sits in the chin with its face 0.2 proud, male half sits in the dock floor
-// round 5: the female half (wires already on) goes into its tunnel from inside along -Y, then the nuts, then the screws from outside
+// pogo: female half sits in the chin with its face flush and glued, male half sits in the dock floor
+// the female half (wires already on) goes into its window from inside along -Y
 translate([pogo_x, -wall + pogo_f_recess + 12, z_pogo]) { pogo_half("dimgrey"); color("red") rotate([-90, 0, 0]) pogo_wires(6); }
-color("gold") translate([pogo_x, -wall + 20, z_pogo]) pogo_mount_hw(false, true);
-color("silver") translate([pogo_x, -wall - 10, z_pogo]) pogo_mount_hw(true, false);
 translate([pogo_x, -wall - 2*yp, z_pogo]) color("black") rotate([90, 0, 0]) pogo_dummy(); // male half faces up (+Y) toward the female

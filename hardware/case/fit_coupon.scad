@@ -2,7 +2,7 @@
 // Tests, left to right:
 //  1. M2 heat-set insert boss (same hole as the seam bosses) plus a locating pin stub
 //  2. one corner of the cell pocket (end strip, bottom rail, pocket depth) with a loose shelf tab
-//  3. round 5: pogo mount, a slice of the bottom wall plus the nut pad (window, shoulder, tunnel, 2 M2 countersinks, 2 nut traps)
+//  3. 2026-10-29: glued pogo mount, a slice of the bottom wall (snug window, land, wire tunnel)
 include <params.scad>
 include <lib.scad>
 
@@ -41,14 +41,14 @@ module t_pocket() {
     }
 }
 
-// 3. round 5, 2026-10-24: pogo mount, same cuts as the back shell, printed the same way up (outer bottom face is the -Y
-//    face, Z up). Test: pogo in from the inside, ears on the shoulder, 2 M2 nuts in the traps, 2 M2 x 6 countersunk from
-//    the outside: heads flush, pogo face 0.2 proud, the pogo must not move when you push its pins. The dock uses the same cuts.
+// 3. 2026-10-29: glued pogo mount, same cuts as the back shell, printed the same way up (outer bottom face is the -Y
+//    face, Z up). Test: pogo in from the inside, snug window (0.15 per side), the face flush with the outer face, 0.7 glue gap
+//    in front of the ears, wires out of the tunnel. Glue it with the face pressed on a flat table. The dock uses the same cuts.
 cb_floor = 3.0;                                    // material under the tunnel
-cb_w = blk_x1 - blk_x0;                            // 35, same as the pad
-cb_d = wall + blk_d;                               // 4.5, outer face to the pad face
+cb_w = 34;                                         // slab length along the pogo
+cb_d = wall;                                       // bottom wall thickness
 cb_z0 = -(pogo_body_w/2 + pogo_clr + cb_floor);    // bed, local to the pogo centre
-cb_z1 = blk_z_top - z_pogo;                        // pad top
+cb_z1 = pogo_body_w/2 + pogo_clr + cb_floor;
 foot = 8;                                          // inside foot so the slab stands up
 module t_pogo() {
     translate([cb_w/2, 0, -cb_z0]) difference() {
@@ -56,7 +56,7 @@ module t_pogo() {
             translate([-cb_w/2, 0, cb_z0]) cube([cb_w, cb_d, cb_z1 - cb_z0]);
             translate([-cb_w/2, 0, cb_z0]) cube([cb_w, cb_d + foot, pad_t]);
         }
-        pogo_mount_cuts(cb_d - pogo_shoulder + foot + 1, cb_d - pogo_nut_seat + 1);
+        pogo_mount_cuts(cb_d - pogo_land + foot + 1);
     }
 }
 

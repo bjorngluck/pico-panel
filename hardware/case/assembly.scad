@@ -23,11 +23,10 @@ module dummies() {
     color("silver") translate([bx0 + usb_pico_x - 4, by0 + brd_y + 1.8 - 5.7, -(hdr_f_h + pico_spacer + pico_t) - pico_usb_h]) cube([8, 5.7, pico_usb_h]);
     }
     color("blue") translate([pocket_x0 + 0.8, pocket_y0 + 0.9, z_pocket_floor]) cube(cell); // measured 2026-10-24 cell centred in the pocket
-    // 2026-10-24: female pogo in the chin, face 0.2 proud
+    // 2026-10-29: female pogo in the chin, glued, face flush with the outer bottom face
     color("dimgrey") translate([pogo_x, -wall + pogo_f_recess, z_pogo]) rotate([-90, 0, 0]) pogo_dummy();
-    // round 5: pre soldered wires straight out of the tunnel, 2 M2 countersunk screws and nuts
+    // pre soldered wires straight out of the tunnel
     color("red") translate([pogo_x, -wall + pogo_f_recess, z_pogo]) rotate([-90, 0, 0]) pogo_wires(6);
-    translate([pogo_x, -wall, z_pogo]) { color("silver") pogo_mount_hw(true, false); color("gold") pogo_mount_hw(false, true); }
     if (show_shelf) { gauge_dummy(); perfboard_dummy(); } // round 3: measured gauge and the chin perfboard
     color("white") buttons_in_place(); // 2026-10-26: KEY1 and RESET push button plungers
 }

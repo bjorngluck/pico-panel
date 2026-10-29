@@ -22,9 +22,9 @@ function to_world(p) = [p[0], p[1]*cos(a) - p[2]*sin(a), p[1]*sin(a) + p[2]*cos(
 
 // handheld features in the dock frame
 pogo_d = [pogo_x - cav_x/2, 0, z_pogo - hz];
-// 2026-10-26: button relief pockets clear of the pogo countersinks in the floor (X or Z apart by 1.2)
-assert(btn_xs[0] - btn_stem[0]/2 - btn_relief[1] - (pogo_x + pogo_scr_dx + pogo_csk_d/2) >= 1.2 ||
-       (btn_z - btn_stem[1]/2 - btn_relief[1]) - (z_pogo + pogo_csk_d/2) >= 1.2, "button relief hits a pogo countersink");
+// 2026-10-29: button relief pockets clear of the pogo tunnel (X or Z apart by 1.2)
+assert(btn_xs[0] - btn_stem[0]/2 - btn_relief[1] - (pogo_x + pogo_len/2 + pogo_clr) >= 1.2 ||
+       (btn_z - btn_stem[1]/2 - btn_relief[1]) - (z_pogo + pogo_body_w/2 + pogo_clr) >= 1.2, "button relief hits the pogo tunnel");
 
 module socket_outer_parts() {
     // floor
@@ -59,11 +59,10 @@ module dock() {
         dock_body();
         // socket: handheld envelope plus clearance, open upward
         place() translate([-sw/2, 0, zb]) cube([sw, 300, sd]);
-        // male pogo. round 5, 2026-10-24: same mount as the handheld, mirrored so its depth runs down the pogo axis (-Y here).
-        // Face 0.2 proud of the socket floor, 2 M2 countersinks flush in the floor, tunnel and nut traps go down and out of
-        // the dock bottom: fit the half from below (dock upside down, it drops face first into the window), drop the nuts in,
-        // screw from the floor. The tunnel is the wire exit into the groove. (round 4: top fitted, M1.2, tail relief, 6 mm hole)
-        place() translate(pogo_d) mirror([0, 1, 0]) pogo_mount_cuts(pogo_m_tunnel, pogo_m_tunnel);
+        // male pogo, 2026-10-29: glued in, same mount as the handheld, mirrored so its depth runs down the pogo axis (-Y here).
+        // Face 0.2 proud of the socket floor. The tunnel runs down and out of the dock bottom: fit the half from below, face
+        // first into the snug window, glue it (see README for the jig). The tunnel is the wire exit into the groove.
+        place() translate(pogo_d) mirror([0, 1, 0]) pogo_mount_cuts(pogo_m_tunnel);
         // measured 2026-10-24: no separate magnet pockets, the pogo halves carry their own magnets
         // 2026-10-26: relief pocket in the socket floor under each push button, so docking never presses them
         place() for (x = btn_xs) translate([x - cav_x/2, 0, btn_z - hz])
