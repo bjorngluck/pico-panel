@@ -13,8 +13,8 @@ module back_shell() {
     bs = bp([bootsel_x, bootsel_y]);
     difference() {
         union() {
-            // added 2026-10-24: lower half of the LDR light channel, up to the seam
-            ldr_channel(z_back + wall - 0.5, z_seam);   // 2026-10-29: starts 0.5 inside the back wall
+            // added 2026-10-24: lower half of the LDR light channel. 2026-11-05: stops ldr_ch_seam_gap/2 below the seam
+            ldr_channel(z_back + wall - 0.5, z_seam - ldr_ch_seam_gap/2);   // 2026-10-29: starts 0.5 inside the back wall; 2026-11-05 seam clearance
             // walls and back
             difference() {
                 translate([0, 0, z_back]) linear_extrude(z_seam - z_back) hh_outline2d();
@@ -199,7 +199,7 @@ module shelf_plate() {
 // 2026-10-26: push button plungers in place (outer face at rest, flange on the boss)
 module buttons_in_place() for (x = btn_xs) translate([x, btn_y_out, btn_z]) btn_plunger();
 // print layout: both lying flat on their 4.0 wide face, 10 mm apart
-module buttons_print() for (i = [0, 1]) translate([i*10, 0, btn_stem[1]/2]) btn_plunger();
+module buttons_print() for (i = [0, 1]) translate([i*10, 0, btn_pl[1]/2]) btn_plunger();
 
 if (part == "back") translate([0, 0, -z_back]) back_shell();
 else if (part == "buttons") buttons_print();

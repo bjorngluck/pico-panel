@@ -41,14 +41,14 @@ module front_bezel() {
             // measured 2026-10-24: locating rim around the touch glass, 0.3 clearance, gap at the flex tab
             difference() {
                 translate([0, 0, z_plate_in - glass_rim_h]) linear_extrude(glass_rim_h + 0.6) difference() {   // 2026-10-29: 0.6 into the plate
-                    translate([g0[0] - glass_clr - glass_rim_t, g0[1] - glass_clr - glass_rim_t])
-                        square([glass[0] + 2*(glass_clr + glass_rim_t), glass[1] + 2*(glass_clr + glass_rim_t)]);
-                    translate([g0[0] - glass_clr, g0[1] - glass_clr]) square([glass[0] + 2*glass_clr, glass[1] + 2*glass_clr]);
+                    translate([g0[0] - glass_clr - glass_rim_t, g0[1] - glass_clr_y - glass_rim_t])
+                        square([glass[0] + 2*(glass_clr + glass_rim_t), glass[1] + 2*(glass_clr_y + glass_rim_t)]);
+                    translate([g0[0] - glass_clr, g0[1] - glass_clr_y]) square([glass[0] + 2*glass_clr, glass[1] + 2*glass_clr_y]);
                 }
-                box([g0[0] - flex_relief[1] - 1, fr[0], z_plate_in - glass_rim_h - 1], [g0[0] + 1, fr[1], z_plate_in + 1]);
+                box([g0[0] - flex_edge[0] - glass_clr - glass_rim_t - 1, g0[1] - flex_edge[3], z_plate_in - glass_rim_h - 1], [g0[0] + flex_edge[1], gt + flex_edge[3], z_plate_in + 1]);   // 2026-10-31: no rim on the whole left (flex) edge
             }
-            // added 2026-10-24: upper half of the LDR light channel, 0.1 above the seam so the halves never hold the seam open
-            ldr_channel(z_seam + 0.1, z_plate_in + 0.6);   // 2026-10-29: 0.6 into the plate
+            // added 2026-10-24: upper half of the LDR light channel. 2026-11-05: starts ldr_ch_seam_gap/2 above the seam
+            ldr_channel(z_seam + ldr_ch_seam_gap/2, z_plate_in + 0.6);   // 2026-10-29: 0.6 into the plate; 2026-11-05 seam clearance
         }
         // insert holes
         for (p = boss_pos) translate([p[0], p[1], z_seam - 1]) cylinder(d = insert_hole, h = insert_hole_depth + 1);
@@ -64,7 +64,7 @@ module front_bezel() {
         // measured 2026-10-24: front LDR window removed, the LDR sits inside the board outline on the back
         // and faces out the right end (front view), so it only gets the side slot in shared_port_cuts()
         // flex tab relief: pocket in the plate inner face so nothing touches the tab
-        box([g0[0] - flex_relief[1], fr[0], z_plate_in - 1], [g0[0] + 0.5, fr[1], z_plate_in + flex_relief[2]]);
+        box([g0[0] - flex_edge[0], g0[1] - flex_edge[3], z_plate_in - 1], [g0[0] + flex_edge[1], gt + flex_edge[3], z_plate_in + flex_edge[2]]);   // 2026-10-31: full length, 4.5 in over the glass
         shared_port_cuts();
     }
 }

@@ -28,11 +28,13 @@ lcd_act_off = [2.5, -0.5];// measured 2026-10-24: lit area centre minus board ce
 // touch glass, front view (measured 2026-10-24). Board to glass gaps were rough (L3 R1 T2 B1), scaled to fit
 glass = [82.5, 54.4];
 glass_off = [2.6, 0.9];  // glass lower left corner from board lower left (gaps L2.6 R0.9 T1.9 B0.9)
-glass_clr = 0.3;         // locating rim clearance per side
+glass_clr = 0.3;         // locating rim clearance per side (left, right)
+glass_clr_y = glass_clr + 0.4; // 2026-10-31: top and bottom get 0.4 more (0.7 per side)
 glass_rim_t = 1.0; glass_rim_h = 1.5; // rim on the bezel plate inner face, hangs down around the glass edge
 // display flex tab on the LEFT glass edge (front view): sticks out 1.7, spans 7.7..17 below the glass top. no bezel contact
 flex_tab = [7.7, 17.0];  // from glass top edge
-flex_relief = [11.0, 2.5, 0.8]; // length along the edge, depth out from the glass edge, plate pocket depth
+flex_relief = [11.0, 2.5, 0.8]; // old local pocket, replaced 2026-10-31 by flex_edge (cracked the glass at the ribbon)
+flex_edge = [3.0, 4.5, 1.0, 2.0]; // 2026-10-31: full left edge relief. out past the glass edge, in over the glass (stops short of the window), plate pocket depth, past each glass end // length along the edge, depth out from the glass edge, plate pocket depth
 win_margin = 0.6;        // window larger than the active area, each side
 win_chamfer = 1.2;       // 45 deg chamfer on the window, front face
 
@@ -83,6 +85,7 @@ ldr_bead_x = brd_x;          // bead face at the board right edge (inside the ou
 ldr_ch_d = 5.2;              // bore, push fit for a 5 mm rod (printed holes shrink about 0.1)
 ldr_ch_t = 1.2;              // tube wall
 ldr_ch_gap = 0.5;            // tube end to the LDR bead
+ldr_ch_seam_gap = 2.0;      // 2026-11-05: clearance between tunnel halves at the seam (was 0.1 on front only)
 brd_stand_h = 4.2;                         // measured 2026-10-24 board's own M2.5 corner standoffs, length above PCB back
 brd_stand_od = 5.5;                        // measured 2026-10-24 round 3: 5.5 wide, back end is a FEMALE thread (was 5.0 guess)
 
@@ -140,7 +143,7 @@ assert(pocket_y0 >= 2.5, "chin too small: cell pocket would hit the bottom wall"
 // inserts and screws (M2 heat-set, 3.5 mm OD)
 insert_hole = 3.2;
 insert_depth = 4.0;
-insert_hole_depth = 4.5;
+insert_hole_depth = 6.5;   // 2026-10-31: was 4.5, deeper per fit test (4.1 of solid left under the front face)
 boss_d = 6.0;
 boss_off = 0.4;                // boss centre sits this far INTO the end wall
 boss_y_in = 9.0;
@@ -219,8 +222,12 @@ btn_xs = [bx0 + key_x, bx0 + rst_x];   // cavity X of KEY1 and RESET
 btn_tip_out = 0.0;             // MEASURE actuator tip past the board bottom edge (photo: about flush). Plus moves it out (-Y)
 btn_stem = [4.0, 2.2];         // stem X (across) x Z (depth), centred on the actuator
 btn_clr = 0.2;                 // guide clearance per side
-btn_gap = 0.2;                 // plunger tip to actuator at rest
-btn_recess = 0.5;              // outer face below the bottom surface at rest, so the dock floor can't press it
+btn_gap = 0.3;                 // plunger tip to actuator at rest (2026-10-31: was 0.2)
+btn_recess = -2.0;             // 2026-10-31g: outer face 2.0 proud of the bottom face at rest (outer end 10.0, was 10.8, trimmed 0.8 per fit test)
+btn_clear = 0.4;               // 2026-10-31: extra print clearance per side on the plunger stem (PETG swells), on top of btn_clr. Plunger only, the case is unchanged
+// printed plunger stem, smaller than btn_stem (which still sizes the channel, the boss and the dock pocket)
+btn_pl = [3.8, 2.0];   // 2026-10-31d: set by hand from the real fit (width x thickness)
+btn_pad = [5.0, 2.0, 2.0];   // 2026-10-31f: tip pad width X, length Y, rise above the stem toward the board. Double the stem height (4.0 total), set by fit test: the pcb has a cutout at the switch so the pad reaches into it
 btn_wall = 1.2;                // guide channel wall
 btn_guide = 6.0;               // guide boss length past the inner face of the bottom wall (guide total wall + 6.0)
 btn_flange = [6.0, 1.0];       // flange width X (1.0 past the stem each side) x thickness along the stem
@@ -230,11 +237,15 @@ btn_boss = [btn_ch[0] + 2*btn_wall, btn_ch[1] + 2*btn_wall];   // boss 6.8 x 5.0
 btn_boss_z0 = btn_z - btn_boss[1]/2;  // boss bottom at its inner end, the underside runs down to the wall at 45 deg
 btn_y_out = -wall + btn_recess;       // outer face at rest (flange on the boss)
 btn_y_tip = by0 - btn_tip_out - btn_gap;
-btn_len = btn_y_tip - btn_y_out;      // plunger length, 19.3
+btn_extra = 0.0;                      // 2026-10-31: spare length for a fit test if the real actuator sits deeper than btn_tip_out says (set via -D btn_extra=0.6)
+btn_fl_tip = 11.5;                   // 2026-10-31d: flange (outer side) to tip, set by hand from the real fit
+btn_len = btn_guide - btn_y_out + btn_fl_tip + btn_extra;   // plunger length, 22.3
 btn_fl_y = btn_guide - btn_y_out;     // flange position from the outer face, 7.5 (= guided length at rest)
-btn_travel = btn_recess;              // face to flush: gap 0.2, then 0.3 into the switch
+btn_travel = btn_gap;               // flush at rest: the face moves in this far before it touches the switch
 assert(btn_flange[0] >= btn_ch[0] + 1.0, "button flange can pass the channel");
-assert(btn_recess > btn_gap + 0.1, "button: pressing to flush does not reach the switch");
+// 2026-10-31b: real print sat 1 to 2 mm recessed, so the outer face is modelled 1.5 proud (btn_recess negative). File to flush.
+assert(btn_recess > -3.5 && btn_recess <= 0.3, "button: outer face protrusion out of range");
+assert(btn_flange[0] >= btn_pl[0] + 2*btn_clear + 1.0, "button flange can pass the channel (plunger)");
 assert(btn_z - btn_stem[1]/2 > -3.6 - 0.1 && btn_z + btn_stem[1]/2 < 0, "button stem outside the switch body height");
 // pogo tunnel (X) clear of the KEY channel
 assert(btn_xs[0] - btn_ch[0]/2 - (pogo_x + pogo_len/2 + pogo_clr) >= 1.2, "KEY channel hits the pogo tunnel");
@@ -391,3 +402,5 @@ cover_rim = 5.5;
 cover_t = 1.4;
 cover_recess = 1.6;
 foot_d = 10; foot_depth = 1.0; // stick-on rubber feet
+// 2026-10-31: flex pocket must stay outside the window cut (lit area inset 6.3 from the glass left edge, window margin 0.6, chamfer 1.2)
+assert(flex_edge[1] <= 6.3 - win_margin - 0.5, "flex pocket runs into the screen window");

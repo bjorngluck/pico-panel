@@ -1,4 +1,5 @@
 # Section PNGs from the finished STLs (run after render.sh exports them): pogo mounts and seam boss feet.
+import os
 import trimesh, numpy as np, matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -30,7 +31,7 @@ for a in axs: a.set_aspect('equal'); a.grid(alpha=.3)
 plt.tight_layout(); plt.savefig('png/fit2_pogo_section.png', dpi=70); plt.close()
 
 fig, axs = plt.subplots(1, 3, figsize=(15, 6))
-for ax, f, xl, yl, t in [(axs[0], '/workspace/tmp_fit_backup/stl/handheld_back.stl', (86, 102), (-3, 20), 'OLD (round 5) back, z=15 slice'),
+for ax, f, xl, yl, t in [(axs[0], os.environ.get('OLD_BACK_STL', 'stl/handheld_back.stl'), (86, 102), (-3, 20), 'OLD (round 5) back, z=15 slice'),
                          (axs[1], 'stl/handheld_back.stl', (86, 102), (-3, 20), 'NEW back, z=15: flared foot'),
                          (axs[2], 'stl/handheld_back.stl', (86, 102), (58, 80), 'NEW back, z=15, top right boss')]:
     try: fill(ax, sl(f, [0, 0, 15], [0, 0, 1]), 0, 1)
