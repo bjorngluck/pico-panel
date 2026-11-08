@@ -125,6 +125,8 @@ def tls_handshake(host, port, ca_pem, socket_mod=None, ssl_mod=None, on_open=Non
             ok = True
         except Exception as exc:
             err = exc.__class__.__name__
+            if isinstance(exc, OSError) and exc.args:
+                err = "%s %s" % (err, exc.args[0])
         elapsed = ticks_diff(ticks_ms(), t0)
         peak = gc.mem_alloc() - before
         gc.enable()

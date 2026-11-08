@@ -1,12 +1,14 @@
 """Phase 0 display init and 480x40 strip timing.
 
-Init follows research LCD_TEST.py:63-125. The bench requests 18.75 MHz.
-A 37.5 MHz run is an INFO sweep only. Strip median of 20 over 20 ms fails.
-Eight strips (full 480x320) over 150 ms fails.
+Init follows research LCD_TEST.py:63-125. The bench requests 24 MHz and
+prints the actual baud from str(spi). A 37.5 MHz run is an INFO sweep only.
+Strip median of 20 over 20 ms fails. Eight strips (full 480x320) over 150 ms
+fails. Strip pixels are filled before either timer. The timed work is the
+SPI transfer and the window commands. At most two buffers are live.
 
 Visual check (on the board): eight colour bars and a 1 px white border,
-origin top left. One 480x40 buffer is filled and blitted eight times.
-Backlight GP13 is driven high. See tests/bench/README.md.
+origin top left. One 480x40 buffer is blitted eight times, then the top
+and bottom border rows. Backlight GP13 is driven high. See tests/bench/README.md.
 """
 
 import sys
@@ -16,7 +18,7 @@ WIDTH = 480
 HEIGHT = 320
 STRIP_H = 40
 STRIP_BYTES = WIDTH * STRIP_H * 2
-BAUD = 18_750_000
+BAUD = 24_000_000
 SWEEP_BAUD = 37_500_000
 STRIP_LIMIT_US = 20 * 1000
 FULL_LIMIT_US = 150 * 1000
@@ -107,15 +109,8 @@ def rgb565(red, green, blue):
     return ((red & 0xF8) << 8) | ((green & 0xFC) << 3) | (blue >> 3)
 
 
-def _put_px(buf, x, y, colour):
-    off = (y * WIDTH + x) * 2
-    buf[off] = (colour >> 8) & 0xFF
-    buf[off + 1] = colour & 0xFF
-
-
-def fill_bars(buf, y0):
-    """Fill the one 480x40 strip buffer. The same buffer is reused for every strip."""
-    colours = (
+def _bar_colours():
+    return (
         rgb565(255, 0, 0),
         rgb565(0, 255, 0),
         rgb565(0, 0, 255),
@@ -125,18 +120,66 @@ def fill_bars(buf, y0):
         rgb565(255, 128, 0),
         rgb565(128, 0, 255),
     )
+
+
+def _put_colour(buf, off, colour):
+    buf[off] = (colour >> 8) & 0xFF
+    buf[off + 1] = colour & 0xFF
+
+
+def _solid_row(colour):
+    row = bytearray(WIDTH * 2)
+    i = 0
+    span = WIDTH * 2
+    while i < span:
+        _put_colour(row, i, colour)
+        i += 2
+    return row
+
+
+def _bar_row(colours, bar_w):
+    """One 480 px row of colour bars, as bytes. Borders are patched per row."""
+    row = bytearray(WIDTH * 2)
+    col = 0
+    while col < WIDTH:
+        idx = col // bar_w
+        if idx < len(colours):
+            colour = colours[idx]
+        else:
+            colour = colours[-1]
+        _put_colour(row, col * 2, colour)
+        col += 1
+    return row
+
+
+def fill_bars(buf, y0):
+    """Fill the one 480x40 strip buffer. The same buffer is reused for every strip.
+
+    Builds one 480 px bar row and copies it with slice assignment. Left and
+    right borders, and a full-white row at y 0 and y HEIGHT-1, are patched
+    on each row.
+    """
+    colours = _bar_colours()
     bar_w = WIDTH // len(colours)
     white = rgb565(255, 255, 255)
-    row = 0
-    while row < STRIP_H:
-        y = y0 + row
-        col = 0
-        while col < WIDTH:
-            colour = colours[col // bar_w] if col // bar_w < len(colours) else colours[-1]
-            edge = col == 0 or col == WIDTH - 1 or y == 0 or y == HEIGHT - 1
-            _put_px(buf, col, row, white if edge else colour)
-            col += 1
-        row += 1
+    row = _bar_row(colours, bar_w)
+    blank = _solid_row(white)
+    span = WIDTH * 2
+    white_hi = (white >> 8) & 0xFF
+    white_lo = white & 0xFF
+    r = 0
+    while r < STRIP_H:
+        y = y0 + r
+        start = r * span
+        if y == 0 or y == HEIGHT - 1:
+            buf[start:start + span] = blank
+        else:
+            buf[start:start + span] = row
+            buf[start] = white_hi
+            buf[start + 1] = white_lo
+            buf[start + span - 2] = white_hi
+            buf[start + span - 1] = white_lo
+        r += 1
     return buf
 
 
@@ -158,6 +201,22 @@ def set_window(spi, dc, cs, y0):
 def blit_strip(spi, dc, cs, y0, buf):
     set_window(spi, dc, cs, y0)
     write_data_buf(spi, dc, cs, buf)
+
+
+def blit_row(spi, dc, cs, y, row):
+    """One horizontal line. Window command plus the SPI write, no pixel fill."""
+    write_cmd(spi, dc, cs, 0x2A)
+    write_data(spi, dc, cs, 0x00)
+    write_data(spi, dc, cs, 0x00)
+    write_data(spi, dc, cs, 0x01)
+    write_data(spi, dc, cs, 0xDF)
+    write_cmd(spi, dc, cs, 0x2B)
+    write_data(spi, dc, cs, (y >> 8) & 0xFF)
+    write_data(spi, dc, cs, y & 0xFF)
+    write_data(spi, dc, cs, (y >> 8) & 0xFF)
+    write_data(spi, dc, cs, y & 0xFF)
+    write_cmd(spi, dc, cs, 0x2C)
+    write_data_buf(spi, dc, cs, row)
 
 
 def parse_baud(text):
@@ -197,10 +256,12 @@ def run_display(spi, dc, cs, rst, tp_cs, bl, sleep_ms, ticks_us, ticks_diff, rei
     text = str(spi)
     print("INFO spi %s" % text)
     baud = parse_baud(text)
-    print("INFO baud %s" % baud)
+    print("INFO actual_baud %s" % baud)
 
     init_display(spi, dc, cs, rst, sleep_ms)
     bl.value(1)
+    # One strip buffer for the blits. A second buffer, the white border
+    # row, is built after the fills and before the full-screen timer.
     buf = bytearray(STRIP_BYTES)
     fill_bars(buf, 0)
 
@@ -217,13 +278,18 @@ def run_display(spi, dc, cs, rst, tp_cs, bl, sleep_ms, ticks_us, ticks_diff, rei
     else:
         print("PASS strip_median %d <= %d" % (med, STRIP_LIMIT_US))
 
+    # Interior bars (no top or bottom screen edge). The border rows go on
+    # after the eight blits, from the second buffer.
+    fill_bars(buf, STRIP_H)
+    edge = _solid_row(rgb565(255, 255, 255))
+
     def full():
         i = 0
         while i < 8:
-            y = i * STRIP_H
-            fill_bars(buf, y)
-            blit_strip(spi, dc, cs, y, buf)
+            blit_strip(spi, dc, cs, i * STRIP_H, buf)
             i += 1
+        blit_row(spi, dc, cs, 0, edge)
+        blit_row(spi, dc, cs, HEIGHT - 1, edge)
 
     full_us = time_us(ticks_us, ticks_diff, full)
     print("INFO full_us %d" % full_us)
