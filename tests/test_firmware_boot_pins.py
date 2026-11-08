@@ -2,8 +2,10 @@
 
 Wake setup and a resume to the normal app are allowed. An if or while
 that reads GP2, or a wake reason, and then calls a privileged action
-fails. The check uses the AST. It resolves Pin(2), Pin(2, Pin.IN),
-Pin( 2 ), Pin("GP2"), Pin(id=2), and names bound to those.
+fails. A later elif or else in that chain stays dependent, and so does
+a nested if inside one of those branches. The check uses the AST. It
+resolves Pin(2), Pin(2, Pin.IN), Pin( 2 ), Pin("GP2"), Pin(id=2), and
+names bound to those.
 """
 
 import ast
@@ -234,58 +236,60 @@ def _block_calls_banned(stmts, env):
     return False
 
 
-def _scan_if(stmt, env):
-    reads = _condition_reads_pin_or_wake(stmt.test, env)
+def _scan_if(stmt, env, dependent=False):
+    # dependent stays set for the rest of this chain: this condition, an
+    # ancestor, or an earlier if/elif already read GP2 or a wake reason.
+    reads = dependent or _condition_reads_pin_or_wake(stmt.test, env)
     if reads and _block_calls_banned(stmt.body, env):
         return True
-    if _scan_block(stmt.body, env):
+    if _scan_block(stmt.body, env, reads):
         return True
     if not stmt.orelse:
         return False
     if len(stmt.orelse) == 1 and isinstance(stmt.orelse[0], ast.If):
-        return _scan_if(stmt.orelse[0], env)
+        return _scan_if(stmt.orelse[0], env, reads)
     if reads and _block_calls_banned(stmt.orelse, env):
         return True
-    return _scan_block(stmt.orelse, env)
+    return _scan_block(stmt.orelse, env, reads)
 
 
-def _scan_while(stmt, env):
-    reads = _condition_reads_pin_or_wake(stmt.test, env)
+def _scan_while(stmt, env, dependent=False):
+    reads = dependent or _condition_reads_pin_or_wake(stmt.test, env)
     if reads and _block_calls_banned(stmt.body, env):
         return True
     if reads and _block_calls_banned(stmt.orelse, env):
         return True
-    if _scan_block(stmt.body, env):
+    if _scan_block(stmt.body, env, reads):
         return True
-    return _scan_block(stmt.orelse, env)
+    return _scan_block(stmt.orelse, env, reads)
 
 
-def _scan_block(stmts, env):
+def _scan_block(stmts, env, dependent=False):
     env = dict(env)
     for stmt in stmts:
         if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            if _scan_block(stmt.body, env):
+            if _scan_block(stmt.body, env, dependent):
                 return True
             continue
         if isinstance(stmt, ast.If):
-            if _scan_if(stmt, env):
+            if _scan_if(stmt, env, dependent):
                 return True
             continue
         if isinstance(stmt, ast.While):
-            if _scan_while(stmt, env):
+            if _scan_while(stmt, env, dependent):
                 return True
             continue
         if isinstance(stmt, (ast.For, ast.AsyncFor, ast.With, ast.AsyncWith)):
-            if _scan_block(stmt.body, env):
+            if _scan_block(stmt.body, env, dependent):
                 return True
-            if _scan_block(getattr(stmt, "orelse", []), env):
+            if _scan_block(getattr(stmt, "orelse", []), env, dependent):
                 return True
             continue
         if isinstance(stmt, ast.Try):
             blocks = [stmt.body, stmt.orelse, stmt.finalbody]
             blocks.extend(handler.body for handler in stmt.handlers)
             for block in blocks:
-                if _scan_block(block, env):
+                if _scan_block(block, env, dependent):
                     return True
             continue
         _bind_stmt(stmt, env)
@@ -385,6 +389,81 @@ def test_privileged_actions_fail(tmp_path):
         assert privileged_boot_branch(path.read_text()), body
 
 
+def test_elif_after_gp2_read_fails(tmp_path):
+    path = tmp_path / "boot.py"
+    path.write_text(
+        "key = Pin(2)\n"
+        "if key.value():\n"
+        "    run_app()\n"
+        "elif ready:\n"
+        "    factory_reset()\n"
+    )
+    assert privileged_boot_branch(path.read_text())
+
+
+def test_else_after_gp2_read_fails(tmp_path):
+    path = tmp_path / "main.py"
+    path.write_text(
+        "key = Pin(2)\n"
+        "if key.value():\n"
+        "    run_app()\n"
+        "else:\n"
+        "    factory_reset()\n"
+    )
+    assert privileged_boot_branch(path.read_text())
+
+
+def test_nested_if_inside_else_fails(tmp_path):
+    path = tmp_path / "boot.py"
+    path.write_text(
+        "key = Pin(2)\n"
+        "if key.value():\n"
+        "    run_app()\n"
+        "else:\n"
+        "    if ready:\n"
+        "        factory_reset()\n"
+    )
+    assert privileged_boot_branch(path.read_text())
+    path.write_text(
+        "key = Pin(2)\n"
+        "if key.value():\n"
+        "    run_app()\n"
+        "else:\n"
+        "    ready = 1\n"
+        "    if ready:\n"
+        "        run_app()\n"
+        "    else:\n"
+        "        factory_reset()\n"
+    )
+    assert privileged_boot_branch(path.read_text())
+
+
+def test_later_else_stays_dependent(tmp_path):
+    path = tmp_path / "main.py"
+    path.write_text(
+        "key = Pin(2)\n"
+        "if key.value():\n"
+        "    run_app()\n"
+        "elif ready:\n"
+        "    run_app()\n"
+        "else:\n"
+        "    factory_reset()\n"
+    )
+    assert privileged_boot_branch(path.read_text())
+
+
+def test_branch_before_gp2_read_passes(tmp_path):
+    path = tmp_path / "boot.py"
+    path.write_text(
+        "key = Pin(2)\n"
+        "if ready:\n"
+        "    factory_reset()\n"
+        "elif key.value():\n"
+        "    run_app()\n"
+    )
+    assert not privileged_boot_branch(path.read_text())
+
+
 def test_while_on_wake_reason_fails(tmp_path):
     path = tmp_path / "boot.py"
     path.write_text(
@@ -413,5 +492,34 @@ if __name__ == "__main__":
     )
     assert privileged_boot_branch(
         "import machine\nwhile machine.wake_reason():\n    soft_reset()\n"
+    )
+    assert privileged_boot_branch(
+        "key = Pin(2)\n"
+        "if key.value():\n"
+        "    run_app()\n"
+        "elif ready:\n"
+        "    factory_reset()\n"
+    )
+    assert privileged_boot_branch(
+        "key = Pin(2)\n"
+        "if key.value():\n"
+        "    run_app()\n"
+        "else:\n"
+        "    factory_reset()\n"
+    )
+    assert privileged_boot_branch(
+        "key = Pin(2)\n"
+        "if key.value():\n"
+        "    run_app()\n"
+        "else:\n"
+        "    if ready:\n"
+        "        factory_reset()\n"
+    )
+    assert not privileged_boot_branch(
+        "key = Pin(2)\n"
+        "if ready:\n"
+        "    factory_reset()\n"
+        "elif key.value():\n"
+        "    run_app()\n"
     )
     print("PASS")
