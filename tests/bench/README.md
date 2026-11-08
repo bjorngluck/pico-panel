@@ -12,16 +12,16 @@ NTP over 3 s prints `WARN` and `RTC returns for display only`. TLS still runs wh
 
 The production build disables the UART REPL console. Only bench_build keeps it. These scripts run on the bench image.
 
-`scripts/make_bench_ca.sh` writes a throwaway bench CA and server cert under `local/` (ECDSA P-256). That CA is not the production CA. `tests/bench/host/tls_echo_server.py` serves a TLS echo with that cert. Host and port come from its arguments. The default bind is `0.0.0.0`.
+`scripts/make_bench_ca.sh` writes a throwaway bench CA and server cert under `local/` (ECDSA P-256). That CA is not the production CA. `scripts/bench_stub.sh` runs `openssl s_server -www` with `local/bench-server.pem` and `local/bench-server.key` on `<port>`. It refuses to start when either file is missing, and it prints `<port>` before it listens. `tests/bench/host/tls_echo_server.py` serves a TLS echo with that cert. Host and port come from its arguments. The default bind is `0.0.0.0`.
 
 ## Run sheet
 
 1. Flash only the official Pico 2 W UF2 from micropython.org. Record the SHA-256 of that file before you copy it. Do not flash a vendor UF2.
 2. Bring-up order: gauge (docked, then undocked), dock sense, display init plus backlight current steps, then touch raw, then mem spike.
-3. Expected numbers: strip median under 20 ms of 20 runs, full screen under 150 ms, touch at 2 MHz. Dock sense: 10 dock and 10 undock cycles, exactly 10 `docked` lines and 10 `undocked` lines after the baseline line.
+3. Expected numbers: strip median under 20 ms of 20 runs, full screen under 150 ms, touch at 2 MHz. `display_strip.py` requests 24 MHz and prints the actual baud from `str(spi)`. The 37.5 MHz run stays an INFO sweep. Dock sense: 10 dock and 10 undock cycles, exactly 10 `docked` lines and 10 `undocked` lines after the baseline line.
 4. Paste the JSON lines and the filled table into the room. Do not commit them.
 
-Pico USB into the PC powers the board and skews dock current and the gauge CRATE. `gauge.py` and `backlight.py` run as `main.py` with that USB unplugged. Power for those two runs is the dock supply or the cell. Each JSON line is appended on the board (`/log_gauge.jsonl`, `/log_backlight.jsonl`). Ctrl-C flushes and closes the file.
+Pico USB into the PC powers the board and skews dock current and the gauge CRATE. `gauge.py` and `backlight.py` run as `main.py` with that USB unplugged. Power for those two runs is the dock supply or the cell. Each JSON line is appended on the board (`/log_gauge.jsonl`, `/log_backlight.jsonl`). Ctrl-C prints `INFO stopped`, flushes and closes the file, and returns to the REPL.
 
 The on-board LED blinks once at each backlight step. On Pico 2 W that is `Pin("LED")`. GPIO 25 is the wireless clock and is not driven. The current step label and duty are drawn on the LCD.
 

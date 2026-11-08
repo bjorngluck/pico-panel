@@ -4,6 +4,7 @@ Docked is about 2.86 V (logic high). Undocked is 0 V (logic low).
 A level counts only after 5 reads, 10 ms apart, all agree.
 Prints docked or undocked on each change, with ticks_ms.
 Default window is 60 s. Pass seconds to override: dock_sense.py [seconds]
+Ctrl-C prints INFO stopped and returns to the REPL.
 """
 
 import sys
@@ -93,4 +94,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("INFO stopped")

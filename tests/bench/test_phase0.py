@@ -457,6 +457,12 @@ def test_touch_timeout_is_fail():
     text = out.getvalue()
     lines = [line for line in text.splitlines() if line]
     assert rc == 1, text
+    assert lines[0].startswith("INFO draws nothing on screen")
+    assert "tap_target" in lines[0]
+    assert "top left" in lines[0]
+    assert "top right" in lines[0]
+    assert "bottom left" in lines[0]
+    assert "bottom right" in lines[0]
     assert lines[-1] == "FAIL"
     assert "FAIL samples timeout" in text
     assert "PASS" not in lines
@@ -644,6 +650,282 @@ def test_tls_heap_probe_is_outside_handshake_timer():
     assert seen.get("closed") is True
 
 
+def _legacy_fill(y0):
+    """The old per-pixel fill, kept here so the row fill can be compared."""
+    import display_strip
+
+    colours = (
+        display_strip.rgb565(255, 0, 0),
+        display_strip.rgb565(0, 255, 0),
+        display_strip.rgb565(0, 0, 255),
+        display_strip.rgb565(255, 255, 0),
+        display_strip.rgb565(255, 255, 255),
+        display_strip.rgb565(0, 0, 0),
+        display_strip.rgb565(255, 128, 0),
+        display_strip.rgb565(128, 0, 255),
+    )
+    width = display_strip.WIDTH
+    bar_w = width // len(colours)
+    white = display_strip.rgb565(255, 255, 255)
+    buf = bytearray(display_strip.STRIP_BYTES)
+    row = 0
+    while row < display_strip.STRIP_H:
+        y = y0 + row
+        col = 0
+        while col < width:
+            idx = col // bar_w
+            if idx < len(colours):
+                colour = colours[idx]
+            else:
+                colour = colours[-1]
+            edge = col == 0 or col == width - 1 or y == 0 or y == display_strip.HEIGHT - 1
+            if edge:
+                colour = white
+            off = (row * width + col) * 2
+            buf[off] = (colour >> 8) & 0xFF
+            buf[off + 1] = colour & 0xFF
+            col += 1
+        row += 1
+    return buf
+
+
+def test_fill_bars_matches_per_pixel():
+    import display_strip
+
+    for y0 in (0, 280):
+        got = bytearray(display_strip.STRIP_BYTES)
+        display_strip.fill_bars(got, y0)
+        assert got == _legacy_fill(y0)
+
+
+def test_full_screen_timer_does_not_fill():
+    import display_strip
+
+    timed = {"on": False, "fills": 0}
+    real_fill = display_strip.fill_bars
+    real_time = display_strip.time_us
+
+    def fill(buf, y0):
+        if timed["on"]:
+            timed["fills"] += 1
+        return real_fill(buf, y0)
+
+    def time_us(ticks_us, ticks_diff, fn):
+        timed["on"] = True
+        try:
+            return real_time(ticks_us, ticks_diff, fn)
+        finally:
+            timed["on"] = False
+
+    display_strip.fill_bars = fill
+    display_strip.time_us = time_us
+    spi = _Spi(24_000_000)
+    pins = _Pin()
+    ticks = {"n": 0}
+
+    def ticks_us():
+        ticks["n"] += 1000
+        return ticks["n"]
+
+    def reinit(baud):
+        spi.init(baudrate=baud)
+        return spi
+
+    try:
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = display_strip.run_display(
+                spi, pins, pins, pins, pins, pins,
+                lambda ms: None, ticks_us, lambda a, b: a - b, reinit,
+            )
+    finally:
+        display_strip.fill_bars = real_fill
+        display_strip.time_us = real_time
+    assert rc == 0, buf.getvalue()
+    assert timed["fills"] == 0
+
+
+def test_display_baud_is_24_mhz_and_prints_actual():
+    import display_strip
+
+    assert display_strip.BAUD == 24_000_000
+    assert display_strip.STRIP_LIMIT_US == 20 * 1000
+    assert display_strip.FULL_LIMIT_US == 150 * 1000
+    spi = _Spi(12_000_000)
+    pins = _Pin()
+    ticks = {"n": 0}
+
+    def ticks_us():
+        ticks["n"] += 1000
+        return ticks["n"]
+
+    def reinit(baud):
+        spi.init(baudrate=baud)
+        return spi
+
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = display_strip.run_display(
+            spi, pins, pins, pins, pins, pins,
+            lambda ms: None, ticks_us, lambda a, b: a - b, reinit,
+        )
+    text = buf.getvalue()
+    assert rc == 0, text
+    assert "INFO actual_baud 12000000" in text
+    assert "INFO sweep" in text
+    assert "FAIL sweep" not in text
+
+
+def test_pixel_format_and_wire_time_lines():
+    import display_strip
+
+    class Rec(_Spi):
+        def __init__(self, baud):
+            super().__init__(baud)
+            self.raw = bytearray()
+
+        def write(self, buf):
+            super().write(buf)
+            self.raw.extend(buf)
+
+    spi = Rec(12_000_000)
+    pins = _Pin()
+    ticks = {"n": 0}
+
+    def ticks_us():
+        ticks["n"] += 1000
+        return ticks["n"]
+
+    def reinit(baud):
+        spi.init(baudrate=baud)
+        return spi
+
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = display_strip.run_display(
+            spi, pins, pins, pins, pins, pins,
+            lambda ms: None, ticks_us, lambda a, b: a - b, reinit,
+        )
+    text = buf.getvalue()
+    assert rc == 0, text
+    assert "INFO pixel_format COLMOD 0x55 16 bpp" in text
+    assert display_strip.COLMOD_VALUE == 0x55
+    assert display_strip.BPP == 16
+    assert bytes((display_strip.COLMOD_CMD, display_strip.COLMOD_VALUE)) in bytes(spi.raw)
+    assert display_strip.wire_time_text(12_000_000) == "204.8"
+    assert "INFO wire_time_ms 204.8" in text
+
+
+def test_bench_files_do_not_reset():
+    needles = ("soft_" + "reset", "machine." + "reset")
+    for dirpath, dirs, files in os.walk(HERE):
+        dirs[:] = [name for name in dirs if name != "__pycache__"]
+        for name in files:
+            path = os.path.join(dirpath, name)
+            if os.path.abspath(path) == os.path.abspath(__file__):
+                continue
+            if name.endswith(".pyc"):
+                continue
+            text = open(path, "r", errors="replace").read()
+            for needle in needles:
+                assert needle not in text, path
+    for name in ("backlight.py", "gauge.py", "dock_sense.py"):
+        text = open(os.path.join(HERE, name), "r").read()
+        assert "sys.exit" not in text, name
+        assert 'print("INFO stopped")' in text, name
+
+
+def test_tls_oserror_prints_errno():
+    class Sock:
+        def settimeout(self, value):
+            return None
+
+        def connect(self, addr):
+            raise OSError(111)
+
+        def close(self):
+            return None
+
+    class SocketMod:
+        def getaddrinfo(self, host, port):
+            return [(2, 1, 0, "", ("<bench-host>", port))]
+
+        def socket(self):
+            return Sock()
+
+    class Ctx:
+        def load_verify_locations(self, cadata=None):
+            return None
+
+        def wrap_socket(self, sock, server_hostname=None):
+            return sock
+
+    class SSLMod:
+        PROTOCOL_TLS_CLIENT = 1
+        CERT_REQUIRED = 2
+
+        def SSLContext(self, proto):
+            return Ctx()
+
+    class FakeGc:
+        def collect(self):
+            return None
+
+        def disable(self):
+            return None
+
+        def enable(self):
+            return None
+
+        def mem_alloc(self):
+            return 1000
+
+        def mem_free(self):
+            return 80000
+
+    def tls(host, port, ca):
+        return mem_spike.tls_handshake(
+            host, port, ca,
+            socket_mod=SocketMod(), ssl_mod=SSLMod(),
+            ticks_ms=lambda: 1, ticks_diff=lambda a, b: 4,
+        )
+
+    ops = {
+        "ticks_ms": lambda: 10,
+        "ticks_diff": lambda a, b: 4,
+        "connect": lambda cfg: (object(), True),
+        "wifi_ms": 15,
+        "ntp": lambda cfg: (True, 100, "PASS"),
+        "read_ca": lambda path: b"ca",
+        "tls": tls,
+        "blit": lambda: None,
+        "touch": lambda: None,
+        "heap": lambda: {"free": 90000, "block": 30000},
+        "rssi": lambda wlan: [-40] * 20,
+        "load_ref": lambda: None,
+        "save_ref": lambda value: None,
+        "mem_free": lambda: 90000,
+        "largest": lambda: 30000,
+    }
+    cfg = {
+        "endpoint": "bench.example",
+        "endpoint_port": "443",
+        "ca_file": "local/bench-ca.pem",
+        "rssi_label": "cell_out",
+    }
+    saved = mem_spike.gc
+    mem_spike.gc = FakeGc()
+    try:
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = mem_spike.run_session(cfg, ops)
+    finally:
+        mem_spike.gc = saved
+    text = buf.getvalue()
+    assert rc == 1, text
+    assert "FAIL tls_ms OSError 111" in text
+
+
 if __name__ == "__main__":
     test_example_placeholders_rejected()
     test_tls_connects_resolved_address()
@@ -657,4 +939,10 @@ if __name__ == "__main__":
     test_xpt_readback()
     test_mem_spike_checkpoints_and_tls_peak()
     test_tls_heap_probe_is_outside_handshake_timer()
+    test_fill_bars_matches_per_pixel()
+    test_full_screen_timer_does_not_fill()
+    test_display_baud_is_24_mhz_and_prints_actual()
+    test_pixel_format_and_wire_time_lines()
+    test_bench_files_do_not_reset()
+    test_tls_oserror_prints_errno()
     print("PASS")

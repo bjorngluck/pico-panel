@@ -317,6 +317,11 @@ def one_read():
 
 def run_touch(spi, lcd_cs, dc, tp_cs, irq, ticks_ms, ticks_diff, sleep_ms):
     """Spread, then five crosshair taps. Timeout or an 8 px miss is FAIL."""
+    print(
+        "INFO draws nothing on screen. Watch the terminal for tap_target"
+        " prompts at the top left, top right, bottom left, bottom right,"
+        " and centre."
+    )
     lcd_cs.value(1)
     tp_cs.value(1)
     text = str(spi)

@@ -10,11 +10,11 @@ with no touch. XPT2046 IRQ on GP17 is active low and wakes the backlight
 to 100%.
 
 Run as main.py with the Pico USB unplugged so the dock meter and CRATE
-are not skewed by VBUS. Ctrl-C closes the log and returns.
+are not skewed by VBUS. Ctrl-C prints INFO stopped, closes the log, and
+returns to the REPL.
 """
 
 import json
-import sys
 
 BL_PIN = 13
 IRQ_PIN = 17
@@ -255,6 +255,10 @@ def run_idle(idle, set_duty, ticks_ms, irq_value, points, draw, blink, log, plac
 
 
 def run_guard(body, log):
+    """Ctrl-C prints INFO stopped, flushes the log, and returns 0.
+
+    The script then falls off the end and the board returns to the REPL.
+    """
     try:
         return body()
     except KeyboardInterrupt:
@@ -440,4 +444,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("INFO stopped")

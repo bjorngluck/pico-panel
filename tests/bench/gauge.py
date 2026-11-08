@@ -9,7 +9,7 @@ When argv has no place word, /place.txt is used if it contains one of those word
 
 Runs as main.py with the Pico USB unplugged (USB power would skew dock
 current and CRATE). Each JSON line is also appended to /log_gauge.jsonl.
-Ctrl-C closes that file and returns.
+Ctrl-C prints INFO stopped, closes that file, and returns to the REPL.
 
 VCELL is 78.125 uV/LSB. SOC is 1/256 percent. CRATE is 0.208 %/h, signed.
 """
@@ -144,7 +144,10 @@ def run(i2c, sleep_s, ticks_ms, samples, interval_s, place, log):
 
 
 def run_guard(body, log):
-    """Run body. Ctrl-C flushes and closes the log, then returns 0."""
+    """Run body. Ctrl-C prints INFO stopped, flushes the log, and returns 0.
+
+    The script then falls off the end and the board returns to the REPL.
+    """
     try:
         return body()
     except KeyboardInterrupt:
@@ -177,4 +180,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("INFO stopped")

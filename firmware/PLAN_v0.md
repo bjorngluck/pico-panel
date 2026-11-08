@@ -12,6 +12,8 @@ Citation shorthand:
 Every number marked **(est)** is a calculation, not a measurement, until the phase 0 bench replaces it.
 
 ### Changes in rev 7
+- KEY1 (GP2) and RESET are reachable from outside the case. Nothing at boot may depend on them: no recovery, factory reset, re-pairing, REPL, or safe mode.
+- Display strip bench requests 24 MHz and prints the actual baud from `str(spi)`. On this 150 MHz Pico 2 W, a request of 18.75 MHz ran at 12 MHz and 37.5 MHz ran at 24 MHz. Limits stay 20 ms per strip and 150 ms full screen. 37.5 MHz stays an INFO sweep.
 - DK0 charge run: a probe thermometer on the shelf over the diode bay, stop charging above about 45 C. The ICM-20948 die temperature is logged too, but it is case-wide only and is not the stop signal.
 - M0 spells out the spike: heap checkpoints, timings, Wi-Fi RSSI, one JSON line.
 - New 5.2b: Wi-Fi RSSI with the cell in and out and in the case; WARN if the cell costs more than 6 dB.
@@ -27,7 +29,7 @@ Every number marked **(est)** is a calculation, not a measurement, until the pha
 - Bench test PG3: cut power after the sector write and before the MAC, then reboot.
 - DK0 follows R1 rev 8. Phase 0 reverse-block diode is the 1N5822; measure its leakage undocked with USB in, diode warmed to about 50 C, and rev 6 required ADC1 under 0.5 V (withdrawn in rev 7: digital input, GP27 under 0.8 V). If that fails, swap the divider to 510/680 (same 0.571 ratio) and retest. If USB_5V at the charger input (ETA6096 VIN) lands under the 4.53 V cut-back, accept slower charging until the LM66100 in v1. During the charge run, a probe thermometer (thermocouple or NTC probe, taped to the shelf over the diode bay) is the shelf warmth check. Read it every 30 s, or touch-check it if no probe is to hand. **Stop charging if the shelf goes above about 45 C**: the cell pocket is right under that 1.2 mm shelf, and Li-ion should not charge above about 45 C (HW 5). The 1N5822 dissipates about 0.45 W in the chin bay. ICM-20948 die temperature is logged every 30 s next to charge state as context only: it measures the whole case, not the bay, so it lags and reads low. Dock-sense divider is 5.1k/6.8k; the ratio firmware uses is the DK0 measurement, stored as build config, not a hardcoded constant.
 - Pick-up to wake is polled (R1 rev 8): magnetometer off, low-power accel with wake-on-motion, interrupt status read over I2C every 250 ms while dimmed. No IMU interrupt pin in v1.
-- Phase 0 bench scripts in `tests/bench/` print PASS/FAIL against the thresholds in this file. `mem_spike.py` prints WARN, not FAIL, when NTP takes over 3 s, with the text "RTC returns for display only" (R1 rev 8: an RTC stays out of v1 unless phase 0 shows that). TLS still runs when settime succeeded. The display strip bench requests 18.75 MHz; 37.5 MHz is an INFO sweep only.
+- Phase 0 bench scripts in `tests/bench/` print PASS/FAIL against the thresholds in this file. `mem_spike.py` prints WARN, not FAIL, when NTP takes over 3 s, with the text "RTC returns for display only" (R1 rev 8: an RTC stays out of v1 unless phase 0 shows that). TLS still runs when settime succeeded. The display strip bench requests 18.75 MHz; 37.5 MHz is an INFO sweep only. Rev 7 requests 24 MHz instead and prints the actual baud from `str(spi)`.
 
 ### Changes in rev 5
 - Firmware items from TM 4c folded in: G1 (pad takes 8 or more digits, never logged), G2 (key class, bench image removes a production key), G3 (accepted risk, 6.4), G5 (personalised UF2 handling), G6 (key in a reserved flash sector outside LittleFS, verified erase), G7 (256-bit key, 12 month re-pair reminder), G10 (build time floor for NTP), G11 (atomic config, strict schema, sensitive flag from bridge only), G13 (vendored deps with a SHA-256 lock verified at build), G14 (suspended screen).
@@ -76,7 +78,7 @@ The schematic is not in `research/`; Panel Hardware has it under `hardware/src/`
 | GP27 | **Dock sense (final):** digital input with pull-down and debounce, not an ADC read. The 5 V pogo rail feeds 5.1k over 6.8k (about 2.86 V at 5.0 V, ratio 0.571). The 6.8k is the pull-down. Divider on the pogo side of the phase 0 1N5822 (LM66100 in v1). Not 5 V tolerant; the divider stays below 3.3 V even at 5.5 V. Hot leakage limit: under 0.8 V, logic low, with the diode at about 50 C (DK0). Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. | R1 8, HW 7 | Not exercised by any demo. DK0, DK3. |
 | GP14 | Buzzer (transistor driven, HW 7.3). Out of the MVP; firmware leaves it as an output held low. Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. | R0 4.2, HW 7.3 | Not exercised by any demo |
 | GP6, GP7 | I2C1 SDA, SCL, 3.3 V side, 4.7k pull-ups (HW 1.7). ICM-20948 at 0x68 (HW 1.7), MAX17048 fuel gauge at 0x36 (R1 8) | `PY/06_I2C/I2C_TEST/I2C_TEST.py:3,10` | Verified for the bus. v1 powers the magnetometer down at boot and uses the accelerometer only (4.10). No IMU interrupt pin. |
-| GP2 | KEY1, **internal pull-up** (no external pull-up, HW 7.5). Factory reset at boot (recessed button, 4.1). Wake source. | R0 4.2, HW 7.5 | Not exercised by any demo. Checked in H9. |
+| GP2 | KEY1, **internal pull-up** (no external pull-up, HW 7.5). Reachable from outside the case, same as RESET. Nothing at boot may depend on it for a privileged action. Deep-sleep wake source. Waking returns to the normal app. | R0 4.2, HW 7.5 | Not exercised by any demo. Checked in H9. |
 | GP26 | LDR, ADC0 | `PY/04_ADC/ADC.py:5`, `C/03_ADC/03_ADC.c:6,20` | Verified. LDR dimming is phase 2 (R1 9). |
 | GP4 | WS2812B data (PIO) | `PY/08_PIO/ws2812b/ws2812b.py:26` | Verified. Cut from MVP. |
 | GP0, GP1 | UART0 to CP2102 | `PY/05_UART/UART.py:4` | Verified. No REPL here in non-bench images (R1 SEC-12, H3). |
@@ -85,10 +87,13 @@ The schematic is not in `research/`; Panel Hardware has it under `hardware/src/`
 | GP25 | Demos use it as "LED" | `PY/01_Blink/Blink.py:3`, `PY/02_GPIO/GPIO.py:12`, `PY/03_PWM/PWM.py:5`, `PY/05_UART/UART.py:5`, `C/01_GPIO/GPIO.c:4` | **Do not use on Pico 2 W.** Wireless chip pin (R0 4.4, HW 1.6). Use `Pin("LED")`. |
 | GP29 / ADC3 | VSYS/3 | HW 1.6 | Not trusted (shared with Wi-Fi, R1 8). Not used. |
 
+KEY1 (GP2) and RESET are reachable from outside the case. Nothing at boot may depend on them for a privileged action. That rules out recovery, factory reset, re-pairing, the REPL, and safe mode.
+GP2 stays the deep-sleep wake source, and waking only returns to the normal app. Wake setup and resume to the normal app are allowed. Button-triggered privileged boot actions are banned.
+
 ### 1.2 Bus facts
 
 - **SPI1 carries exactly two devices: LCD (CS GP9) and touch (CS GP16).** SD is on SPI0 (`boot.py:9-17`) and is out of the MVP.
-- **LCD clock requested by the Python demo: 60 MHz** (`LCD_TEST.py:40,219`). RP2350 SPI clock is clk_peri / (even prescale x (1 + SCR)); at 150 MHz the top steps are 75, 37.5, 25, 18.75 MHz, so 60 MHz requested gives **37.5 MHz actual (est)**. R1 7.3 confirms with `print(spi)`. The phase 0 bench (`tests/bench/display_strip.py`) requests **18.75 MHz**. A strip median over 20 ms fails, and a full screen of 8 strips over 150 ms fails. 37.5 MHz is an INFO sweep only.
+- **LCD clock requested by the Python demo: 60 MHz** (`LCD_TEST.py:40,219`). RP2350 SPI clock is clk_peri / (even prescale x (1 + SCR)); at 150 MHz the top steps are 75, 37.5, 25, 18.75 MHz, so 60 MHz requested gives **37.5 MHz actual (est)**. R1 7.3 confirms with `print(spi)`. On the Pico 2 W bench at 150 MHz, a request of 18.75 MHz ran at 12 MHz and 37.5 MHz ran at 24 MHz. The phase 0 bench (`tests/bench/display_strip.py`) requests **24 MHz** and prints the actual baud from `str(spi)`. A strip median over 20 ms fails, and a full screen of 8 strips over 150 ms fails. 37.5 MHz is an INFO sweep only.
 - **The C demo never runs the LCD fast:** 5 MHz at init (`C/06_SPI/lib/config/DEV_Config.c:69`), 3 MHz for touch then 18 MHz (`C/06_SPI/lib/lcd/LCD_Touch.c:64,72`), 10 MHz to draw and 5 MHz after (`LCD_Touch.c:713,829`).
 - **Touch clock: fixed at 2 MHz** (R1 7.4). The C source says "A cycle of at least 400ns" (`LCD_Touch.c:31`), i.e. 2.5 MHz maximum; both demos exceed it (5 MHz at `LCD_TEST.py:201`, `XPT2046_TEST.py:4`; 3 MHz at `LCD_Touch.c:64`). The bench may try 2.5 MHz, never above.
 - **CS sharing:** both CS lines start high (`LCD_TEST.py:36,39`, `DEV_Config.c:50-51`); only one is ever low.
@@ -223,7 +228,7 @@ Basis: R1 6 (preamble, SEC-6, SEC-12, image separation), TM 3f mitigation 2, TM 
 - **Key age (G7):** keys are re-paired every 12 months. If the bridge reports the key expiry date in its auth reply, the panel shows a reminder on the status bar once the bridge says the key is inside its warning window ("re-pair this panel before <date>"), and the "key revoked or rejected" screen after expiry. The panel computes nothing from its own clock if the bridge reports nothing. Re-pairing means factory reset plus a new code.
 - Pairing message format: **HANDOFF Panel Architect and Panel Security**.
 
-**Factory reset (Architect decision; TM 4c G6).** Hold the recessed KEY1 (GP2) at boot, then confirm on screen within 10 s (a single tap target, so a stuck key cannot reset by itself).
+**Factory reset (Architect decision; TM 4c G6).** Not started from KEY1 (GP2) or RESET. Both are reachable from outside the case, so nothing at boot may depend on them: no recovery, factory reset, re-pairing, REPL, or safe mode. A later factory reset, if one is added off those buttons, still does only the following.
 - If online with a valid key: first send a revoke request for its own key, **authenticated with the panel key** over the panel's own pinned TLS session (format **HANDOFF Panel Architect and Panel Security**). Best effort.
 - Then **erase the key sector and read it back: every byte must be 0xFF**. If the verify fails, erase again (3 tries), then show "reset failed, do not reuse" and stop.
 - **Wipes the panel key only.** Touch calibration, config, last-good config and the version high-water mark stay in LittleFS. If offline, the runbook revokes the key on the bridge by hand (R1 BM).
@@ -297,7 +302,7 @@ In dock and wall images the config schema accepts only the bridge data source; t
 - Message format: **HANDOFF Panel Architect and Panel Security**.
 
 ### 4.8 Boot order (heap layout)
-1. Frozen entry: `sys.path` lock (4.0 point 2), GP13 low, KEY1 check for factory reset, display init, boot screen drawn without the widget buffer.
+1. Frozen entry: `sys.path` lock (4.0 point 2), GP13 low, display init, boot screen drawn without the widget buffer. GP2 wake setup may run here and must resume the normal app (1.1). Do not branch from KEY1 or RESET into a privileged boot action.
 2. Read the key sector. Any state byte other than 0x00: erase, verify 0xFF, show unpaired (4.1a). A confirmed record is checked for magic and CRC. Bench image: production-key removal (G2) runs on a confirmed `prod` record. Schema-check LittleFS files; file check (4.0 point 6); recalibration hold window during the splash (3.3); calibration if missing.
 3. Wi-Fi, NTP (fail closed).
 4. Preallocate the WebSocket buffer, open TLS to the bridge; enrollment if no key.
@@ -373,7 +378,7 @@ J1 fixture rules (R1 SEC-9): only the placeholder fixture is committed; a raw HA
 | Script | Check | Target | FAIL / WARN |
 | --- | --- | --- | --- |
 | smoke | `os.uname`, `machine.freq`, `unique_id` (console only), `gc.mem_free`, `os.statvfs('/')`, `import network`, `Pin("LED")` | recorded | FAIL if `network` is missing |
-| display_strip | init per `PY/07_SPI/LCD/LCD_TEST.py:63-125`; 18.75 MHz read back from `str(spi)`; median of 20 strips 480x40 | about 16 ms | FAIL over 20 ms |
+| display_strip | init per `PY/07_SPI/LCD/LCD_TEST.py:63-125`; request 24 MHz; actual baud printed from `str(spi)`; median of 20 strips 480x40 | about 16 ms | FAIL over 20 ms |
 | display_strip | 8 strips (full screen), one reused strip buffer | about 130 ms | FAIL over 150 ms |
 | touch_raw | 2 MHz, actual read back, abort over 2.5 MHz (`C/06_SPI/lib/lcd/LCD_Touch.c:31`); 100 X/Y/Z1 samples while GP17 is low | spread under 30 counts | FAIL 30 or more |
 | touch_raw | 5-point fit (4 corners, centre), atomic `calib.json` | every point within 8 px of its target after the fit | FAIL over 8 px, calibration not written |
@@ -398,7 +403,7 @@ The cell pouch's aluminium laminate sits about 5 mm behind the Pico 2 W antenna 
 | H6 | First boot without a key: enter a valid enrollment code, then an expired code, a reused code, and a wrong code on a second panel | Valid code pairs: sector readback matches, the stub accepts the HMAC-SHA256 of its nonce, and the state byte ends at 0x00. A forced readback miss, a rejected MAC, or a 60 s wait erases the sector (every byte 0xFF) and shows "pairing failed, new code needed". Others show "code rejected or expired". Digits never on UART; pad refuses Send under 8 digits and accepts 8 to 12; capture of UART and memlog plus a grep for the entered code finds nothing; the key record has the class of the code and a valid CRC |
 | H7 | Public release image (no baked values) | Shows "not provisioned", opens no socket (port scan and stub log) |
 | H8 | Reflash survival: flash a new dock UF2 (rebuilt, same layout) over a paired panel | Filesystem, key and calibration survive; panel reconnects without re-pairing (R1 7.6) |
-| H9 | Factory reset: hold KEY1 at boot, confirm; repeat without confirm; repeat with KEY1 stuck | Confirmed reset sends a revoke request authenticated with the panel key (stub log), erases the key sector and reads back all 0xFF, **keeps calibration, config and high-water mark**, reboots straight into enrollment; no confirm or stuck key: nothing wiped |
+| H9 | Boot with KEY1 held, with RESET pressed, and with both idle | No recovery, no factory reset, no re-pairing, no REPL, and no safe mode. Key, calibration, config, and high-water mark stay. A GP2 wake resumes the normal app. Wake setup is allowed. Button-triggered privileged boot actions are banned. |
 | H10 | PIN widget against the stub: send before nonce expiry, after 30 s, and reuse a nonce | Valid send accepted; expired or reused nonce refused by the stub and the panel asks for a new challenge; buffer zeroed after each attempt (memory inspection in the bench image); digits never on UART |
 | H11 | Bench image check | REPL present; bridge client present; direct-HA DataSource present only when its flag is on; only a bench-class key on flash, no production values; with that key the bridge stub (and later the real bridge) refuses every PIN-gated or sensitive action and logs it as bench |
 | SG2 | Pair a dock image with a `prod`-class stub key, then flash the bench UF2 over it; repeat with the stub unreachable; repeat with a `bench`-class key | Before any REPL prompt: revoke request in the stub log (first case), key sector all 0xFF, "production key removed" shown (plus "revoke on the bridge by hand" when unreachable); `bench` key left alone |
