@@ -20,6 +20,10 @@ STRIP_H = 40
 STRIP_BYTES = WIDTH * STRIP_H * 2
 BAUD = 24_000_000
 SWEEP_BAUD = 37_500_000
+# 0x3A is COLMOD. 0x55 is 16 bits per pixel (RGB565).
+COLMOD_CMD = 0x3A
+COLMOD_VALUE = 0x55
+BPP = 16
 STRIP_LIMIT_US = 20 * 1000
 FULL_LIMIT_US = 150 * 1000
 MEDIAN_N = 20
@@ -93,8 +97,8 @@ def init_display(spi, dc, cs, rst, sleep_ms):
     write_cmd(spi, dc, cs, 0xE1)
     for value in E1:
         write_data(spi, dc, cs, value)
-    write_cmd(spi, dc, cs, 0x3A)
-    write_data(spi, dc, cs, 0x55)
+    write_cmd(spi, dc, cs, COLMOD_CMD)
+    write_data(spi, dc, cs, COLMOD_VALUE)
     write_cmd(spi, dc, cs, 0x11)
     sleep_ms(120)
     write_cmd(spi, dc, cs, 0x29)
@@ -236,6 +240,13 @@ def parse_baud(text):
     return num
 
 
+def wire_time_text(baud):
+    """Milliseconds to clock one full RGB565 frame, to 0.1 ms, at this baud."""
+    bits = WIDTH * HEIGHT * BPP
+    tenths = (bits * 10000) // baud
+    return "%d.%d" % (tenths // 10, tenths % 10)
+
+
 def median(values):
     ordered = sorted(values)
     return ordered[len(ordered) // 2]
@@ -257,6 +268,9 @@ def run_display(spi, dc, cs, rst, tp_cs, bl, sleep_ms, ticks_us, ticks_diff, rei
     print("INFO spi %s" % text)
     baud = parse_baud(text)
     print("INFO actual_baud %s" % baud)
+    print("INFO pixel_format COLMOD 0x%02X %d bpp" % (COLMOD_VALUE, BPP))
+    if baud:
+        print("INFO wire_time_ms %s" % wire_time_text(baud))
 
     init_display(spi, dc, cs, rst, sleep_ms)
     bl.value(1)

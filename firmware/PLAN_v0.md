@@ -78,7 +78,7 @@ The schematic is not in `research/`; Panel Hardware has it under `hardware/src/`
 | GP27 | **Dock sense (final):** digital input with pull-down and debounce, not an ADC read. The 5 V pogo rail feeds 5.1k over 6.8k (about 2.86 V at 5.0 V, ratio 0.571). The 6.8k is the pull-down. Divider on the pogo side of the phase 0 1N5822 (LM66100 in v1). Not 5 V tolerant; the divider stays below 3.3 V even at 5.5 V. Hot leakage limit: under 0.8 V, logic low, with the diode at about 50 C (DK0). Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. | R1 8, HW 7 | Not exercised by any demo. DK0, DK3. |
 | GP14 | Buzzer (transistor driven, HW 7.3). Out of the MVP; firmware leaves it as an output held low. Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. | R0 4.2, HW 7.3 | Not exercised by any demo |
 | GP6, GP7 | I2C1 SDA, SCL, 3.3 V side, 4.7k pull-ups (HW 1.7). ICM-20948 at 0x68 (HW 1.7), MAX17048 fuel gauge at 0x36 (R1 8) | `PY/06_I2C/I2C_TEST/I2C_TEST.py:3,10` | Verified for the bus. v1 powers the magnetometer down at boot and uses the accelerometer only (4.10). No IMU interrupt pin. |
-| GP2 | KEY1, **internal pull-up** (no external pull-up, HW 7.5). Reachable from outside the case, same as RESET. Nothing at boot may depend on it. Wake source after boot only. | R0 4.2, HW 7.5 | Not exercised by any demo. Checked in H9. |
+| GP2 | KEY1, **internal pull-up** (no external pull-up, HW 7.5). Reachable from outside the case, same as RESET. Nothing at boot may depend on it for a privileged action. Deep-sleep wake source. Waking returns to the normal app. | R0 4.2, HW 7.5 | Not exercised by any demo. Checked in H9. |
 | GP26 | LDR, ADC0 | `PY/04_ADC/ADC.py:5`, `C/03_ADC/03_ADC.c:6,20` | Verified. LDR dimming is phase 2 (R1 9). |
 | GP4 | WS2812B data (PIO) | `PY/08_PIO/ws2812b/ws2812b.py:26` | Verified. Cut from MVP. |
 | GP0, GP1 | UART0 to CP2102 | `PY/05_UART/UART.py:4` | Verified. No REPL here in non-bench images (R1 SEC-12, H3). |
@@ -87,7 +87,8 @@ The schematic is not in `research/`; Panel Hardware has it under `hardware/src/`
 | GP25 | Demos use it as "LED" | `PY/01_Blink/Blink.py:3`, `PY/02_GPIO/GPIO.py:12`, `PY/03_PWM/PWM.py:5`, `PY/05_UART/UART.py:5`, `C/01_GPIO/GPIO.c:4` | **Do not use on Pico 2 W.** Wireless chip pin (R0 4.4, HW 1.6). Use `Pin("LED")`. |
 | GP29 / ADC3 | VSYS/3 | HW 1.6 | Not trusted (shared with Wi-Fi, R1 8). Not used. |
 
-KEY1 (GP2) and RESET are reachable from outside the case. Nothing at boot may depend on them. That rules out recovery, factory reset, re-pairing, the REPL, and safe mode. `boot.py` and `main.py` under `firmware/` must not reference GP2 or `Pin(2)`.
+KEY1 (GP2) and RESET are reachable from outside the case. Nothing at boot may depend on them for a privileged action. That rules out recovery, factory reset, re-pairing, the REPL, and safe mode.
+GP2 stays the deep-sleep wake source, and waking only returns to the normal app. Wake setup and resume to the normal app are allowed. Button-triggered privileged boot actions are banned.
 
 ### 1.2 Bus facts
 
@@ -301,7 +302,7 @@ In dock and wall images the config schema accepts only the bridge data source; t
 - Message format: **HANDOFF Panel Architect and Panel Security**.
 
 ### 4.8 Boot order (heap layout)
-1. Frozen entry: `sys.path` lock (4.0 point 2), GP13 low, display init, boot screen drawn without the widget buffer. Do not read KEY1 (GP2) or RESET. `boot.py` and `main.py` must not reference GP2 or `Pin(2)`.
+1. Frozen entry: `sys.path` lock (4.0 point 2), GP13 low, display init, boot screen drawn without the widget buffer. GP2 wake setup may run here and must resume the normal app (1.1). Do not branch from KEY1 or RESET into a privileged boot action.
 2. Read the key sector. Any state byte other than 0x00: erase, verify 0xFF, show unpaired (4.1a). A confirmed record is checked for magic and CRC. Bench image: production-key removal (G2) runs on a confirmed `prod` record. Schema-check LittleFS files; file check (4.0 point 6); recalibration hold window during the splash (3.3); calibration if missing.
 3. Wi-Fi, NTP (fail closed).
 4. Preallocate the WebSocket buffer, open TLS to the bridge; enrollment if no key.
@@ -402,7 +403,7 @@ The cell pouch's aluminium laminate sits about 5 mm behind the Pico 2 W antenna 
 | H6 | First boot without a key: enter a valid enrollment code, then an expired code, a reused code, and a wrong code on a second panel | Valid code pairs: sector readback matches, the stub accepts the HMAC-SHA256 of its nonce, and the state byte ends at 0x00. A forced readback miss, a rejected MAC, or a 60 s wait erases the sector (every byte 0xFF) and shows "pairing failed, new code needed". Others show "code rejected or expired". Digits never on UART; pad refuses Send under 8 digits and accepts 8 to 12; capture of UART and memlog plus a grep for the entered code finds nothing; the key record has the class of the code and a valid CRC |
 | H7 | Public release image (no baked values) | Shows "not provisioned", opens no socket (port scan and stub log) |
 | H8 | Reflash survival: flash a new dock UF2 (rebuilt, same layout) over a paired panel | Filesystem, key and calibration survive; panel reconnects without re-pairing (R1 7.6) |
-| H9 | Boot with KEY1 held, with RESET pressed, and with both idle | No recovery, no factory reset, no re-pairing, no REPL, and no safe mode. Key, calibration, config, and high-water mark stay. `boot.py` and `main.py` do not reference GP2 or `Pin(2)`. |
+| H9 | Boot with KEY1 held, with RESET pressed, and with both idle | No recovery, no factory reset, no re-pairing, no REPL, and no safe mode. Key, calibration, config, and high-water mark stay. A GP2 wake resumes the normal app. Wake setup is allowed. Button-triggered privileged boot actions are banned. |
 | H10 | PIN widget against the stub: send before nonce expiry, after 30 s, and reuse a nonce | Valid send accepted; expired or reused nonce refused by the stub and the panel asks for a new challenge; buffer zeroed after each attempt (memory inspection in the bench image); digits never on UART |
 | H11 | Bench image check | REPL present; bridge client present; direct-HA DataSource present only when its flag is on; only a bench-class key on flash, no production values; with that key the bridge stub (and later the real bridge) refuses every PIN-gated or sensitive action and logs it as bench |
 | SG2 | Pair a dock image with a `prod`-class stub key, then flash the bench UF2 over it; repeat with the stub unreachable; repeat with a `bench`-class key | Before any REPL prompt: revoke request in the stub log (first case), key sector all 0xFF, "production key removed" shown (plus "revoke on the bridge by hand" when unreachable); `bench` key left alone |

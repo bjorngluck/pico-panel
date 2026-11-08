@@ -776,6 +776,46 @@ def test_display_baud_is_24_mhz_and_prints_actual():
     assert "FAIL sweep" not in text
 
 
+def test_pixel_format_and_wire_time_lines():
+    import display_strip
+
+    class Rec(_Spi):
+        def __init__(self, baud):
+            super().__init__(baud)
+            self.raw = bytearray()
+
+        def write(self, buf):
+            super().write(buf)
+            self.raw.extend(buf)
+
+    spi = Rec(12_000_000)
+    pins = _Pin()
+    ticks = {"n": 0}
+
+    def ticks_us():
+        ticks["n"] += 1000
+        return ticks["n"]
+
+    def reinit(baud):
+        spi.init(baudrate=baud)
+        return spi
+
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = display_strip.run_display(
+            spi, pins, pins, pins, pins, pins,
+            lambda ms: None, ticks_us, lambda a, b: a - b, reinit,
+        )
+    text = buf.getvalue()
+    assert rc == 0, text
+    assert "INFO pixel_format COLMOD 0x55 16 bpp" in text
+    assert display_strip.COLMOD_VALUE == 0x55
+    assert display_strip.BPP == 16
+    assert bytes((display_strip.COLMOD_CMD, display_strip.COLMOD_VALUE)) in bytes(spi.raw)
+    assert display_strip.wire_time_text(12_000_000) == "204.8"
+    assert "INFO wire_time_ms 204.8" in text
+
+
 def test_bench_files_do_not_reset():
     needles = ("soft_" + "reset", "machine." + "reset")
     for dirpath, dirs, files in os.walk(HERE):
@@ -902,6 +942,7 @@ if __name__ == "__main__":
     test_fill_bars_matches_per_pixel()
     test_full_screen_timer_does_not_fill()
     test_display_baud_is_24_mhz_and_prints_actual()
+    test_pixel_format_and_wire_time_lines()
     test_bench_files_do_not_reset()
     test_tls_oserror_prints_errno()
     print("PASS")
