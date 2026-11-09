@@ -3,8 +3,17 @@ useDefault = true
 
 [allowlist]
 description = "Vendor text dumps stay in history after they left the tree. site.local and build.local are filenames, not hosts."
-paths = ['''hardware/src/.+\.txt''']
+paths = [
+  '''hardware/src/.+\.txt''',
+  '''tests/fixtures/spikes/panel_key_sample\.txt''',
+]
 regexes = ['''(?i)\b(site|build|gitleaks)\.local\b''']
+
+[[rules]]
+id = "panel-bridge-key"
+description = "Per-panel bridge key"
+regex = '''PHPK1\.[A-Za-z0-9_-]{1,64}\.[0-9a-fA-F]{64}'''
+keywords = ["PHPK1."]
 
 [[rules]]
 id = "private-ipv4"
