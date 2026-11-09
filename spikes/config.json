@@ -1,0 +1,69 @@
+{
+  "panel_id": "panel-example",
+  "bridge_host": "example.invalid",
+  "bridge_port": 8765,
+  "screen": {"w": 480, "h": 320},
+  "pages": [
+    {
+      "id": "home",
+      "title": "Home",
+      "status_bar_h": 28,
+      "tiles": [
+        {
+          "id": "nav_lights",
+          "type": "nav",
+          "label": "Lights",
+          "action_id": "page.lights",
+          "x": 10,
+          "y": 48,
+          "w": 225,
+          "h": 120
+        },
+        {
+          "id": "nav_sensors",
+          "type": "nav",
+          "label": "Sensors",
+          "action_id": "page.sensors",
+          "x": 245,
+          "y": 48,
+          "w": 225,
+          "h": 120
+        }
+      ]
+    },
+    {
+      "id": "lights",
+      "title": "Lights",
+      "header_h": 60,
+      "home_button": {"x": 0, "y": 0, "w": 96, "h": 60},
+      "tiles": [
+        {"id": "lamp", "type": "toggle", "label": "Lamp", "entity_id": "light.example_lamp", "action_id": "toggle_example_lamp", "x": 10, "y": 70, "w": 109, "h": 112},
+        {"id": "desk", "type": "toggle", "label": "Desk", "entity_id": "light.example_desk", "action_id": "toggle_example_desk", "x": 127, "y": 70, "w": 109, "h": 112},
+        {"id": "hall", "type": "toggle", "label": "Hall", "entity_id": "light.example_hall", "action_id": "toggle_example_hall", "x": 244, "y": 70, "w": 109, "h": 112},
+        {"id": "porch", "type": "toggle", "label": "Porch", "entity_id": "light.example_porch", "action_id": "toggle_example_porch", "confirm": true, "x": 361, "y": 70, "w": 109, "h": 112},
+        {"id": "fan", "type": "toggle", "label": "Fan", "entity_id": "switch.example_fan", "action_id": "toggle_example_fan", "x": 10, "y": 198, "w": 109, "h": 112},
+        {"id": "pump", "type": "toggle", "label": "Pump", "entity_id": "switch.example_pump", "action_id": "toggle_example_pump", "pin": true, "x": 127, "y": 198, "w": 109, "h": 112},
+        {"id": "bench", "type": "toggle", "label": "Bench", "entity_id": "light.example_bench", "action_id": "toggle_example_bench", "x": 244, "y": 198, "w": 109, "h": 112},
+        {"id": "nook", "type": "toggle", "label": "Nook", "entity_id": "light.example_nook", "action_id": "toggle_example_nook", "x": 361, "y": 198, "w": 109, "h": 112}
+      ]
+    },
+    {
+      "id": "sensors",
+      "title": "Sensors",
+      "header_h": 60,
+      "home_button": {"x": 0, "y": 0, "w": 96, "h": 60},
+      "tiles": [
+        {
+          "id": "temp",
+          "type": "sensor",
+          "label": "Temp",
+          "entity_id": "sensor.example_temp",
+          "x": 10,
+          "y": 80,
+          "w": 220,
+          "h": 120
+        }
+      ]
+    }
+  ]
+}

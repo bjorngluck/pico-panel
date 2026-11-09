@@ -23,6 +23,9 @@ site.local.*
 .gitleaks.local.toml
 # RS1 and other flash dumps
 *.bin
+# Panel spike. The per-panel bridge key and counter state stay off git.
+spikes/local/
+spikes/local/panel.key
 dumps/
 hardware/case/stl/
 hardware/case/png/
