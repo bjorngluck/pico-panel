@@ -1,0 +1,62 @@
+services:
+  bridge:
+    image: bridge:mvp
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "${BRIDGE_LAN_IP}:8443:8443"
+    volumes:
+      - bridge_counters:/var/lib/bridge
+      - type: bind
+        source: ../../local/bridge.json
+        target: /etc/bridge/local.json
+        read_only: true
+    tmpfs:
+      - /tmp
+    secrets:
+      - source: ha_token
+        target: ha_token
+        mode: 0600
+        uid: "10001"
+        gid: "10001"
+      - source: panel_keys
+        target: panel_keys
+        mode: 0600
+        uid: "10001"
+        gid: "10001"
+      - source: tls_key
+        target: tls_key
+        mode: 0600
+        uid: "10001"
+        gid: "10001"
+      - source: tls_cert
+        target: tls_cert
+        mode: 0644
+        uid: "10001"
+        gid: "10001"
+    command:
+      - python
+      - -m
+      - bridge
+      - /etc/bridge/local.json
+      - /opt/bridge/bridge/config.example.json
+
+secrets:
+  ha_token:
+    file: ../../local/ha_token
+  panel_keys:
+    file: ../../local/panel.keys
+  tls_key:
+    file: ../../local/tls.key
+  tls_cert:
+    file: ../../local/tls.pem
+
+volumes:
+  bridge_counters:
