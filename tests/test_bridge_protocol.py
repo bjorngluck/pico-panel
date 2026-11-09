@@ -138,7 +138,7 @@ def test_subscribe_filters_and_checks_panel(tmp_path):
         "ids": ["light.example_1"],
         "sig": sign(key, b"panel-other|subscribe|light.example_1").hex(),
     }
-    assert protocol.handle(other)["error"] == "unknown_panel"
+    assert protocol.handle(other)["error"] == "bad_sig"
 
 
 def test_bridge_code_uses_compare_digest():

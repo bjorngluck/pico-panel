@@ -37,7 +37,7 @@ The panel key file and the HA token file must be mode 600, or the process will n
 
 ## Identity
 
-At start the bridge reads its own hostname and machine id and writes `identity.json` next to the counter file. The record lists `fleet.patch_all` under `exclude`, so a future fleet patch skips this host.
+At start the bridge reads `/etc/machine-id` and refuses to start if that file is missing or empty. It writes `identity.json` next to the counter file. The record lists `fleet.patch_all` under `exclude`, so a future fleet patch skips this host. The Home Assistant host will also be excluded when fleet actions land (phase 2).
 
 ## Deploy (Docker Compose)
 
@@ -45,7 +45,7 @@ Only the owner is in the `docker` group. No other login user is in that group.
 
 1. On the bridge host, for each login user, record `id` and `sudo -l` (see the checklist below).
 2. Copy `bridge/local.example.json` to `local/bridge.json`. Set `ha_url` to the LAN `wss://` address of Home Assistant. Set `ha_ca` only when you pin a CA. Point the secret paths at the files below.
-3. Create `local/ha_token`, `local/panel.keys` and `local/tls.key` mode 600, owner root or uid 10001. `local/panel.keys` is one `PHPK1.<panel_id>.<64 hex>` line per panel. Put the certificate chain in `local/tls.pem`.
+3. Create `local/ha_token`, `local/panel.keys` and `local/tls.key`. On the host, `chown 10001:10001` and `chmod 600` those files. `local/panel.keys` is one `PHPK1.<panel_id>.<64 hex>` line per panel. Put the certificate chain in `local/tls.pem`.
 4. Mint a bench certificate only for a test host: `scripts/make_bench_ca.sh bridge.example.invalid`. Do not use that CA for a real panel.
 5. From `bridge/deploy`, publish the single LAN port and start:
 

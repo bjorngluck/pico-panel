@@ -4,23 +4,30 @@
 # bench-server.pem, bench-server.key. ECDSA P-256.
 # Usage: scripts/make_bench_ca.sh [dns-name] [out-dir]
 # dns-name defaults to localhost. out-dir defaults to local/ (gitignored).
+# An explicit out-dir is accepted only when realpath lands under local/
+# or outside this repo. A path inside the repo and outside local/ is refused.
 # Pass the same name you put in site.local as the bench endpoint.
 set -eu
 umask 077
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+root=$(realpath "$root")
 name="${1:-localhost}"
 if [ "$#" -ge 2 ]; then
   out=$2
 else
   out="$root/local"
-  case "$out" in
-    */local) ;;
-    *)
-      echo "refusing to write outside local/" >&2
-      exit 1
-      ;;
-  esac
 fi
+out_resolved=$(realpath -m "$out")
+local_root=$(realpath -m "$root/local")
+case "$out_resolved/" in
+  "$local_root"/*)
+    ;;
+  "$root"/*)
+    echo "refusing to write outside local/" >&2
+    exit 1
+    ;;
+esac
+out=$out_resolved
 case "$name" in
   */*|*[[:space:]]*)
     echo "dns name must be a single token" >&2

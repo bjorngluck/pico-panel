@@ -36,6 +36,7 @@ def test_compose_lockdown():
     assert text.count("mode: 0600") >= 3
     assert 'uid: "10001"' in text
     assert "bridge_counters:" in text
+    assert "/etc/machine-id:/etc/machine-id:ro" in text
     assert "podman" not in text.lower()
     names = sorted(path.name for path in DEPLOY.iterdir())
     assert "compose.yaml" in names
@@ -57,6 +58,16 @@ def test_dockerfile_digest_and_user():
     assert "USER 10001:10001" in text
     assert "ENV " not in text or "HA_TOKEN" not in text
     assert "example-token" not in text
+
+
+def test_readme_secret_ownership_and_phase2():
+    text = (ROOT / "bridge" / "README.md").read_text(encoding="utf-8")
+    assert "chown 10001:10001" in text
+    assert "chmod 600" in text
+    assert "root or 10001" not in text
+    assert "owner root" not in text
+    assert "phase 2" in text
+    assert "Home Assistant host will also be excluded" in text
 
 
 def test_egress_example_uses_documentation_addresses():

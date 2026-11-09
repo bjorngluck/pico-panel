@@ -15,6 +15,7 @@ from bridge.config import (
     parse_ha_url,
 )
 from bridge.files import ConfigError
+from bridge.identity import read_host_identity
 from bridge.main import boot
 from tests.bridge_lab import local_paths, public_example, write_local, write_mode, write_public
 
@@ -143,7 +144,7 @@ def test_loose_token_refuses_start(tmp_path):
     os.chmod(tmp_path / "ha_token", 0o644)
     public = write_public(tmp_path / "public.json")
     with pytest.raises(ConfigError, match="HA token file"):
-        boot(str(local), str(public), hostname_fn=lambda: "host-a", machine_id_path=str(tmp_path / "missing"))
+        boot(str(local), str(public), machine_id_path=str(tmp_path / "machine-id"))
 
 
 def test_loose_panel_key_refuses_start(tmp_path):
@@ -157,29 +158,52 @@ def test_loose_panel_key_refuses_start(tmp_path):
     path.write_text(json.dumps(data))
     public = write_public(tmp_path / "public.json")
     with pytest.raises(ConfigError, match="panel key file"):
-        boot(str(path), str(public), hostname_fn=lambda: "host-a", machine_id_path=str(tmp_path / "missing"))
+        boot(str(path), str(public), machine_id_path=str(tmp_path / "machine-id"))
 
 
 def test_mode_600_boots_and_exposes_identity(tmp_path):
-    calls = []
-
-    def hostname():
-        calls.append("host-a")
-        return "host-a"
-
     (tmp_path / "machine-id").write_text("machine-example\n")
     local = write_local(tmp_path)
     public = write_public(tmp_path / "public.json")
     app = boot(
         str(local),
         str(public),
-        hostname_fn=hostname,
         machine_id_path=str(tmp_path / "machine-id"),
     )
-    assert calls == ["host-a"]
-    assert app.identity["hostname"] == "host-a"
     assert app.identity["machine_id"] == "machine-example"
+    assert "hostname" not in app.identity
     assert "fleet.patch_all" in app.identity["exclude"]
     saved = json.loads((tmp_path / "identity.json").read_text())
+    assert saved["machine_id"] == "machine-example"
     assert saved["exclude"] == ["fleet.patch_all"]
-    assert app.status()["identity"]["hostname"] == "host-a"
+    assert app.status()["identity"]["machine_id"] == "machine-example"
+
+
+def test_machine_id_present_missing_and_empty(tmp_path):
+    present = tmp_path / "machine-id"
+    present.write_text("machine-example\n")
+    identity = read_host_identity(str(present))
+    assert identity == {
+        "machine_id": "machine-example",
+        "exclude": ["fleet.patch_all"],
+    }
+    text = open(
+        os.path.join(os.path.dirname(os.path.dirname(__file__)), "bridge", "identity.py"),
+        encoding="utf-8",
+    ).read()
+    assert "gethostname" not in text
+
+    with pytest.raises(ConfigError, match="missing"):
+        read_host_identity(str(tmp_path / "absent"))
+
+    empty = tmp_path / "empty-id"
+    empty.write_text(" \n")
+    with pytest.raises(ConfigError, match="empty"):
+        read_host_identity(str(empty))
+
+    local = write_local(tmp_path)
+    public = write_public(tmp_path / "public.json")
+    with pytest.raises(ConfigError, match="missing"):
+        boot(str(local), str(public), machine_id_path=str(tmp_path / "absent"))
+    with pytest.raises(ConfigError, match="empty"):
+        boot(str(local), str(public), machine_id_path=str(empty))

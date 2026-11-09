@@ -28,7 +28,7 @@ class App:
         return {"state": "ok", "identity": self.identity}
 
 
-def boot(local_path, public_path, hostname_fn=None, machine_id_path="/etc/machine-id"):
+def boot(local_path, public_path, machine_id_path="/etc/machine-id"):
     local = load_local(local_path)
     policy = load_public(public_path)
     require_mode_600(local["ha_token_file"], "HA token file")
@@ -43,7 +43,7 @@ def boot(local_path, public_path, hostname_fn=None, machine_id_path="/etc/machin
     extra = [panel_id for panel_id in keys if panel_id not in policy]
     if extra:
         raise ConfigError("panel key has no policy")
-    identity = read_host_identity(hostname_fn, machine_id_path)
+    identity = read_host_identity(machine_id_path)
     ident_path = local["counter_path"].rsplit("/", 1)[0] + "/identity.json"
     if "/" not in local["counter_path"]:
         ident_path = "identity.json"

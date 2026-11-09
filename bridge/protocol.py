@@ -109,7 +109,7 @@ class PanelProtocol:
         key = self.keys.get(panel_id)
         policy = self.policy.get(panel_id)
         if key is None or policy is None:
-            return {"ok": False, "error": "unknown_panel"}
+            return {"ok": False, "error": "bad_sig"}
         if any(not isinstance(item, str) for item in ids):
             return {"ok": False, "error": "bad_sig"}
         joined = ",".join(ids)

@@ -14,6 +14,7 @@ services:
       - "${BRIDGE_LAN_IP}:8443:8443"
     volumes:
       - bridge_counters:/var/lib/bridge
+      - /etc/machine-id:/etc/machine-id:ro
       - type: bind
         source: ../../local/bridge.json
         target: /etc/bridge/local.json
