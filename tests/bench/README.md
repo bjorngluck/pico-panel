@@ -1,8 +1,8 @@
 # Phase 0 bench scripts
 
-Scripts: `gauge.py`, `dock_sense.py`, `backlight.py`, `smoke.py`, `display_strip.py`, `touch_raw.py`, `mem_spike.py`. Wi-Fi, the bench endpoint, NTP host, RSSI label and throwaway CA path come from the gitignored `site.local`. Copy `site.local.example` from the repo root and replace every value that still starts with `<`. Do not put an HA token in that file or on the board.
+Scripts: `gauge.py`, `dock_sense.py`, `backlight.py`, `battery_run.py`, `smoke.py`, `display_strip.py`, `touch_raw.py`, `mem_spike.py`. Wi-Fi, the bench endpoint, NTP host, RSSI label and throwaway CA path come from the gitignored `site.local`. Copy `site.local.example` from the repo root and replace every value that still starts with `<`. Do not put an HA token in that file or on the board.
 
-`smoke.py`, `display_strip.py` and `touch_raw.py` do not read `site.local` and do not join Wi-Fi. `mem_spike.py` does.
+`smoke.py`, `display_strip.py` and `touch_raw.py` do not read `site.local` and do not join Wi-Fi. `mem_spike.py` does. `battery_run.py` reads `site.local` for the Wi-Fi name and passphrase only. It does not open a CA file or an HA token.
 
 The throwaway bench CA is `local/bench-ca.pem` (gitignored). `ca_file` in `site.local` points at that path. TLS uses that CA only.
 
@@ -21,7 +21,7 @@ The production build disables the UART REPL console. Only bench_build keeps it. 
 3. Expected numbers: strip median under 20 ms of 20 runs, full screen under 150 ms, touch at 2 MHz. `display_strip.py` requests 24 MHz and prints the actual baud from `str(spi)`. The 37.5 MHz run stays an INFO sweep. Dock sense: 10 dock and 10 undock cycles, exactly 10 `docked` lines and 10 `undocked` lines after the baseline line.
 4. Paste the JSON lines and the filled table into the room. Do not commit them.
 
-Pico USB into the PC powers the board and skews dock current and the gauge CRATE. `gauge.py` and `backlight.py` run as `main.py` with that USB unplugged. Power for those two runs is the dock supply or the cell. Each JSON line is appended on the board (`/log_gauge.jsonl`, `/log_backlight.jsonl`). Ctrl-C prints `INFO stopped`, flushes and closes the file, and returns to the REPL.
+Pico USB into the PC powers the board and skews dock current and the gauge CRATE. `gauge.py`, `backlight.py` and `battery_run.py` run as `main.py` with that USB unplugged. Power for those runs is the dock supply or the cell. Each JSON line is appended on the board (`/log_gauge.jsonl`, `/log_backlight.jsonl`, `/log_battery.jsonl`). Ctrl-C prints `INFO stopped`, flushes and closes the file, and returns to the REPL.
 
 The on-board LED blinks once at each backlight step. On Pico 2 W that is `Pin("LED")`. GPIO 25 is the wireless clock and is not driven. The current step label and duty are drawn on the LCD.
 
@@ -88,6 +88,26 @@ mv log_backlight.jsonl log_backlight_docked.jsonl
 
 mpremote run touch_raw.py
 mpremote run mem_spike.py
+```
+
+### Battery-only run
+
+Charge the cell until the board charge LED is off. Copy `site.local` and `battery_run.py` as `main.py`. The script imports `site_config.py`, `display_strip.py`, `backlight.py` and `gauge.py`, so copy those too. Unplug the Pico USB. Leave the handheld until the screen dies. Plug the Pico USB back in, copy `:log_battery.jsonl`, then remove that log and `:main.py`. The last line's `uptime_s` is the runtime.
+
+The backlight stays at 20 percent. One strip is redrawn each minute, and the LED blinks once per log line. Wi-Fi is kept joined. A missing gauge is `null` in the line.
+
+```sh
+mpremote cp site.local :site.local
+mpremote cp tests/bench/site_config.py :
+mpremote cp tests/bench/display_strip.py :
+mpremote cp tests/bench/backlight.py :
+mpremote cp tests/bench/gauge.py :
+mpremote cp tests/bench/battery_run.py :main.py
+# Unplug the Pico USB. Leave it until the screen dies.
+# Plug the Pico USB back in.
+mpremote cp :log_battery.jsonl .
+mpremote rm :log_battery.jsonl
+mpremote rm :main.py
 ```
 
 ### Dock supply table
