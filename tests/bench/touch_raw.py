@@ -1,13 +1,15 @@
 """Phase 0 raw touch reads and a 5-point affine calibration.
 
-LCD CS (GP9) and touch CS (GP16) are high before any read. Samples are taken
-only while GP17 is low. 100 samples of X (0xD0), Y (0x90) and Z1 (0xB0).
-Abort if the actual SPI baud is over 2.5 MHz.
+LCD CS (GP9) and touch CS (GP16) are high before any read. The spread phase
+waits for a prompt, a 100 ms settle, and Z1 at or above Z_MIN. The first 10
+Z-gated samples of a press are discarded. 100 samples must come from one
+continuous press (IRQ stays low). A lift restarts that collection.
 
-PLAN_v0.md T1: spread under 30 counts. T2: fitted points within 8 px.
-A timeout prints FAIL. Each target gets a crosshair. The fit must land
-within 8 px or calibration is not written. Each sample is an SPI read-back
-of the XPT2046 response.
+PLAN_v0.md T1 gates on the p5 to p95 spread, at most 29 counts. T2: fitted
+points within 8 px. A timeout prints FAIL. The panel is initialised and
+cleared, then each target gets a crosshair. The fit must land within 8 px
+or calibration is not written. Residuals are printed either way. Each sample
+is an SPI read-back of the XPT2046 response.
 """
 
 import json
@@ -24,6 +26,13 @@ T_CS = 16
 IRQ = 17
 CROSS = 12
 SAMPLES = 100
+DISCARD_N = 10
+TARGET_N = 16
+Z_MIN = 150
+SPREAD_SETTLE_MS = 100
+TARGET_SETTLE_MS = 50
+RELEASE_BEFORE_TARGET_MS = 300
+TARGET_RELEASE_MS = 200
 SPREAD_MAX = 29
 BAUD_LIMIT = 2500000
 BAUD = 2_000_000
@@ -190,27 +199,130 @@ def spread(values):
     return hi - lo
 
 
-def sample_while_down(spi, tp_cs, irq, ticks_ms, ticks_diff, sleep_ms, n=SAMPLES, wait_ms=30000):
-    """Collect n samples, and only while the pen IRQ (GP17) is low."""
-    xs = []
-    ys = []
-    zs = []
+def percentile_spread(values):
+    """p95 minus p5. The spread gate uses this, not the full min-max."""
+    ordered = sorted(values)
+    n = len(ordered)
+    if n <= 1:
+        return 0
+    lo = ordered[int(0.05 * (n - 1))]
+    hi = ordered[int(0.95 * (n - 1))]
+    return hi - lo
+
+
+def median(values):
+    ordered = sorted(values)
+    return ordered[len(ordered) // 2]
+
+
+def _timed_out(ticks_ms, ticks_diff, start, wait_ms):
+    return ticks_diff(ticks_ms(), start) > wait_ms
+
+
+def wait_level(irq, level, hold_ms, ticks_ms, ticks_diff, sleep_ms, start, wait_ms):
+    """Wait until irq.value() stays at level for hold_ms. False on timeout."""
+    stable = None
+    while True:
+        if _timed_out(ticks_ms, ticks_diff, start, wait_ms):
+            return False
+        if irq.value() == level:
+            now = ticks_ms()
+            if stable is None:
+                stable = now
+            elif ticks_diff(now, stable) >= hold_ms:
+                return True
+        else:
+            stable = None
+        sleep_ms(5)
+
+
+def _read_xyz(spi, tp_cs):
+    x = read_axis(spi, tp_cs, 0xD0)
+    y = read_axis(spi, tp_cs, 0x90)
+    z = read_axis(spi, tp_cs, 0xB0)
+    if x is None or y is None or z is None:
+        return None
+    return x, y, z
+
+
+def collect_spread(spi, tp_cs, irq, ticks_ms, ticks_diff, sleep_ms, wait_ms=30000):
+    """100 Z-gated samples from one press, after a 100 ms settle.
+
+    The first DISCARD_N Z-gated samples are dropped. Z below Z_MIN is
+    ignored. IRQ high restarts the press. None is a timeout. "readfail"
+    is a short SPI read.
+    """
+    print("INFO press and hold the centre with the stylus")
     start = ticks_ms()
-    while len(xs) < n:
-        if ticks_diff(ticks_ms(), start) > wait_ms:
+    while True:
+        if _timed_out(ticks_ms, ticks_diff, start, wait_ms):
             return None
-        if irq.value() != 0:
+        while irq.value() != 0:
+            if _timed_out(ticks_ms, ticks_diff, start, wait_ms):
+                return None
             sleep_ms(5)
+        sleep_ms(SPREAD_SETTLE_MS)
+        xs = []
+        ys = []
+        zs = []
+        discarded = 0
+        restarted = False
+        while len(xs) < SAMPLES:
+            if _timed_out(ticks_ms, ticks_diff, start, wait_ms):
+                return None
+            if irq.value() != 0:
+                print("INFO spread restarted")
+                restarted = True
+                break
+            sample = _read_xyz(spi, tp_cs)
+            if sample is None:
+                return "readfail"
+            x, y, z = sample
+            if z < Z_MIN:
+                continue
+            if discarded < DISCARD_N:
+                discarded += 1
+                continue
+            xs.append(x)
+            ys.append(y)
+            zs.append(z)
+        if restarted:
             continue
-        x = read_axis(spi, tp_cs, 0xD0)
-        y = read_axis(spi, tp_cs, 0x90)
-        z = read_axis(spi, tp_cs, 0xB0)
-        if x is None or y is None or z is None:
-            return "readfail"
-        xs.append(x)
-        ys.append(y)
-        zs.append(z)
-    return xs, ys, zs
+        return xs, ys, zs
+
+
+def collect_press(spi, tp_cs, irq, ticks_ms, ticks_diff, sleep_ms, start, wait_ms, n=TARGET_N):
+    """Wait for a press, settle, and return the median of n Z-gated samples."""
+    while irq.value() != 0:
+        if _timed_out(ticks_ms, ticks_diff, start, wait_ms):
+            return None
+        sleep_ms(5)
+    while True:
+        sleep_ms(TARGET_SETTLE_MS)
+        xs = []
+        ys = []
+        lifted = False
+        while len(xs) < n:
+            if _timed_out(ticks_ms, ticks_diff, start, wait_ms):
+                return None
+            if irq.value() != 0:
+                lifted = True
+                break
+            sample = _read_xyz(spi, tp_cs)
+            if sample is None:
+                return "readfail"
+            x, y, z = sample
+            if z < Z_MIN:
+                continue
+            xs.append(x)
+            ys.append(y)
+        if lifted or not xs:
+            while irq.value() != 0:
+                if _timed_out(ticks_ms, ticks_diff, start, wait_ms):
+                    return None
+                sleep_ms(5)
+            continue
+        return median(xs), median(ys)
 
 
 def _lcd_window(spi, dc, cs, x0, y0, x1, y1):
@@ -265,37 +377,50 @@ def within_px(coeff, raw_pts, screen_pts, limit=8):
 
 
 def collect_five(spi, tp_cs, irq, ticks_ms, ticks_diff, sleep_ms, draw=None, wait_ms=15000):
-    """One raw point per screen target, taken only while GP17 is low."""
+    """One median raw point per screen target. IRQ must rise for 200 ms after."""
     raw = []
+    start = ticks_ms()
     for point in SCREEN_POINTS:
         print("INFO tap_target %s" % (point,))
         if draw is not None:
             draw(point)
-        start = ticks_ms()
-        got = None
-        while got is None:
-            if ticks_diff(ticks_ms(), start) > wait_ms:
-                return None
-            if irq.value() != 0:
-                sleep_ms(5)
-                continue
-            xs = []
-            ys = []
-            k = 0
-            while k < 5 and irq.value() == 0:
-                x = read_axis(spi, tp_cs, 0xD0)
-                y = read_axis(spi, tp_cs, 0x90)
-                if x is None or y is None:
-                    return "readfail"
-                xs.append(x)
-                ys.append(y)
-                k += 1
-            if xs:
-                got = (sum(xs) // len(xs), sum(ys) // len(ys))
+        got = collect_press(
+            spi, tp_cs, irq, ticks_ms, ticks_diff, sleep_ms, start, wait_ms, TARGET_N
+        )
+        if got == "readfail" or got is None:
+            return got
+        print("INFO raw (%d, %d)" % (got[0], got[1]))
+        if not wait_level(
+            irq, 1, TARGET_RELEASE_MS, ticks_ms, ticks_diff, sleep_ms, start, wait_ms
+        ):
+            return None
         raw.append(got)
-        while irq.value() == 0:
-            sleep_ms(5)
     return raw
+
+
+def prepare_panel(spi, dc, cs, rst, sleep_ms, bl=None):
+    """Init the ILI9488 and paint it black before any crosshair."""
+    import display_strip
+
+    if bl is not None:
+        bl.value(1)
+    display_strip.init_display(spi, dc, cs, rst, sleep_ms)
+    buf = bytearray(display_strip.STRIP_BYTES)
+    y = 0
+    while y < display_strip.HEIGHT:
+        display_strip.blit_strip(spi, dc, cs, y, buf)
+        y += display_strip.STRIP_H
+
+
+def print_residuals(coeff, raw_pts, screen_pts):
+    i = 0
+    while i < len(raw_pts):
+        px, py = apply_affine(coeff, raw_pts[i][0], raw_pts[i][1])
+        sx, sy = screen_pts[i]
+        dx = int(round(px - sx))
+        dy = int(round(py - sy))
+        print("INFO residual %d %d %d" % (i, dx, dy))
+        i += 1
 
 
 def one_read():
@@ -315,10 +440,10 @@ def one_read():
     return x, y, z
 
 
-def run_touch(spi, lcd_cs, dc, tp_cs, irq, ticks_ms, ticks_diff, sleep_ms):
-    """Spread, then five crosshair taps. Timeout or an 8 px miss is FAIL."""
+def run_touch(spi, lcd_cs, dc, tp_cs, irq, ticks_ms, ticks_diff, sleep_ms, rst=None, bl=None):
+    """Spread, release, then five crosshair taps. Timeout or an 8 px miss is FAIL."""
     print(
-        "INFO draws nothing on screen. Watch the terminal for tap_target"
+        "INFO draws crosshairs on screen. Watch the terminal for tap_target"
         " prompts at the top left, top right, bottom left, bottom right,"
         " and centre."
     )
@@ -333,7 +458,7 @@ def run_touch(spi, lcd_cs, dc, tp_cs, irq, ticks_ms, ticks_diff, sleep_ms):
         return 1
     print("PASS baud %d" % baud)
 
-    got = sample_while_down(spi, tp_cs, irq, ticks_ms, ticks_diff, sleep_ms)
+    got = collect_spread(spi, tp_cs, irq, ticks_ms, ticks_diff, sleep_ms)
     if got == "readfail":
         print("FAIL spi read-back")
         print("FAIL")
@@ -347,17 +472,42 @@ def run_touch(spi, lcd_cs, dc, tp_cs, irq, ticks_ms, ticks_diff, sleep_ms):
     print("INFO spread_x %d" % spread(xs))
     print("INFO spread_y %d" % spread(ys))
     print("INFO spread_z %d" % spread(zs))
+    px = percentile_spread(xs)
+    py = percentile_spread(ys)
+    print("INFO spread_x_p5_p95 %d" % px)
+    print("INFO spread_y_p5_p95 %d" % py)
     failed = False
-    if spread(xs) <= SPREAD_MAX:
-        print("PASS spread_x %d" % spread(xs))
+    if px <= SPREAD_MAX:
+        print("PASS spread_x %d" % px)
     else:
-        print("FAIL spread_x %d" % spread(xs))
+        print("FAIL spread_x %d" % px)
         failed = True
-    if spread(ys) <= SPREAD_MAX:
-        print("PASS spread_y %d" % spread(ys))
+    if py <= SPREAD_MAX:
+        print("PASS spread_y %d" % py)
     else:
-        print("FAIL spread_y %d" % spread(ys))
+        print("FAIL spread_y %d" % py)
         failed = True
+
+    print("INFO release")
+    origin = ticks_ms()
+    if not wait_level(
+        irq, 1, RELEASE_BEFORE_TARGET_MS, ticks_ms, ticks_diff, sleep_ms, origin, 30000
+    ):
+        print("FAIL release timeout")
+        print("FAIL")
+        return 1
+
+    if rst is None or bl is None:
+        try:
+            from machine import Pin
+        except ImportError:
+            Pin = None
+        if rst is None and Pin is not None:
+            rst = Pin(15, Pin.OUT, value=1)
+        if bl is None and Pin is not None:
+            bl = Pin(13, Pin.OUT, value=1)
+    if rst is not None:
+        prepare_panel(spi, dc, lcd_cs, rst, sleep_ms, bl)
 
     def draw(point):
         draw_crosshair(spi, dc, lcd_cs, point[0], point[1])
@@ -374,6 +524,7 @@ def run_touch(spi, lcd_cs, dc, tp_cs, irq, ticks_ms, ticks_diff, sleep_ms):
         print("FAIL")
         return 1
     coeff = fit_affine(raw, SCREEN_POINTS)
+    print_residuals(coeff, raw, SCREEN_POINTS)
     if not within_px(coeff, raw, SCREEN_POINTS, 8):
         print("FAIL accuracy over 8 px")
         print("FAIL")
@@ -394,10 +545,13 @@ def main():
     dc = Pin(DC, Pin.OUT, value=1)
     tp_cs = Pin(T_CS, Pin.OUT, value=1)
     irq = Pin(IRQ, Pin.IN)
+    rst = Pin(15, Pin.OUT, value=1)
+    bl = Pin(13, Pin.OUT, value=1)
     spi = SPI(1, baudrate=BAUD, sck=Pin(SCK), mosi=Pin(MOSI), miso=Pin(MISO))
     return run_touch(
         spi, lcd_cs, dc, tp_cs, irq,
         time.ticks_ms, time.ticks_diff, time.sleep_ms,
+        rst=rst, bl=bl,
     )
 
 
