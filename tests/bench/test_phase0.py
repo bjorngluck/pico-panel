@@ -457,7 +457,7 @@ def test_touch_timeout_is_fail():
     text = out.getvalue()
     lines = [line for line in text.splitlines() if line]
     assert rc == 1, text
-    assert lines[0].startswith("INFO draws nothing on screen")
+    assert lines[0].startswith("INFO draws crosshairs on screen")
     assert "tap_target" in lines[0]
     assert "top left" in lines[0]
     assert "top right" in lines[0]
@@ -926,6 +926,69 @@ def test_tls_oserror_prints_errno():
     assert "FAIL tls_ms OSError 111" in text
 
 
+def test_tls_valueerror_includes_reason():
+    class Sock:
+        def settimeout(self, value):
+            return None
+
+        def connect(self, addr):
+            return None
+
+        def close(self):
+            return None
+
+    class SocketMod:
+        def getaddrinfo(self, host, port):
+            return [(2, 1, 0, "", ("<bench-host>", port))]
+
+        def socket(self):
+            return Sock()
+
+    class Ctx:
+        def load_verify_locations(self, cadata=None):
+            return None
+
+        def wrap_socket(self, sock, server_hostname=None):
+            raise ValueError("cert verify failed")
+
+    class SSLMod:
+        PROTOCOL_TLS_CLIENT = 1
+        CERT_REQUIRED = 2
+
+        def SSLContext(self, proto):
+            return Ctx()
+
+    class FakeGc:
+        def collect(self):
+            return None
+
+        def disable(self):
+            return None
+
+        def enable(self):
+            return None
+
+        def mem_alloc(self):
+            return 1000
+
+        def mem_free(self):
+            return 80000
+
+    saved = mem_spike.gc
+    mem_spike.gc = FakeGc()
+    try:
+        ok, _peak, err, _heap, _elapsed = mem_spike.tls_handshake(
+            "bench.example", 443, b"ca",
+            socket_mod=SocketMod(), ssl_mod=SSLMod(),
+            ticks_ms=lambda: 1, ticks_diff=lambda a, b: a - b,
+        )
+    finally:
+        mem_spike.gc = saved
+    assert ok is False
+    assert "cert verify failed" in err
+    assert "ValueError" in err
+
+
 if __name__ == "__main__":
     test_example_placeholders_rejected()
     test_tls_connects_resolved_address()
@@ -945,4 +1008,5 @@ if __name__ == "__main__":
     test_pixel_format_and_wire_time_lines()
     test_bench_files_do_not_reset()
     test_tls_oserror_prints_errno()
+    test_tls_valueerror_includes_reason()
     print("PASS")
