@@ -10,3 +10,8 @@ endpoint_port=443
 ntp_host=<ntp-host>
 ca_file=local/bench-ca.pem
 rssi_label=cell_out
+# Panel to bridge. bridge_ca_file is a public root, or the throwaway bench CA.
+# bridge_host must match the certificate name. Hostname is checked.
+bridge_host=bridge.example.invalid
+bridge_port=8443
+bridge_ca_file=local/bench-ca.pem

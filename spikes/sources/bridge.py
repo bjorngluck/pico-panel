@@ -22,20 +22,68 @@ def _mem_free():
     return fn()
 
 
-class TcpTransport:
-    """One JSON object per line. Bounded read and write."""
+def load_bridge_tls(path):
+    """Read bridge_host, bridge_port and bridge_ca_file from a site.local file.
 
-    def __init__(self, host, port):
+    The CA file is a public root or the throwaway bench CA. The hostname
+    check uses bridge_host, which must match the certificate.
+    """
+    cfg = {}
+    with open(path, "r", encoding="utf-8") as handle:
+        for line in handle:
+            text = line.strip()
+            if not text or text.startswith("#") or "=" not in text:
+                continue
+            key, val = text.split("=", 1)
+            cfg[key.strip()] = val.strip()
+    host = cfg.get("bridge_host") or ""
+    ca_file = cfg.get("bridge_ca_file") or ""
+    port_text = cfg.get("bridge_port") or "8443"
+    if not host or not ca_file:
+        raise ValueError("site.local needs bridge_host and bridge_ca_file")
+    if "://" in host:
+        raise ValueError("bridge_host is a DNS name")
+    return host, int(port_text), ca_file
+
+
+class TcpTransport:
+    """One JSON object per line over TLS. Bounded read and write.
+
+    ca_file is required. The certificate is checked against that CA and
+    server_hostname (bridge_host from site.local).
+    """
+
+    def __init__(self, host, port, ca_file=None, server_hostname=None):
         self.host = host
         self.port = port
+        self.ca_file = ca_file
+        self.server_hostname = server_hostname or host
         self._sock = None
+
+    def _open(self):
+        if not self.ca_file:
+            raise ValueError("bridge CA file is required")
+        import ssl
+
+        raw = socket.create_connection((self.host, self.port), 3)
+        raw.settimeout(5)
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        ctx.load_verify_locations(cafile=self.ca_file)
+        ctx.check_hostname = True
+        ctx.verify_mode = ssl.CERT_REQUIRED
+        try:
+            return ctx.wrap_socket(raw, server_hostname=self.server_hostname)
+        except Exception:
+            raw.close()
+            raise
 
     def request(self, payload):
         line = json.dumps(payload).encode() + b"\n"
         if len(line) > MAX_LINE:
             raise ValueError("request line too long")
         if self._sock is None:
-            self._sock = socket.create_connection((self.host, self.port), 3)
+            self._sock = self._open()
         self._sock.sendall(line)
         buf = b""
         while b"\n" not in buf:

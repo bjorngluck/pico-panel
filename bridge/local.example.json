@@ -1,0 +1,10 @@
+{
+  "ha_url": "wss://ha.example.invalid/api/websocket",
+  "tls_cert": "local/tls.pem",
+  "tls_key": "local/tls.key",
+  "ha_token_file": "local/ha_token",
+  "panel_key_file": "local/panel.keys",
+  "counter_path": "local/counters.json",
+  "listen_host": "0.0.0.0",
+  "listen_port": 8443
+}
