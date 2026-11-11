@@ -86,7 +86,7 @@ Heat-set inserts in PETG: iron at about **240 to 250 C** (start at 240), straigh
 
 ## Measured 2026-10-24
 
-Board, screen, cell and pogo were measured with calipers on 2026-10-24 (see `MEASURED.md`). Every changed line in `params.scad` is tagged `measured 2026-10-24`. Magnets are built into the pogo halves, so the separate disc magnets and their pockets are gone. The shelf standoffs now stop on the board's own 4.2 mm M2.5 standoffs. The bezel has a glass locating rim with a flex tab relief, and the front LDR window is gone (the LDR faces out the side slot). Still open: gauge board with plugs, diode and leads, pogo ear width, board standoff outer size, SD opening height, plug diameter for the jack.
+Board, screen, cell and pogo were measured with calipers on 2026-10-24 (local measurements only; not committed). Every changed line in `params.scad` is tagged `measured 2026-10-24`. Magnets are built into the pogo halves, so the separate disc magnets and their pockets are gone. The shelf standoffs now stop on the board's own 4.2 mm M2.5 standoffs. The bezel has a glass locating rim with a flex tab relief, and the front LDR window is gone (the LDR faces out the side slot). Still open: gauge board with plugs, diode and leads, pogo ear width, board standoff outer size, SD opening height, plug diameter for the jack.
 
 ## MEASURE list (original guesses, see above for what is now measured)
 
@@ -181,7 +181,7 @@ Board, screen, cell and pogo were measured with calipers on 2026-10-24 (see `MEA
 - Outer case size unchanged.
 
 ## Changed 2026-10-29 (fit test round 2)
-Björn printed `handheld_back` and fit tested it. Changes, with the STL that needs reprinting.
+Bench printed `handheld_back` and fit tested it. Changes, with the STL that needs reprinting.
 - **Gauge pocket** (`handheld_back`, `handheld_shelf`): measured board 25.5 x 20.26. The pocket is now 25.93 x 20.66 (0.2 per side, `max_clr`). Two snap hooks hold the PCB edges, one on each long edge, diagonal, each beside a plug: a 0.8 thick arm outside the edge with a 0.2 lip 0.1 over the PCB and a 45 deg lead-in. Press the board straight down between them. The 4 wires and the 2 JST sockets keep their room (the plugs overhang the pocket ends, nothing is in their way). Strain on the arm is asserted below 0.04. `png/fit2_gauge_clips.png`, `png/fit2_gauge_hook_section.png`. 2026-10-29 round 2b: the left hook fouled the battery plug, so it moved onto the edge facing the vents, from just past the left corner fence to about 2.3 short of the middle (4.0 wide, kept left of the STEMMA socket). The right hook is unchanged. `png/fit2b_gauge_clips.png`.
 - **Shelf insertion** (`handheld_back`, `handheld_shelf`): the shelf drops in along -Z, and the KEY1 and RESET guide bosses (and the LDR channel tube on the right) stood in its path. The shelf now has a 7.4 x 6.3 slot around each guide boss, open to the bottom edge, and a corner notch around the LDR tube. `check_insertion.scad` sweeps the whole shelf footprint down and a plunger in from the inside: both come out empty. The old files fail that check. Order: shelf, then plungers (outer end first, from the inside), then the board. Cell pocket unchanged. `png/fit2_shelf_slots.png`.
 - **Pogo is glued now** (`handheld_back`, `dock`, `fit_coupon`): the 2 M2 countersunk holes, the nut traps, the pad, the shoulder and all their params are gone. Each mount is a snug window (body plus 0.15 per side) 1.2 deep, then the straight stadium tunnel for the ears and wires. The handheld face is flush with the outer face (`pogo_f_recess` = 0), the dock face stays 0.2 proud (`pogo_m_face`). There is a 0.7 (handheld) or 0.5 (dock) glue gap in front of the ears. The 1.2 mm of window wall is the glue land. `png/fit2_pogo_section.png` (handheld above, dock below), `png/fit2_pogo_outside.png`, `png/fit2_pogo_inside.png`.
@@ -194,3 +194,10 @@ Björn printed `handheld_back` and fit tested it. Changes, with the STL that nee
 - Print notes: reprint `handheld_back` (and `handheld_back_production`), `handheld_shelf`, `dock`, `fit_coupon`. `handheld_front` changes only in the join overlaps and boss feet. The plungers and `dock_cover` are unchanged.
 
 - **2026-10-29 round 2b, bed face** (`handheld_back`, `handheld_back_production`): the 0.3 mm void sticker recesses (BOOTSEL and the seam screw) were on the face that sits on the bed. Each became an unsupported ring that printed as a blob and closed the BOOTSEL hole. `sticker_depth = 0`: the bed face is flat, and stickers go on flat. The remaining overhangs are short bridges (the 1.8 divider windows and the pogo tunnel roof), so leave supports off.
+
+## 2026-10-31 push button fit fix (buttons only, handheld_back and dock unchanged)
+- Plunger outer face now flush with the bottom face (`btn_recess` 0.5 -> 0.0). The 1.0 deep dock floor pocket keeps the dock off it.
+- Tip gap at rest `btn_gap` 0.2 -> 0.3. Plunger length 19.3 -> 19.7.
+- Stem 4.0 x 2.2 -> 3.6 x 1.8 (`btn_clear` = 0.2 extra per side). Channel unchanged at 4.4 x 2.6, so clearance per side 0.2 -> 0.4.
+- `btn_extra` adds spare length for a fit test: `handheld_buttons_plus0.6.stl`, `handheld_buttons_plus1.2.stl`.
+- Print each plunger lying on its wide side, stem along the bed, no supports. The bed face is flat.

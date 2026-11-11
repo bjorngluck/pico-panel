@@ -1,6 +1,6 @@
 // Pico Panel case v0: push button close ups (added 2026-10-26), preview only, not a print file.
 // view = "section": cross section at X = the button centre (btn = 0 KEY1, 1 RESET). Plunger at rest in its channel,
-//   tip 0.2 short of the switch, flange on the boss, outer face 0.5 inside the bottom face.
+//   2026-10-31: outer face flush with the bottom face, tip btn_gap (0.3) short of the switch, flange on the boss.
 // view = "outside": bottom edge of the closed handheld seen from below (dock side), plungers fitted.
 include <params.scad>
 include <lib.scad>
@@ -29,10 +29,20 @@ if (view == "section") {
     sec("darkkhaki") perfboard_dummy();
     sec("green") board();
     sec("dimgrey") switch_dummy();
-    translate([0, 0, 0.2]) sec("tomato") buttons_in_place();
+    sec("tomato") buttons_in_place();
 }
 if (view == "outside") {
     color("lightgrey") front_bezel();
     color("teal") back_shell();
     color("tomato") buttons_in_place();
+}
+// 2026-10-31: view = "xsection": cut at Z = btn_z (through the stem middle), horizontal = X, vertical = Y. Shows the flange on the boss.
+module xsec(c) color(c) linear_extrude(0.1) projection(cut = true) translate([0, 0, -btn_z])
+    intersection() { children(); translate([cx - 8, -10, btn_z - 0.5]) cube([16, by0 + 20, 1]); }
+if (view == "xsection") {
+    xsec("lightgrey") front_bezel();
+    xsec("teal") back_shell();
+    xsec("green") board();
+    xsec("dimgrey") switch_dummy();
+    xsec("tomato") buttons_in_place();
 }

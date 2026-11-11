@@ -58,13 +58,25 @@ module btn_channel(x) {
 }
 // plunger, local frame: Y = 0 is the outer face, Y = btn_len the tip, centred on X and Z. Same part for KEY1 and RESET.
 module btn_plunger() {
-    c = 0.3;   // chamfer on the outer face edges and the tip
+    c = 0.4;   // 2026-10-31b: 0.4 chamfer on the bed face edges (local -Z) and both ends, flange edges chamfered too
+    w = btn_pl[0]; t = btn_pl[1];
+    // stem: section chamfered on the two bed side edges, ends chamfered
     hull() {
-        translate([-btn_stem[0]/2 + c, 0, -btn_stem[1]/2]) cube([btn_stem[0] - 2*c, eps, btn_stem[1]]);
-        translate([-btn_stem[0]/2, c, -btn_stem[1]/2]) cube([btn_stem[0], btn_len - 2*c, btn_stem[1]]);
-        translate([-btn_stem[0]/2 + c, btn_len - eps, -btn_stem[1]/2]) cube([btn_stem[0] - 2*c, eps, btn_stem[1]]);
+        translate([-w/2 + c, 0, -t/2 + c]) cube([w - 2*c, btn_len, t - 2*c]);
+        translate([-w/2 + c, c, -t/2]) cube([w - 2*c, btn_len - 2*c, t]);
+        translate([-w/2, c, -t/2 + c]) cube([w, btn_len - 2*c, t - c]);
     }
-    translate([-btn_flange[0]/2, btn_fl_y, -btn_stem[1]/2]) cube([btn_flange[0], btn_flange[1], btn_stem[1]]);
+    // tip pad: broader and taller than the stem, grows up from the bed face only (prints flat, no supports)
+    hull() {
+        translate([-btn_pad[0]/2 + c, btn_len - btn_pad[1], -t/2]) cube([btn_pad[0] - 2*c, btn_pad[1] - c, t + btn_pad[2]]);
+        translate([-btn_pad[0]/2, btn_len - btn_pad[1], -t/2 + c]) cube([btn_pad[0], btn_pad[1] - c, t + btn_pad[2] - c]);
+        translate([-btn_pad[0]/2 + c, btn_len - btn_pad[1], -t/2 + c]) cube([btn_pad[0] - 2*c, btn_pad[1], t + btn_pad[2] - 2*c]);
+    }
+    // flange, same depth as the stem, bed edges and side edges chamfered
+    hull() {
+        translate([-btn_flange[0]/2 + c, btn_fl_y, -t/2]) cube([btn_flange[0] - 2*c, btn_flange[1], t]);
+        translate([-btn_flange[0]/2, btn_fl_y, -t/2 + c]) cube([btn_flange[0], btn_flange[1], t - c]);
+    }
 }
 
 // cuts shared by the front bezel and the back shell (anything that straddles the seam)
