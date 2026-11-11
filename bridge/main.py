@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from bridge.config import load_local, load_public
+from bridge.config import load_local, load_public, refuse_secret_environment
 from bridge.files import ConfigError, atomic_write, read_secret, require_mode_600
 from bridge.ha import HaClient
 from bridge.identity import read_host_identity
@@ -29,6 +29,7 @@ class App:
 
 
 def boot(local_path, public_path, machine_id_path="/etc/machine-id"):
+    refuse_secret_environment()
     local = load_local(local_path)
     policy = load_public(public_path)
     require_mode_600(local["ha_token_file"], "HA token file")
@@ -92,6 +93,11 @@ def serve(app):
 
 
 def main(argv):
+    try:
+        refuse_secret_environment()
+    except ConfigError as exc:
+        print("ERROR %s" % exc)
+        return 2
     if len(argv) != 2:
         print("usage: python -m bridge LOCAL_CONFIG PUBLIC_CONFIG")
         return 2

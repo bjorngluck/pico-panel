@@ -47,13 +47,30 @@ Only the owner is in the `docker` group. No other login user is in that group.
 2. Copy `bridge/local.example.json` to `local/bridge.json`. Set `ha_url` to the LAN `wss://` address of Home Assistant. Set `ha_ca` only when you pin a CA. Point the secret paths at the files below.
 3. Create `local/ha_token`, `local/panel.keys` and `local/tls.key`. On the host, `chown 10001:10001` and `chmod 600` those files. `local/panel.keys` is one `PHPK1.<panel_id>.<64 hex>` line per panel. Put the certificate chain in `local/tls.pem`.
 4. Mint a bench certificate only for a test host: `scripts/make_bench_ca.sh bridge.example.invalid`. Do not use that CA for a real panel.
-5. From `bridge/deploy`, publish the single LAN port and start:
+5. On the bridge host, from a checkout of this repo:
 
 ```
-BRIDGE_LAN_IP=192.0.2.20 docker compose up -d --build
+cd /home/user/pico-panel
+mkdir -p local
+cp bridge/local.example.json local/bridge.json
+touch local/ha_token local/panel.keys local/tls.key local/tls.pem
+chown 10001:10001 local/ha_token local/panel.keys local/tls.key
+chmod 600 local/ha_token local/panel.keys local/tls.key
+cp bridge/deploy/.env.example bridge/deploy/.env
+# edit bridge/deploy/.env
+cd bridge/deploy
+docker compose config
+docker compose up -d --build
+docker compose ps
+docker compose logs --tail 50 bridge
+docker compose down
 ```
 
-`192.0.2.20` is a documentation address. Use the host's LAN address. The container runs as uid 10001, with a read-only root filesystem, `cap_drop: ALL`, and `no-new-privileges`. The token, panel keys and TLS key are Compose file secrets mounted read-only. They are not image layers and they are not `environment:`. Counter state is the named volume `bridge_counters`.
+Write the HA token, the panel keys and the TLS key into `local/ha_token`, `local/panel.keys` and `local/tls.key`, and the certificate chain into `local/tls.pem`, before `chown`. `chown 10001:10001` and `chmod 600` apply to those first three files (`local/tls.key` included). Edit `bridge/deploy/.env` and set `BRIDGE_LAN_IP` to the host LAN address. `192.0.2.20` is a documentation address. `BRIDGE_PORT` is the published host port. The container port stays 8443. `docker compose config` is the check. `docker compose down` stops the bridge.
+
+`.env` is read by Compose and is for non-secret settings only, because env values show in `docker inspect`, `/proc/PID/environ` and crash dumps, and the bridge refuses to start if a secret arrives that way.
+
+The container runs as uid 10001, with a read-only root filesystem, `cap_drop: ALL`, and `no-new-privileges`. The token, panel keys and TLS key are Compose file secrets mounted read-only. They are not image layers and they are not `environment:`. Counter state is the named volume `bridge_counters`.
 
 `bridge/deploy/egress.nft` is an example that allows outbound TCP 443 only to the HA address and the PiHerder address. Replace `192.0.2.10` and `192.0.2.11` from the local config before loading it.
 

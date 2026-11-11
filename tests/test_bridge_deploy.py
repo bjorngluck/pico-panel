@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import json
+import re
+import subprocess
 from pathlib import Path
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = ROOT / "bridge" / "deploy" / "compose.yaml"
 DOCKERFILE = ROOT / "bridge" / "Dockerfile"
 DEPLOY = ROOT / "bridge" / "deploy"
+_SECRET_NAMES = ("ha_token", "panel_keys", "tls_key", "tls_cert")
 
 
 def _body(path):
@@ -27,7 +33,7 @@ def test_compose_lockdown():
     assert "- ALL" in text
     assert "cap_add:" not in text
     assert "no-new-privileges:true" in text
-    assert text.count("${BRIDGE_LAN_IP}:8443:8443") == 1
+    assert text.count("${BRIDGE_LAN_IP}:${BRIDGE_PORT:-8443}:8443") == 1
     assert "environment:" not in text
     assert "privileged:" not in text
     assert "network_mode:" not in text
@@ -46,6 +52,105 @@ def test_compose_lockdown():
     volumes = text.split("volumes:", 1)[1]
     assert "bridge_counters:" in volumes
     assert volumes.count("bridge_counters") >= 1
+
+
+def _environment_text(env):
+    if env is None:
+        return ""
+    return json.dumps(env)
+
+
+def test_compose_parses_hardening_and_environment_has_no_secrets():
+    data = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
+    bridge = data["services"]["bridge"]
+    assert bridge["user"] == "10001:10001"
+    assert bridge["read_only"] is True
+    assert bridge["cap_drop"] == ["ALL"]
+    assert "no-new-privileges:true" in bridge["security_opt"]
+    assert bridge["ports"] == ["${BRIDGE_LAN_IP}:${BRIDGE_PORT:-8443}:8443"]
+    assert bridge["ports"][0].endswith(":8443")
+    assert bridge["env_file"] == [{"path": ".env", "required": False}]
+    binds = [item for item in bridge["volumes"] if isinstance(item, dict)]
+    assert any(
+        item.get("type") == "bind"
+        and item.get("source") == "../../local/bridge.json"
+        and item.get("target") == "/etc/bridge/local.json"
+        and item.get("read_only") is True
+        for item in binds
+    )
+    sources = []
+    for item in bridge["secrets"]:
+        sources.append(item["source"] if isinstance(item, dict) else item)
+    for name in _SECRET_NAMES:
+        assert name in sources
+        assert name in data["secrets"]
+    for item in bridge["secrets"]:
+        if item["source"] in ("ha_token", "panel_keys", "tls_key"):
+            assert item["mode"] == 0o600
+            assert item["uid"] == "10001"
+    blob = _environment_text(bridge.get("environment")).lower()
+    for name in _SECRET_NAMES:
+        assert name not in blob
+    assert re.search(r"token|secret|key|password", blob) is None
+
+
+def test_dotenv_example_is_tracked_and_has_no_secrets():
+    rel_example = "bridge/deploy/.env.example"
+    rel_env = "bridge/deploy/.env"
+    listed = subprocess.check_output(
+        ["git", "ls-files", "--", rel_example],
+        cwd=ROOT,
+        text=True,
+    ).strip()
+    assert listed == rel_example
+    ignored = subprocess.run(
+        ["git", "check-ignore", "-q", "--", rel_env],
+        cwd=ROOT,
+    )
+    assert ignored.returncode == 0
+    not_ignored = subprocess.run(
+        ["git", "check-ignore", "-q", "--", rel_example],
+        cwd=ROOT,
+    )
+    assert not_ignored.returncode == 1
+    assert "bridge/deploy/.env" in (ROOT / ".gitignore").read_text(encoding="utf-8")
+    example = (DEPLOY / ".env.example").read_text(encoding="utf-8")
+    assert "BRIDGE_LAN_IP=192.0.2.20" in example
+    assert "BRIDGE_PORT=8443" in example
+    assert "BRIDGE_LOG_LEVEL" not in example
+    for line in example.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        code = stripped.split("#", 1)[0]
+        assert re.search(r"token|secret|key|password", code, re.IGNORECASE) is None
+
+
+def test_readme_deploy_sequence():
+    text = (ROOT / "bridge" / "README.md").read_text(encoding="utf-8")
+    for line in (
+        "cd /home/user/pico-panel",
+        "mkdir -p local",
+        "cp bridge/local.example.json local/bridge.json",
+        "touch local/ha_token local/panel.keys local/tls.key local/tls.pem",
+        "chown 10001:10001 local/ha_token local/panel.keys local/tls.key",
+        "chmod 600 local/ha_token local/panel.keys local/tls.key",
+        "cp bridge/deploy/.env.example bridge/deploy/.env",
+        "cd bridge/deploy",
+        "docker compose config",
+        "docker compose up -d --build",
+        "docker compose ps",
+        "docker compose logs --tail 50 bridge",
+        "docker compose down",
+    ):
+        assert line in text
+    assert ".env` is read by Compose and is for non-secret settings only" in text
+    assert "docker inspect" in text
+    assert "/proc/PID/environ" in text
+    assert "crash dumps" in text
+    assert "the bridge refuses to start if a secret arrives that way" in text
+    assert "\u2014" not in text
+    assert "\u2013" not in text
 
 
 def test_dockerfile_digest_and_user():

@@ -10,8 +10,11 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    env_file:
+      - path: .env
+        required: false
     ports:
-      - "${BRIDGE_LAN_IP}:8443:8443"
+      - "${BRIDGE_LAN_IP}:${BRIDGE_PORT:-8443}:8443"
     volumes:
       - bridge_counters:/var/lib/bridge
       - /etc/machine-id:/etc/machine-id:ro
