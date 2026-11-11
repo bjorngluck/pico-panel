@@ -13,10 +13,11 @@ from bridge.config import (
     load_public,
     load_public_data,
     parse_ha_url,
+    refuse_secret_environment,
 )
 from bridge.files import ConfigError
 from bridge.identity import read_host_identity
-from bridge.main import boot
+from bridge.main import boot, main
 from tests.bridge_lab import local_paths, public_example, write_local, write_mode, write_public
 
 
@@ -207,3 +208,58 @@ def test_machine_id_present_missing_and_empty(tmp_path):
         boot(str(local), str(public), machine_id_path=str(tmp_path / "absent"))
     with pytest.raises(ConfigError, match="empty"):
         boot(str(local), str(public), machine_id_path=str(empty))
+
+
+_SENTINEL = "sentinel-value-9f3c2a"
+
+
+@pytest.mark.parametrize("name", ["HA_TOKEN", "BRIDGE_TLS_KEY", "PANEL_KEYS", "ha_token"])
+def test_secret_env_refuses_start(monkeypatch, capsys, name):
+    monkeypatch.setenv(name, _SENTINEL)
+    with pytest.raises(ConfigError, match=name) as caught:
+        refuse_secret_environment()
+    assert _SENTINEL not in str(caught.value)
+    with pytest.raises(ConfigError, match=name) as caught_boot:
+        boot("/no/local.json", "/no/public.json")
+    assert _SENTINEL not in str(caught_boot.value)
+    code = main(["/no/local.json", "/no/public.json"])
+    assert code != 0
+    captured = capsys.readouterr()
+    assert _SENTINEL not in captured.out
+    assert _SENTINEL not in captured.err
+    assert name in captured.out
+    assert "refused secret in the environment" in captured.out
+
+
+def test_empty_secret_env_is_still_refused_and_value_is_absent():
+    with pytest.raises(ConfigError, match="HA_TOKEN") as caught:
+        refuse_secret_environment({"HA_TOKEN": ""})
+    assert str(caught.value) == "refused secret in the environment: HA_TOKEN"
+    with pytest.raises(ConfigError) as caught_many:
+        refuse_secret_environment(
+            {"PANEL_KEYS": "one-value", "ha_token": "other-value"}
+        )
+    message = str(caught_many.value)
+    assert message == "refused secret in the environment: ha_token, PANEL_KEYS"
+    assert "one-value" not in message
+    assert "other-value" not in message
+
+
+def test_allowed_and_unrelated_env_names_do_not_refuse(monkeypatch, capsys):
+    env = {
+        "BRIDGE_LAN_IP": "192.0.2.20",
+        "BRIDGE_PORT": "8443",
+        "bridge_log_level": "INFO",
+        "PATH": "/opt/keyring/bin",
+        "HOME": "/home/user",
+    }
+    refuse_secret_environment(env)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    code = main(["/no/local.json", "/no/public.json"])
+    assert code != 0
+    captured = capsys.readouterr()
+    text = captured.out + captured.err
+    assert "refused secret" not in text
+    assert "192.0.2.20" not in text
+    assert "/opt/keyring/bin" not in text

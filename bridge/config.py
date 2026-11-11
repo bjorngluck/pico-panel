@@ -8,6 +8,7 @@ The HA URL, token path and TLS paths live only in the local file.
 from __future__ import annotations
 
 import json
+import os
 from urllib.parse import urlsplit
 
 from bridge.files import ConfigError
@@ -30,6 +31,31 @@ SENSITIVE_TOKENS = frozenset(
 )
 ALLOWED_SERVICES = frozenset({"light.toggle", "light.turn_on"})
 ACTION_KEYS = frozenset({"service", "target", "brightness"})
+
+# Host settings. Not secret material. The process does not read a log level.
+ALLOWED_ENV_NAMES = frozenset({"BRIDGE_LAN_IP", "BRIDGE_PORT", "BRIDGE_LOG_LEVEL"})
+_SECRET_ENV_PREFIXES = ("BRIDGE_", "HA_", "PANEL_", "TLS_")
+_SECRET_ENV_MARKERS = ("TOKEN", "SECRET", "KEY", "PASSWORD", "PANEL_KEYS")
+
+
+def refuse_secret_environment(environ=None):
+    """Refuse secret-bearing environment variables at startup.
+
+    The error names the variable. It never includes the value.
+    """
+    env = os.environ if environ is None else environ
+    found = []
+    for name in env:
+        upper = name.upper()
+        if upper in ALLOWED_ENV_NAMES:
+            continue
+        if not upper.startswith(_SECRET_ENV_PREFIXES):
+            continue
+        if any(marker in upper for marker in _SECRET_ENV_MARKERS):
+            found.append(name)
+    if found:
+        found.sort(key=str.upper)
+        raise ConfigError("refused secret in the environment: %s" % ", ".join(found))
 
 
 def _tokens(text):

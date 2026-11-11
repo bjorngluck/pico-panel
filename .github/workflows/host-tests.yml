@@ -16,6 +16,6 @@ jobs:
         with:
           python-version: "3.12"
       - name: install pytest
-        run: python -m pip install pytest
+        run: python -m pip install pytest pyyaml
       - name: host tests
         run: python -m pytest tests

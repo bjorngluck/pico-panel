@@ -5,6 +5,7 @@ __pycache__/
 *.uf2
 build.local.*
 *.env
+bridge/deploy/.env
 *.pem
 *.key
 *.der
