@@ -96,6 +96,8 @@ Charge the cell until the board charge LED is off. Copy `site.local` and `batter
 
 The backlight stays at 20 percent. One strip is redrawn each minute, and the LED blinks once per log line. Wi-Fi is kept joined. A missing gauge is `null` in the line.
 
+The strip shows uptime (h:mm), Wi-Fi status and RSSI, and gauge voltage and percent, or `gauge n/a`.
+
 ```sh
 mpremote cp site.local :site.local
 mpremote cp tests/bench/site_config.py :

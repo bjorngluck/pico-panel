@@ -1,10 +1,11 @@
 """Cell runtime with USB unplugged. Run this file as main.py.
 
 One JSON line per minute goes to /log_battery.jsonl. The backlight stays at
-20 percent. One 480x40 strip is redrawn each minute so the panel shows a
-live tile. Wi-Fi comes from site.local (name and passphrase only) and is
-rejoined if it drops. The gauge reading is included when the MAX17048
-answers, otherwise null. No HA token is read.
+20 percent. One 480x40 strip is redrawn each minute. It shows uptime (h:mm),
+Wi-Fi status and RSSI, and the gauge voltage and percent. A missing or
+failed gauge shows gauge n/a. Wi-Fi comes from site.local (name and
+passphrase only) and is rejoined if it drops. The gauge reading is included
+when the MAX17048 answers, otherwise null. No HA token is read.
 
 Ctrl-C prints INFO stopped, flushes and closes the log, and returns to the REPL.
 The last line's uptime_s is the runtime once the screen has died.
@@ -21,7 +22,10 @@ import site_config
 LOG_PATH = "/log_battery.jsonl"
 INTERVAL_MS = 60 * 1000
 DUTY_PCT = 20
-TILE = 8
+TEXT_X = 2
+TEXT_Y = (2, 20)
+TEXT_SCALE = 2
+_BLANK = bytes(256)
 
 
 def load_wifi(path="site.local"):
@@ -54,35 +58,160 @@ def read_gauge(i2c, now):
         return None
 
 
-def _block(buf, x, hi, lo, width):
+def _rows(*text):
+    return tuple(int(row, 2) for row in text)
+
+
+# 5x7 glyphs the backlight font does not include. Bit 4 is the left pixel.
+_EXTRA = {
+    ":": _rows("00000", "00100", "00100", "00000", "00100", "00100", "00000"),
+    ".": _rows("00000", "00000", "00000", "00000", "00000", "01100", "01100"),
+    "-": _rows("00000", "00000", "00000", "11111", "00000", "00000", "00000"),
+    "/": _rows("00001", "00001", "00010", "00100", "01000", "10000", "10000"),
+    "g": _rows("00000", "00000", "01111", "10001", "01111", "00001", "01110"),
+    "v": _rows("00000", "00000", "10001", "10001", "10001", "01010", "00100"),
+}
+
+
+def glyph_rows(ch):
+    rows = _EXTRA.get(ch)
+    if rows is None:
+        rows = backlight.FONT.get(ch)
+    if rows is None:
+        rows = backlight.FONT[" "]
+    return rows
+
+
+def _fmt_fixed(value, digits):
+    number = float(value)
+    sign = ""
+    if number < 0:
+        sign = "-"
+        number = -number
+    scale = 1
+    i = 0
+    while i < digits:
+        scale *= 10
+        i += 1
+    scaled = int(number * scale + 0.5)
+    whole = scaled // scale
+    if digits <= 0:
+        return sign + str(whole)
+    frac = scaled % scale
+    text = str(frac)
+    while len(text) < digits:
+        text = "0" + text
+    return "%s%d.%s" % (sign, whole, text)
+
+
+def uptime_text(uptime_s):
+    """Hours and minutes, truncated. h:mm."""
+    total = int(uptime_s)
+    if total < 0:
+        total = 0
+    hours = total // 3600
+    minutes = (total % 3600) // 60
+    return "%d:%02d" % (hours, minutes)
+
+
+def wifi_line(status, rssi):
+    """Link status integer and RSSI. The network name is not drawn."""
+    try:
+        text = "wifi %d" % int(status)
+    except (TypeError, ValueError):
+        text = "wifi na"
+    if rssi is None:
+        return text
+    try:
+        return text + " %d" % int(rssi)
+    except (TypeError, ValueError):
+        return text
+
+
+def gauge_line(reading):
+    """VCELL volts and SOC percent. Other gauge registers stay off the strip."""
+    if not isinstance(reading, dict):
+        return "gauge n/a"
+    try:
+        volts = _fmt_fixed(reading["vcell_v"], 2)
+        pct = _fmt_fixed(reading["soc_pct"], 1)
+    except Exception:
+        return "gauge n/a"
+    return volts + "v " + pct + "%"
+
+
+def status_lines(uptime_s, wifi_status, rssi, reading):
+    return (
+        uptime_text(uptime_s) + " " + wifi_line(wifi_status, rssi),
+        gauge_line(reading),
+    )
+
+
+def _clear(buf):
+    n = len(buf)
+    i = 0
+    step = len(_BLANK)
+    while i + step <= n:
+        buf[i:i + step] = _BLANK
+        i += step
+    while i < n:
+        buf[i] = 0
+        i += 1
+
+
+def _draw_char(buf, ch, x, y, width, scale):
+    rows = glyph_rows(ch)
     row = 0
-    while row < TILE:
+    limit_y = display_strip.STRIP_H
+    while row < 7:
+        bits = rows[row]
         col = 0
-        while col < TILE:
-            off = ((row * width) + x + col) * 2
-            buf[off] = hi
-            buf[off + 1] = lo
+        while col < 5:
+            if (bits >> (4 - col)) & 1:
+                sy = 0
+                while sy < scale:
+                    sx = 0
+                    py = y + row * scale + sy
+                    while sx < scale:
+                        px = x + col * scale + sx
+                        if px >= 0 and py >= 0 and px < width and py < limit_y:
+                            off = (py * width + px) * 2
+                            buf[off] = 0xFF
+                            buf[off + 1] = 0xFF
+                        sx += 1
+                    sy += 1
             col += 1
         row += 1
 
 
-def paint_tile(buf, step, width=None):
-    """Move an 8 px white block across the strip. One block per minute."""
+def _draw_text(buf, text, x, y, width, scale):
+    advance = 6 * scale
+    i = 0
+    while i < len(text):
+        if x >= width:
+            break
+        _draw_char(buf, text[i], x, y, width, scale)
+        x += advance
+        i += 1
+
+
+def paint_status(buf, uptime_s, wifi_status, rssi, reading, width=None):
+    """Clear the 480x40 strip and draw this minute's status."""
     if width is None:
         width = display_strip.WIDTH
-    span = width - TILE
-    if span < 1:
-        span = 1
-    x = (step * 16) % span
-    if step > 0:
-        prev = ((step - 1) * 16) % span
-        _block(buf, prev, 0, 0, width)
-    _block(buf, x, 0xFF, 0xFF, width)
+    _clear(buf)
+    lines = status_lines(uptime_s, wifi_status, rssi, reading)
+    i = 0
+    while i < len(lines):
+        _draw_text(buf, lines[i], TEXT_X, TEXT_Y[i], width, TEXT_SCALE)
+        i += 1
+    return lines
 
 
-def redraw_tile(spi, dc, cs, buf, step):
-    paint_tile(buf, step)
+def redraw_status(spi, dc, cs, buf, uptime_s, wifi_status, rssi, reading):
+    lines = paint_status(buf, uptime_s, wifi_status, rssi, reading)
     display_strip.blit_strip(spi, dc, cs, 0, buf)
+    return lines
 
 
 def prepare_panel(spi, dc, cs, rst, pwm, sleep_ms):
@@ -132,7 +261,7 @@ def run(wlan, cfg, log, ticks_ms, ticks_diff, sleep_ms, blink, redraw, gauge_rea
         log.flush()
         sync()
         blink()
-        redraw(n)
+        redraw(n, payload["uptime_s"], status, rssi, payload["gauge"])
         n += 1
         if limit is not None and n >= limit:
             break
@@ -179,8 +308,8 @@ def main():
     tp_cs.value(1)
     buf = bytearray(display_strip.STRIP_BYTES)
 
-    def redraw(step):
-        redraw_tile(spi, dc, cs, buf, step)
+    def redraw(_step, uptime_s, wifi_status, rssi, reading):
+        redraw_status(spi, dc, cs, buf, uptime_s, wifi_status, rssi, reading)
 
     i2c = I2C(1, sda=Pin(gauge.SDA), scl=Pin(gauge.SCL), freq=gauge.FREQ)
 
