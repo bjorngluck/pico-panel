@@ -10,9 +10,6 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    env_file:
-      - path: .env
-        required: false
     ports:
       - "${BRIDGE_LAN_IP}:${BRIDGE_PORT:-8443}:8443"
     volumes:
