@@ -213,7 +213,17 @@ def test_machine_id_present_missing_and_empty(tmp_path):
 _SENTINEL = "sentinel-value-9f3c2a"
 
 
-@pytest.mark.parametrize("name", ["HA_TOKEN", "BRIDGE_TLS_KEY", "PANEL_KEYS", "ha_token"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "HA_TOKEN",
+        "BRIDGE_TLS_KEY",
+        "PANEL_KEYS",
+        "ha_token",
+        "HASS_TOKEN",
+        "HOMEASSISTANT_TOKEN",
+    ],
+)
 def test_secret_env_refuses_start(monkeypatch, capsys, name):
     monkeypatch.setenv(name, _SENTINEL)
     with pytest.raises(ConfigError, match=name) as caught:
@@ -243,6 +253,17 @@ def test_empty_secret_env_is_still_refused_and_value_is_absent():
     assert message == "refused secret in the environment: ha_token, PANEL_KEYS"
     assert "one-value" not in message
     assert "other-value" not in message
+
+
+def test_gpg_key_does_not_refuse(monkeypatch, capsys):
+    monkeypatch.setenv("GPG_KEY", _SENTINEL)
+    refuse_secret_environment({"GPG_KEY": _SENTINEL})
+    code = main(["/no/local.json", "/no/public.json"])
+    assert code != 0
+    captured = capsys.readouterr()
+    text = captured.out + captured.err
+    assert "refused secret" not in text
+    assert _SENTINEL not in text
 
 
 def test_allowed_and_unrelated_env_names_do_not_refuse(monkeypatch, capsys):

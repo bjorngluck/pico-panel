@@ -45,17 +45,17 @@ Only the owner is in the `docker` group. No other login user is in that group.
 
 1. On the bridge host, for each login user, record `id` and `sudo -l` (see the checklist below).
 2. Copy `bridge/local.example.json` to `local/bridge.json`. Set `ha_url` to the LAN `wss://` address of Home Assistant. Set `ha_ca` only when you pin a CA. Point the secret paths at the files below.
-3. Create `local/ha_token`, `local/panel.keys` and `local/tls.key`. On the host, `chown 10001:10001` and `chmod 600` those files. `local/panel.keys` is one `PHPK1.<panel_id>.<64 hex>` line per panel. Put the certificate chain in `local/tls.pem`.
+3. Write `local/ha_token`, `local/panel.keys`, `local/tls.key` and `local/tls.pem`. Then `sudo chown 10001:10001` and `sudo chmod 600` those files. `local/panel.keys` is one `PHPK1.<panel_id>.<64 hex>` line per panel.
 4. Mint a bench certificate only for a test host: `scripts/make_bench_ca.sh bridge.example.invalid`. Do not use that CA for a real panel.
 5. On the bridge host, from a checkout of this repo:
 
 ```
-cd /home/user/pico-panel
 mkdir -p local
 cp bridge/local.example.json local/bridge.json
-touch local/ha_token local/panel.keys local/tls.key local/tls.pem
-chown 10001:10001 local/ha_token local/panel.keys local/tls.key
-chmod 600 local/ha_token local/panel.keys local/tls.key
+# Write the HA token, panel keys, TLS key, and certificate into
+# local/ha_token, local/panel.keys, local/tls.key, and local/tls.pem.
+sudo chown 10001:10001 local/ha_token local/panel.keys local/tls.key local/tls.pem
+sudo chmod 600 local/ha_token local/panel.keys local/tls.key local/tls.pem
 cp bridge/deploy/.env.example bridge/deploy/.env
 # edit bridge/deploy/.env
 cd bridge/deploy
@@ -63,12 +63,13 @@ docker compose config
 docker compose up -d --build
 docker compose ps
 docker compose logs --tail 50 bridge
-docker compose down
 ```
 
-Write the HA token, the panel keys and the TLS key into `local/ha_token`, `local/panel.keys` and `local/tls.key`, and the certificate chain into `local/tls.pem`, before `chown`. `chown 10001:10001` and `chmod 600` apply to those first three files (`local/tls.key` included). Edit `bridge/deploy/.env` and set `BRIDGE_LAN_IP` to the host LAN address. `192.0.2.20` is a documentation address. `BRIDGE_PORT` is the published host port. The container port stays 8443. `docker compose config` is the check. `docker compose down` stops the bridge.
+To stop: `docker compose down`
 
-`.env` is read by Compose and is for non-secret settings only, because env values show in `docker inspect`, `/proc/PID/environ` and crash dumps, and the bridge refuses to start if a secret arrives that way.
+Write the secret contents before `chown`. Edit `bridge/deploy/.env` and set `BRIDGE_LAN_IP` to the host LAN address. `192.0.2.20` is a documentation address. `BRIDGE_PORT` is the published host port. The container port stays 8443. `docker compose config` is the check.
+
+`.env` is only read by Compose for substitution and is never passed into the container. It is for non-secret settings only. Never put the HA token, panel keys or TLS key in it. The bridge refuses to start if a secret is set in the process environment.
 
 The container runs as uid 10001, with a read-only root filesystem, `cap_drop: ALL`, and `no-new-privileges`. The token, panel keys and TLS key are Compose file secrets mounted read-only. They are not image layers and they are not `environment:`. Counter state is the named volume `bridge_counters`.
 

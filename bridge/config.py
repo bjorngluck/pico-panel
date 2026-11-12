@@ -34,7 +34,14 @@ ACTION_KEYS = frozenset({"service", "target", "brightness"})
 
 # Host settings. Not secret material. The process does not read a log level.
 ALLOWED_ENV_NAMES = frozenset({"BRIDGE_LAN_IP", "BRIDGE_PORT", "BRIDGE_LOG_LEVEL"})
-_SECRET_ENV_PREFIXES = ("BRIDGE_", "HA_", "PANEL_", "TLS_")
+_SECRET_ENV_PREFIXES = (
+    "BRIDGE_",
+    "HA_",
+    "HASS_",
+    "HOMEASSISTANT_",
+    "PANEL_",
+    "TLS_",
+)
 _SECRET_ENV_MARKERS = ("TOKEN", "SECRET", "KEY", "PASSWORD", "PANEL_KEYS")
 
 
