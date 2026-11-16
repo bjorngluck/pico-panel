@@ -1,0 +1,133 @@
+"""XPT2046 tap: pressure gate, debounce, and a calibration file."""
+
+import json
+
+from firmware import config
+
+
+def default_coeff():
+    """12-bit raw span onto the 480x320 panel."""
+    return (
+        config.SCREEN_W / config.RAW_FULL,
+        0.0,
+        0.0,
+        0.0,
+        config.SCREEN_H / config.RAW_FULL,
+        0.0,
+    )
+
+
+def load_cal(path=None, opener=open):
+    """Read local/touch_cal. A missing or unusable file returns the default."""
+    if path is None:
+        path = config.TOUCH_CAL_PATH
+    try:
+        handle = opener(path, "r")
+    except OSError:
+        return default_coeff()
+    try:
+        text = handle.read()
+    finally:
+        handle.close()
+    try:
+        payload = json.loads(text)
+    except (ValueError, TypeError):
+        return default_coeff()
+    coeff = None
+    if isinstance(payload, dict):
+        coeff = payload.get("coeff")
+    if not isinstance(coeff, (list, tuple)) or len(coeff) != 6:
+        return default_coeff()
+    try:
+        return tuple(float(item) for item in coeff)
+    except (TypeError, ValueError):
+        return default_coeff()
+
+
+def map_point(coeff, raw_x, raw_y):
+    a, b, c, d, e, f = coeff
+    x = int(a * raw_x + b * raw_y + c)
+    y = int(d * raw_x + e * raw_y + f)
+    if x < 0:
+        x = 0
+    if y < 0:
+        y = 0
+    if x >= config.SCREEN_W:
+        x = config.SCREEN_W - 1
+    if y >= config.SCREEN_H:
+        y = config.SCREEN_H - 1
+    return x, y
+
+
+def above_pressure(z, z_min=None):
+    if z_min is None:
+        z_min = config.TOUCH_Z_MIN
+    if z is None:
+        return False
+    return z >= z_min
+
+
+class TouchPad:
+    """One tap after the press has stayed down for hold_ms. Repeats are ignored."""
+
+    def __init__(self, hold_ms=None, z_min=None):
+        if hold_ms is None:
+            hold_ms = config.TOUCH_DEBOUNCE_MS
+        if z_min is None:
+            z_min = config.TOUCH_Z_MIN
+        self.hold_ms = hold_ms
+        self.z_min = z_min
+        self._down = False
+        self._since = 0
+        self._fired = False
+
+    def feed(self, z, now_ms):
+        pressed = above_pressure(z, self.z_min)
+        if not pressed:
+            self._down = False
+            self._fired = False
+            return False
+        if not self._down:
+            self._down = True
+            self._since = now_ms
+            return False
+        if self._fired:
+            return False
+        if now_ms - self._since < self.hold_ms:
+            return False
+        self._fired = True
+        return True
+
+
+def read_axis(spi, cs, cmd):
+    """Command plus the 2-byte XPT2046 response. None when the read is short."""
+    cs.value(0)
+    tx = bytearray(3)
+    tx[0] = cmd
+    if hasattr(spi, "write_readinto"):
+        rx = bytearray(3)
+        spi.write_readinto(tx, rx)
+        hi = rx[1]
+        lo = rx[2]
+    else:
+        spi.write(bytearray([cmd]))
+        data = spi.read(2, 0x00)
+        if data is None or len(data) < 2:
+            cs.value(1)
+            return None
+        hi = data[0]
+        lo = data[1]
+    cs.value(1)
+    return ((hi << 8) | lo) >> 3
+
+
+def read_point(spi, cs):
+    """(x, y, z) when pressure is at the threshold, else None."""
+    z = read_axis(spi, cs, config.TOUCH_CMD_Z)
+    if not above_pressure(z):
+        return None
+    x = read_axis(spi, cs, config.TOUCH_CMD_X)
+    y = read_axis(spi, cs, config.TOUCH_CMD_Y)
+    if x is None or y is None:
+        return None
+    return x, y, z

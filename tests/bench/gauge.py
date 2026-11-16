@@ -12,6 +12,9 @@ current and CRATE). Each JSON line is also appended to /log_gauge.jsonl.
 Ctrl-C prints INFO stopped, closes that file, and returns to the REPL.
 
 VCELL is 78.125 uV/LSB. SOC is 1/256 percent. CRATE is 0.208 %/h, signed.
+
+VoltageGuard keeps the last window of cell readings from the sample tick.
+Thresholds are supplied by the caller (firmware.config on the panel).
 """
 
 import json
@@ -98,6 +101,87 @@ def read_sample(i2c, ticks_ms, place):
         "version": decode_version(r_hi, r_lo),
         "ticks_ms": ticks_ms,
     }
+
+
+def read_vcell(i2c):
+    """Cell volts from VCELL only. One register read."""
+    hi, lo = read_pair(i2c, REG_VCELL)
+    return decode_vcell_uv(hi, lo) / 1000000.0
+
+
+class GuardOutcome:
+    def __init__(self, warning, chirp, shutdown):
+        self.warning = warning
+        self.chirp = chirp
+        self.shutdown = shutdown
+
+
+def _window_ok(values, limit, low):
+    index = 0
+    while index < len(values):
+        value = values[index]
+        if low:
+            if value > limit:
+                return False
+        elif value < limit:
+            return False
+        index += 1
+    return True
+
+
+class VoltageGuard:
+    """Last `window` voltages. Warn, clear, and shutdown look at that whole window."""
+
+    def __init__(self, warn_v, clear_v, shutdown_v, window):
+        self.warn_v = warn_v
+        self.clear_v = clear_v
+        self.shutdown_v = shutdown_v
+        self.window = window
+        self.readings = []
+        self.warning = False
+
+    def push(self, volts):
+        self.readings.append(volts)
+        extra = len(self.readings) - self.window
+        if extra > 0:
+            del self.readings[0:extra]
+        chirp = False
+        shutdown = False
+        if len(self.readings) >= self.window:
+            window = self.readings[-self.window:]
+            if _window_ok(window, self.shutdown_v, True):
+                shutdown = True
+            elif _window_ok(window, self.warn_v, True):
+                if not self.warning:
+                    self.warning = True
+                    chirp = True
+            elif self.warning and _window_ok(window, self.clear_v, False):
+                self.warning = False
+        return GuardOutcome(self.warning, chirp, shutdown)
+
+
+def shutdown_cell(log_write, draw_empty, backlight_off, wlan, deepsleep, sleep_ms, line):
+    """Log, full empty screen, backlight off, radio off, then deep sleep."""
+    log_write(line)
+    draw_empty()
+    backlight_off()
+    wlan.active(False)
+    deepsleep(sleep_ms)
+
+
+def boot_gate(board, read_v, wake_v, sleep_ms):
+    """After deep sleep, read voltage before anything else.
+
+    Below wake_v, sleep again. Display and Wi-Fi are the caller's job
+    and only run when this returns "boot".
+    """
+    if board.reset_cause() != board.DEEPSLEEP_RESET:
+        return "boot"
+    volts = read_v()
+    if volts is None or volts < wake_v:
+        board.deepsleep(sleep_ms)
+        return "sleep"
+    return "boot"
 
 
 def load_place(path=PLACE_PATH, opener=open):
