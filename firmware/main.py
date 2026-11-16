@@ -1,0 +1,208 @@
+"""Board entry for the base loop.
+
+After a deep-sleep wake the cell voltage is read before the display or the
+radio. The front buttons are not read here and start no boot action.
+"""
+
+import sys
+
+
+def install_path():
+    """Repo root and the bench folder, so the gauge module imports on device."""
+    here = __file__.replace("\\", "/")
+    marker = "/firmware/main.py"
+    if here.endswith(marker):
+        root = here[: -len(marker)]
+    elif here.endswith("firmware/main.py"):
+        root = here[: -len("firmware/main.py")].rstrip("/")
+    else:
+        root = ""
+    if not root:
+        root = "."
+    bench = root + "/tests/bench"
+    if bench not in sys.path:
+        sys.path.insert(0, bench)
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    return root
+
+
+def start_panel(machine, read_v, start_display, start_wifi):
+    """Voltage gate first. Display and Wi-Fi start only when the cell allows it."""
+    import gauge
+
+    from firmware import config
+
+    decision = gauge.boot_gate(
+        machine, read_v, config.VOLT_WAKE_V, config.VOLT_SLEEP_MS
+    )
+    if decision != "boot":
+        return decision
+    start_display()
+    start_wifi()
+    return "boot"
+
+
+def _on_device():
+    try:
+        import machine
+    except ImportError:
+        return False
+    return hasattr(machine, "Pin")
+
+
+def main():
+    install_path()
+    if not _on_device():
+        print("INFO host has no panel bus")
+        return 0
+    import machine
+
+    return _run_device(machine)
+
+
+def _run_device(machine):
+    from machine import ADC, I2C, Pin, PWM, SPI
+    import network
+    import time
+
+    import gauge
+
+    from firmware import config
+    from firmware.imu import init_imu, read_accel
+    from firmware.panel import draw_empty, draw_status, init_display
+    from firmware.runtime import run
+    from firmware.touch import load_cal, read_point
+
+    def read_v():
+        try:
+            bus = I2C(
+                1,
+                sda=Pin(config.I2C_SDA),
+                scl=Pin(config.I2C_SCL),
+                freq=config.I2C_FREQ,
+            )
+            return gauge.read_vcell(bus)
+        except Exception:
+            return None
+
+    started = {}
+
+    def start_display():
+        # Backlight defaults on. Drive it low before PWM takes the pin.
+        pin = Pin(config.BL_PIN, Pin.OUT)
+        pin.value(0)
+        pwm = PWM(Pin(config.BL_PIN))
+        pwm.freq(config.BL_FREQ_HZ)
+        pwm.duty_u16(0)
+        started["pwm"] = pwm
+        tp_cs = Pin(config.TOUCH_CS, Pin.OUT, value=1)
+        cs = Pin(config.SPI_LCD_CS, Pin.OUT, value=1)
+        dc = Pin(config.SPI_DC, Pin.OUT, value=1)
+        rst = Pin(config.SPI_RST, Pin.OUT, value=1)
+        spi = SPI(
+            1,
+            baudrate=config.SPI_BAUD,
+            sck=Pin(config.SPI_SCK),
+            mosi=Pin(config.SPI_MOSI),
+            miso=Pin(config.SPI_MISO),
+        )
+        init_display(spi, dc, cs, rst, time.sleep_ms)
+        tp_cs.value(1)
+        started["spi"] = spi
+        started["dc"] = dc
+        started["cs"] = cs
+        started["tp_cs"] = tp_cs
+
+    def start_wifi():
+        wlan = network.WLAN(network.STA_IF)
+        wlan.active(True)
+        started["wlan"] = wlan
+
+    decision = start_panel(machine, read_v, start_display, start_wifi)
+    if decision != "boot":
+        return 0
+
+    i2c = I2C(
+        1,
+        sda=Pin(config.I2C_SDA),
+        scl=Pin(config.I2C_SCL),
+        freq=config.I2C_FREQ,
+    )
+    try:
+        init_imu(i2c, time.sleep_ms)
+    except Exception:
+        pass
+    adc = ADC(Pin(config.LIGHT_PIN))
+    buzzer = Pin(config.BUZZER_PIN, Pin.OUT, value=0)
+    coeff = load_cal()
+    cache = {}
+
+    class Board:
+        def __init__(self):
+            self.wlan = started["wlan"]
+
+        def now(self):
+            return time.ticks_ms()
+
+        def ticks_diff(self, later, earlier):
+            return time.ticks_diff(later, earlier)
+
+        def sleep(self, ms):
+            time.sleep_ms(ms)
+
+        def read_light(self):
+            return adc.read_u16()
+
+        def read_gauge(self):
+            try:
+                return gauge.read_sample(i2c, time.ticks_ms(), "cell")
+            except Exception:
+                return None
+
+        def read_accel(self):
+            return read_accel(i2c)
+
+        def read_point(self):
+            try:
+                return read_point(started["spi"], started["tp_cs"])
+            except Exception:
+                return None
+
+        def set_duty(self, duty):
+            started["pwm"].duty_u16(duty)
+
+        def chirp(self):
+            buzzer.value(1)
+            time.sleep_ms(config.CHIRP_MS)
+            buzzer.value(0)
+
+        def write_log(self, line):
+            handle = open(config.LOG_PATH, "a")
+            try:
+                handle.write(line)
+                handle.flush()
+            finally:
+                handle.close()
+
+        def draw_empty(self):
+            draw_empty(
+                started["spi"], started["dc"], started["cs"], time.sleep_ms
+            )
+
+        def backlight_off(self):
+            started["pwm"].duty_u16(0)
+
+        def deepsleep(self, ms):
+            machine.deepsleep(ms)
+
+        def draw_status(self, changed, lines):
+            draw_status(
+                started["spi"], started["dc"], started["cs"], changed, lines, cache
+            )
+
+    try:
+        return run(Board(), coeff=coeff)
+    except KeyboardInterrupt:
+        print("INFO stopped")
+        return 0
