@@ -234,6 +234,74 @@ def test_cold_boot_does_not_read_the_gauge_first():
     assert chip.reads == 0
 
 
+def test_boot_gate_without_deepsleep_reset_uses_the_voltage_gate():
+    import types
+
+    board = types.ModuleType("machine")
+    sleeps = []
+
+    def reset_cause():
+        raise AssertionError("reset cause is not available")
+
+    def deepsleep(ms):
+        sleeps.append(ms)
+
+    board.reset_cause = reset_cause
+    board.deepsleep = deepsleep
+    assert getattr(board, "DEEPSLEEP_RESET", None) is None
+
+    low = gauge.boot_gate(board, lambda: 3.34, config.VOLT_WAKE_V, config.VOLT_SLEEP_MS)
+    assert low == "sleep"
+    assert sleeps == [config.VOLT_SLEEP_MS]
+
+    at = gauge.boot_gate(
+        board, lambda: config.VOLT_WAKE_V, config.VOLT_WAKE_V, config.VOLT_SLEEP_MS
+    )
+    assert at == "boot"
+    above = gauge.boot_gate(board, lambda: 3.36, config.VOLT_WAKE_V, config.VOLT_SLEEP_MS)
+    assert above == "boot"
+    assert sleeps == [config.VOLT_SLEEP_MS]
+
+
+def test_install_path_puts_bench_ahead_of_root():
+    from firmware.main import install_path
+
+    saved = list(sys.path)
+    try:
+        root = install_path()
+        bench = root + "/tests/bench"
+        sys.path[:] = [entry for entry in saved if entry not in (root, bench)]
+        sys.path.insert(0, root)
+        assert install_path() == root
+        assert sys.path[0] == bench
+        assert sys.path.index(bench) < sys.path.index(root)
+        assert install_path() == root
+        assert sys.path[0] == bench
+        assert sys.path.count(bench) == 1
+    finally:
+        sys.path[:] = saved
+
+
+def test_board_methods_do_not_call_their_own_names():
+    import ast
+
+    path = os.path.join(ROOT, "firmware", "main.py")
+    tree = ast.parse(open(path).read())
+    found = False
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ClassDef) or node.name != "Board":
+            continue
+        found = True
+        for method in node.body:
+            if not isinstance(method, ast.FunctionDef):
+                continue
+            for child in ast.walk(method):
+                if not isinstance(child, ast.Call) or not isinstance(child.func, ast.Name):
+                    continue
+                assert child.func.id != method.name
+    assert found
+
+
 def test_boot_files_do_not_arm_key1_or_reset():
     from tests.test_firmware_boot_pins import privileged_boot_branch
 

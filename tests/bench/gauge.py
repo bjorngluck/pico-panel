@@ -174,8 +174,12 @@ def boot_gate(board, read_v, wake_v, sleep_ms):
 
     Below wake_v, sleep again. Display and Wi-Fi are the caller's job
     and only run when this returns "boot".
+
+    rp2 has no DEEPSLEEP_RESET. When that constant is missing, every boot
+    is a possible wake and only the voltage gate runs.
     """
-    if board.reset_cause() != board.DEEPSLEEP_RESET:
+    deepsleep_reset = getattr(board, "DEEPSLEEP_RESET", None)
+    if deepsleep_reset is not None and board.reset_cause() != deepsleep_reset:
         return "boot"
     volts = read_v()
     if volts is None or volts < wake_v:
