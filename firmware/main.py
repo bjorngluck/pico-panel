@@ -8,7 +8,11 @@ import sys
 
 
 def install_path():
-    """Repo root and the bench folder, so the gauge module imports on device."""
+    """Repo root and the bench folder, so the gauge module imports on device.
+
+    tests/bench is inserted at index 0. A leftover gauge.py on the board
+    root then cannot shadow it.
+    """
     here = __file__.replace("\\", "/")
     marker = "/firmware/main.py"
     if here.endswith(marker):
@@ -20,10 +24,11 @@ def install_path():
     if not root:
         root = "."
     bench = root + "/tests/bench"
-    if bench not in sys.path:
-        sys.path.insert(0, bench)
     if root not in sys.path:
         sys.path.insert(0, root)
+    while bench in sys.path:
+        sys.path.remove(bench)
+    sys.path.insert(0, bench)
     return root
 
 
@@ -69,10 +74,11 @@ def _run_device(machine):
     import gauge
 
     from firmware import config
-    from firmware.imu import init_imu, read_accel
-    from firmware.panel import draw_empty, draw_status, init_display
+    from firmware.imu import init_imu, read_accel as read_imu
+    from firmware.panel import draw_empty as paint_empty
+    from firmware.panel import draw_status as paint_status, init_display
     from firmware.runtime import run
-    from firmware.touch import load_cal, read_point
+    from firmware.touch import load_cal, read_point as read_touch
 
     def read_v():
         try:
@@ -161,11 +167,11 @@ def _run_device(machine):
                 return None
 
         def read_accel(self):
-            return read_accel(i2c)
+            return read_imu(i2c)
 
         def read_point(self):
             try:
-                return read_point(started["spi"], started["tp_cs"])
+                return read_touch(started["spi"], started["tp_cs"])
             except Exception:
                 return None
 
@@ -186,7 +192,7 @@ def _run_device(machine):
                 handle.close()
 
         def draw_empty(self):
-            draw_empty(
+            paint_empty(
                 started["spi"], started["dc"], started["cs"], time.sleep_ms
             )
 
@@ -197,7 +203,7 @@ def _run_device(machine):
             machine.deepsleep(ms)
 
         def draw_status(self, changed, lines):
-            draw_status(
+            paint_status(
                 started["spi"], started["dc"], started["cs"], changed, lines, cache
             )
 
