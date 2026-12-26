@@ -1,6 +1,6 @@
 # Pico Panel: Requirements v1
 
-Status: draft for the maintainer. Working name "Pico Panel". Date: 2026-10-17 (rev 8: 5-way magnetic pogo, 2800 mAh cell pocket, phase 0 1N5822, polled pick-up wake, M2 inserts, RTC gate).
+Status: draft for the operator. Working name "Pico Panel". Date: 2026-10-17 (rev 8: 5-way magnetic pogo, 2800 mAh cell pocket, phase 0 1N5822, polled pick-up wake, M2 inserts, RTC gate).
 Supersedes `REQUIREMENTS_v0.md` (kept for history). Inputs: v0 section 13 (D1 to D10), `docs/HW_NOTES_v0.md`, `firmware/PLAN_v0.md`, `docs/THREAT_MODEL_v0.md`, and team decisions from the Pico Panel group on 2026-10-17. Where v0 section 13 and this file disagree, this file wins.
 Pin map and board facts: v0 sections 4 and 5 and `docs/HW_NOTES_v0.md` section 1.
 
@@ -206,7 +206,7 @@ Battery safety:
 - RTC is out of v1 unless phase 0 shows NTP over 3 s.
 - Later: LVGL UI if the spike fits, MQTT, OTA (pull only, signed, A/B), an IMU interrupt pin (needs a fly-wire, GP22 is SD chip select; v1 polls instead), alerts page, wall variant with tamper switch. The LM66100 replaces the phase 0 1N5822.
 
-## 10. Open questions for the maintainer
+## 10. Open questions for the operator
 
 1. One panel or several?
 2. How long must the handheld last off the dock? The fitted cell is 2800 mAh (about 11 h screen full, 22 h dimmed at 25 %, 41 h screen off with Wi-Fi up, estimates).

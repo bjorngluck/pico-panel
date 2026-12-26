@@ -6,7 +6,7 @@ body:
       value: |
         Security issues go to [SECURITY.md](https://github.com/bjorngluck/pico-panel/blob/main/SECURITY.md). Do not open a public issue for a vulnerability.
 
-        Strip secrets before you paste anything (Wi-Fi password, HA token, panel key, TLS key, real IPs and hostnames).
+        Strip secrets before you paste anything (Wi-Fi password, HA token, panel key, TLS key, real IPs, hostnames, and real entity names).
   - type: input
     id: version
     attributes:

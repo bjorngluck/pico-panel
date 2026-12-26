@@ -1,8 +1,8 @@
 # Pico Panel: Threat Model v0
 
-Status: draft for review, revision v0.3. Scope: `REQUIREMENTS_v0.md`, `REQUIREMENTS_v1.md` rev 6 (both 2026-10-17, neither modified by Security) and the vendor material under `research/`. Author: Panel Security. Date: 2026-10-17.
+Status: draft for review, revision v0.3. Scope: `REQUIREMENTS_v0.md`, `REQUIREMENTS_v1.md` rev 6 (both 2026-10-17, neither modified by Security) and the vendor downloads listed in `research/SOURCES.md`. Author: Panel Security. Date: 2026-10-17.
 
-Revision v0.1 (2026-10-17), decisions from the maintainer and the team:
+Revision v0.1 (2026-10-17), decisions from the operator and the team:
 - D1. The panel will control at least one lock, alarm, garage or cover. The bridge is mandatory for every build except the bench build.
 - D2. Primary build is a handheld that lifts out of a desk dock (battery fitted, pogo charging). Wall mounting is optional. Assume anyone near the panel can reach USB and BOOTSEL.
 - D3. PIN for sensitive actions: the panel only collects digits; the bridge holds the per-action PIN-required list, the hashed PIN, rate limit, lockout and attempt log (3g).
@@ -104,7 +104,7 @@ Placeholders used throughout: "the panel" (Pico 2 W on the eval board), "the doc
 | Remote attacker | none directly | Only via a compromised LAN device, the bridge host, or a leaked repo secret | Pivot |
 | Supply chain | TB5 | Malicious or broken package, vendor binary, compromised GitHub account | Code execution on the panel or the bridge |
 | Fleet operator path (PiHerder admin or token) | TB3/TB5 | Can run jobs and file operations on fleet hosts, possibly the bridge host | Reach bridge secrets if the bridge runs on a managed host (3i) |
-| The maintainer as developer | TB5 | Full | Benign; the most likely source of a secret or raw fixture in git |
+| The operator as developer | TB5 | Full | Benign; the most likely source of a secret or raw fixture in git |
 
 ## 2. STRIDE threats ranked by likelihood x impact
 
@@ -300,7 +300,7 @@ The existing `local/` entry in `.gitignore` covers `local/fixtures/`; no extra e
 
 Firmware provenance:
 - Use the official RPI_PICO2_W release from https://micropython.org/download/RPI_PICO2_W/ (v1.29.0 at time of writing). The download page lists no checksums or signatures, and the upstream `v1.29.0` git tag is unsigned (GitHub API reports `verification.reason: unsigned`). So: record the SHA-256 of every UF2 we flash in the repo, and for any custom build (LVGL, USB disabled, frozen modules) build from the pinned commit SHA in CI and publish the hash.
-- Do not use the Waveshare UF2 images in `research/code/.../00_UF2/`. `rp2-pcio2-20240809-v1.24.uf2` identifies as "MicroPython v1.24.0-preview.201.g269a0e0e1 on 2024-08-09; Raspberry Pi Pico2 with RP2350": a pre-release build, two years old, for the non-W Pico 2, with no CYW43 or WLAN strings, so no Wi-Fi at all. The other image is v1.16 from 2021 for RP2040. REQUIREMENTS line 93's fallback should be "build upstream from source", not "use the vendor image".
+- Do not use the Waveshare UF2 images in the vendor demo archive (`00_UF2/`; see `research/SOURCES.md`). `rp2-pcio2-20240809-v1.24.uf2` identifies as "MicroPython v1.24.0-preview.201.g269a0e0e1 on 2024-08-09; Raspberry Pi Pico2 with RP2350": a pre-release build, two years old, for the non-W Pico 2, with no CYW43 or WLAN strings, so no Wi-Fi at all. The other image is v1.16 from 2021 for RP2040. REQUIREMENTS line 93's fallback should be "build upstream from source", not "use the vendor image".
 - LVGL (REQUIREMENTS lines 111 to 116): only build from source at pinned commits of MicroPython and the binding. No community binaries.
 
 - Rev 4 (SEC-10, D10): we build our own firmware from a pinned upstream commit, which supersedes the official release for shipped images. There are two artefacts. CI builds the public, secret-free image (bench and generic) from the pinned commit and records its SHA-256. The dock UF2 is built only on the operator's laptop, from the same pinned commit and the same dependency lock file plus the local build file. Its hash is recorded locally only, never in git or CI. CI never receives the build file, PSK or CA pin, and fails if a `*.uf2` or build file is committed.
@@ -472,7 +472,7 @@ Dock UF2 (T33):
 Enrollment code (T30):
 - 10 min and single use are good. Missing: length and attempt limits. A 6 digit code with unlimited attempts falls to an online guesser within the window. Rules: at least 8 random digits from a CSPRNG; 3 wrong attempts void the code; the enrollment endpoint answers only while a code is live; one key per code; the code is never logged and is compared in constant time on the bridge.
 - Class: every code is issued as production or bench, and the bridge issues a key of that class only. A production code is used only on a dock or wall image (procedural; the bridge cannot verify the image).
-- Detection: every pairing raises a notification with panel id, class and source address. The operator confirms on the bridge that exactly one new key appeared; if the operator did not start that pairing, revoke it.
+- Detection: every pairing raises a notification with panel id, class and source address. The operator confirms on the bridge that exactly one new key appeared; if it was not the operator's, revoke it.
 - Pairing is the only key source, so a factory reset or lost key costs a re-pair, not a USB session.
 
 Bench keys (T31, T35):
@@ -501,7 +501,7 @@ Revision note: F5 assumed sensitive entities could stay off the panel. Decision 
 | F5 | line 184 | PIN or confirm "on the panel" is bypassable by anyone who controls the device, and any PIN stored on the device is readable. | "SEC-5: Sensitive entities (locks, alarm, garage, covers) are off the panel by default. If enabled, the PIN MUST be verified by the bridge, with rate limiting and lockout, and MUST NOT be stored on the device." |
 | F6 | line 182, line 246 (Phase 3) | Secret scanning is planned for Phase 3, before open sourcing. Secrets enter history in Phase 0. The repo is not initialised yet, so this is the cheapest moment. | "SEC-6: From the first commit: .gitignore per THREAT_MODEL 3d, gitleaks pre-commit hook, CI full-history gitleaks scan on every push. The repo MUST NOT be made public until a clean full-history scan." |
 | F7 | line 183 | The placeholder rule covers repo and docs only. Real `config.json`, screenshots, case photos and logs also leak hostnames, entity ids and room names. | "SEC-7: The no-real-names rule applies to config files, logs, screenshots, photos and issue attachments. Only `*.example.*` configs are committed." |
-| F8 | line 93 | Fallback to the Waveshare MicroPython image. The vendor image in `research/` is a v1.24.0 preview build from 2024 for the non-W Pico 2 with no Wi-Fi driver. | "SUP-1: Flash only official MicroPython releases or our own build from a pinned upstream commit. Record the SHA-256 of every UF2 flashed. Vendor binaries are not used." |
+| F8 | line 93 | Fallback to the Waveshare MicroPython image. The vendor image in the Waveshare demo archive is a v1.24.0 preview build from 2024 for the non-W Pico 2 with no Wi-Fi driver. | "SUP-1: Flash only official MicroPython releases or our own build from a pinned upstream commit. Record the SHA-256 of every UF2 flashed. Vendor binaries are not used." |
 | F9 | lines 111 to 116 | LVGL "community builds exist" invites unaudited binaries. | "SUP-2: Custom firmware (LVGL or other) is built in CI from pinned commits; no third-party binaries." |
 | F10 | lines 123, 126, 230 | No limit on incoming WebSocket frame size; the micropython-lib client allocates the full frame. Large attribute frames or a hostile peer crash the panel. | "SEC-8: The WebSocket client MUST reject frames larger than a configured maximum (start at 16 KB) before allocating, and reconnect with backoff. The bridge sends only the attributes a widget needs." |
 | F11 | line 129, line 180 | PiHerder token on the panel. Even `read` exposes fleet inventory; `jobs` lets a stolen panel start work on hosts. | "SEC-9: The panel MUST NOT hold PiHerder tokens. Fleet status comes via the bridge (or HA's PiHerder integration). Any PiHerder token lives on the bridge with `read` only, plus `jobs` and one `feature:*` scope only if a job trigger is approved, with expiry and the bridge host in the IP allow-list." |
@@ -582,7 +582,7 @@ Reviewed `REQUIREMENTS_v1.md` rev 6 and `firmware/PLAN_v0.md` rev 5 (2026-10-17,
 - FI2 Extra networks away from home: added, never replacing home, via KEY1 plus confirm, with a short capped list. A foreign network is transport only; pinned TLS still protects the bridge link. Demos use a demo mode (bench key class, fake entities, nothing sensitive).
 - FI3 Remote reach: no Tailscale client exists for MicroPython. Options: a travel router running Tailscale with an ACL to the bridge port only, or a Cloudflare tunnel switched on only for demos. A tunnel exposes the bridge publicly, so it needs Cloudflare Access with a per-panel mTLS client certificate as the primary check, an ingress IP allow-list as an extra layer only, a separate demo hostname routed to a demo allow-list with no sensitive entities and no PIN actions, the panel key still checked by the bridge, and the hostname kept out of the repo.
 
-## 5. Open questions only the maintainer can answer
+## 5. Open questions only the operator can answer
 
 Resolved in v0.1: sensitive entities are in scope, so the bridge is mandatory (D1). Placement: a handheld in a desk dock is primary, and wall mounting is optional (D2). Resolved in v0.2: the dock carries power and dock sense only, GP27 for dock sense and GP14 for the buzzer, tamper later (D14). The router and PIN questions are now in REQUIREMENTS_v1 as Q7 and Q8.
 
@@ -623,7 +623,7 @@ Still open:
 - Pico W and Pico 2 W TLS handshake benchmarks: https://github.com/raspberrypi/pico-examples/issues/411
 - gitleaks: https://github.com/gitleaks/gitleaks and https://github.com/gitleaks/gitleaks/blob/master/.pre-commit-hooks.yaml
 - PiHerder docs v1.10.0, pages "Operations / API tokens" and "Integrations / Home Assistant" (public docs site; URL left out here under the no-real-domains rule)
-- Local evidence: `research/code/Pico-Eval-Board-Code/python/00_UF2/*.uf2` (version strings), `research/code/Pico-Eval-Board-Code/python/09_SD_CARD/Mount/boot.py`, `research/wiki.html`, official `RPI_PICO2_W-20260824-v1.29.0.uf2` (payload size)
+- Local evidence: vendor demo archive UF2 version strings and SD mount notes (see `research/SOURCES.md`), Waveshare wiki, official `RPI_PICO2_W-20260824-v1.29.0.uf2` (payload size)
 - MicroPython rp2 hashlib configuration (no SHA-512): https://github.com/micropython/micropython/blob/master/ports/rp2/mpconfigport.h
 - micropython-lib hmac (no compare_digest): https://github.com/micropython/micropython-lib/blob/master/python-stdlib/hmac/hmac.py
 - Ed25519 timings on MicroPython, pure Python and native Monocypher module: https://github.com/varna9000/micropython-reticulum

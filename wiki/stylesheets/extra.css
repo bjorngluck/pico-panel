@@ -1,0 +1,170 @@
+/* Pico Panel docs, same brand accents as the Pi Reader wiki */
+:root {
+  --ph-red: #e60012;
+  --ph-red-dark: #c8102e;
+  --ph-green: #00a651;
+}
+
+.md-header__button.md-logo {
+  padding: 0.2rem;
+  margin-right: 0.2rem;
+}
+
+.md-header__button.md-logo img {
+  height: 2.1rem;
+  width: 2.1rem;
+  object-fit: contain;
+  border-radius: 0.25rem;
+}
+
+.md-nav__title .md-nav__button.md-logo img {
+  height: 2.4rem;
+  width: 2.4rem;
+  object-fit: contain;
+}
+
+.ph-hero-logo {
+  margin: 0.5rem 0 1.25rem;
+  text-align: center;
+  border: none;
+  background: transparent;
+}
+
+.ph-hero-logo img {
+  display: inline-block;
+  width: min(420px, 86vw);
+  height: auto;
+  max-height: 320px;
+  object-fit: contain;
+  border-radius: 0;
+  background: transparent;
+  filter: drop-shadow(0 2px 12px rgba(15, 23, 42, 0.1));
+}
+
+[data-md-color-scheme="slate"] .ph-hero-logo img {
+  filter: drop-shadow(0 2px 14px rgba(0, 0, 0, 0.4));
+}
+
+.ph-figure {
+  margin: 1.25rem 0;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: var(--md-code-bg-color);
+}
+
+.ph-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ph-figure figcaption {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.8rem;
+  color: var(--md-default-fg-color--light);
+  border-top: 1px solid var(--md-default-fg-color--lightest);
+}
+
+.md-typeset a img[alt="Buy me a coffee"] {
+  height: 50px;
+  width: auto;
+  max-width: 100%;
+}
+
+.ph-home-cta {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(13.5rem, 0.85fr);
+  gap: 1rem;
+  align-items: start;
+  margin: 0.25rem 0 1.25rem;
+}
+
+.ph-home-cta__demo,
+.ph-home-cta__actions {
+  min-width: 0;
+}
+
+.ph-home-cta__demo a {
+  overflow-wrap: anywhere;
+}
+
+.ph-home-cta__demo .admonition {
+  margin-top: 0;
+  height: 100%;
+}
+
+.ph-home-cta__actions {
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-left: 4px solid var(--ph-red);
+  border-radius: 0.35rem;
+  padding: 0.85rem 1rem 1rem;
+  background: var(--md-code-bg-color);
+}
+
+.ph-cta-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0.75rem 0 0;
+}
+
+.md-typeset a.ph-btn,
+.md-typeset a.ph-btn:hover,
+.md-typeset a.ph-btn:focus,
+.md-typeset a.ph-btn:active,
+.md-typeset a.ph-btn:visited,
+[data-md-color-scheme="slate"] .md-typeset a.ph-btn,
+[data-md-color-scheme="slate"] .md-typeset a.ph-btn:hover,
+[data-md-color-scheme="slate"] .md-typeset a.ph-btn:focus,
+[data-md-color-scheme="slate"] .md-typeset a.ph-btn:active,
+[data-md-color-scheme="slate"] .md-typeset a.ph-btn:visited {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 0.35rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+  color: #ffffff;
+}
+
+.ph-btn--star {
+  background: #111827;
+}
+
+.ph-btn--talk {
+  background: var(--ph-red);
+}
+
+.ph-btn--issue {
+  background: #9a3412;
+}
+
+.ph-btn img {
+  height: 1.25rem;
+  width: auto;
+  display: block;
+}
+
+@media screen and (max-width: 50em) {
+  .ph-hero-logo img {
+    width: min(220px, 70vw);
+    max-height: 180px;
+  }
+
+  .ph-home-cta {
+    grid-template-columns: 1fr;
+  }
+
+  .ph-home-cta__actions {
+    order: -1;
+  }
+
+  .ph-cta-buttons {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

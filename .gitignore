@@ -39,3 +39,7 @@ hardware/case/*.zip
 rssi_cell_out.json
 log_*.jsonl
 place.txt
+# MkDocs
+.venv/
+.venv-docs/
+site/

@@ -1,7 +1,7 @@
 # Pico Panel: Requirements and Ideation v0
 
 Status: draft for discussion. Working name "Pico Panel" (rename freely).
-Owner: the maintainer. Date: 2026-10-17.
+Owner: the operator. Date: 2026-10-17.
 
 ## 1. Vision
 
@@ -203,7 +203,7 @@ Case:
 - Ventilation is not a big concern, but keep the charger IC area clear.
 - Publish case as STEP plus STL in the repo, parametric source (OpenSCAD or FreeCAD) preferred for open source.
 
-## 10. Open questions for the maintainer
+## 10. Open questions for the operator
 
 1. Placement: one fixed wall panel, a handheld you carry around, or several panels?
 2. Which 6 to 8 entities matter most for the MVP home page?

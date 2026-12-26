@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/bjorngluck/pico-panel/discussions
     about: Questions, ideas, and setups.
   - name: Report a vulnerability
-    url: https://github.com/bjorngluck/pico-panel/blob/main/SECURITY.md
-    about: Do not open a public issue for a vulnerability. Use the security policy.
+    url: https://github.com/bjorngluck/pico-panel/security/advisories/new
+    about: Do not open a public issue for a vulnerability. Use private vulnerability reporting.
