@@ -1,0 +1,38 @@
+# Case and dock
+
+OpenSCAD source is in `hardware/case/` and `hardware/dock/`. Generated STLs and most PNGs stay out of git. The committed hero render is `hardware/case/png/dock_with_handheld.png`.
+
+<figure class="ph-figure" markdown>
+  ![Dock with handheld](../assets/dock_with_handheld.png)
+  <figcaption>Desk dock with the handheld seated.</figcaption>
+</figure>
+
+## Case v0
+
+Notes: [hardware/case/README.md](https://github.com/bjorngluck/pico-panel/blob/main/hardware/case/README.md).
+
+- Handheld, assembled: about 103.8 x 81.2 x 35.2 mm
+- Dock: about 110.8 x 72.0 x 51.1 mm, handheld at 65 degrees
+- Cell pocket under a 1.2 mm printed shelf. The pouch takes no screw load
+- Print PETG, 0.4 mm nozzle, supports off
+- Print `fit_coupon` first, then measure real parts
+
+```
+cd hardware/case
+./render.sh
+```
+
+`render.sh` needs OpenSCAD. On a headless box also use `xvfb-run`.
+
+## Desk dock (lite3)
+
+Notes: [hardware/dock/README.md](https://github.com/bjorngluck/pico-panel/blob/main/hardware/dock/README.md).
+
+The current dock direction keeps the original front, opens the skeleton behind, and uses a cable S-clamp with no cover.
+
+```
+cd hardware/dock
+./render_lite.sh
+```
+
+Dock 5 V comes in on the pogo (GND, 5V, NC, 5V, GND), through the reverse-block diode, into the board USB_5V net.

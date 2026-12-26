@@ -1,0 +1,39 @@
+# Protocol
+
+Source: [docs/ARCHITECTURE.md](https://github.com/bjorngluck/pico-panel/blob/main/docs/ARCHITECTURE.md).
+
+Transport: TLS, one JSON object per line, 1024 byte line cap both ways.
+
+## Call
+
+```
+{"panel_id": "...", "action_id": "...", "counter": N, "sig": hex(HMAC-SHA256(key, "panel_id|action_id|counter"))}
+```
+
+Bridge checks, in order:
+
+1. Fields are well typed (`counter` is an int, not a bool).
+2. `panel_id` has a key and a policy. An unknown panel returns `bad_sig`.
+3. Signature with `hmac.compare_digest`. Failure returns `bad_sig`.
+4. `action_id` is on that panel's action allow-list, else `unknown_action`.
+5. `counter` is above the last accepted counter for that panel, else `replay`.
+
+The last counter per panel is persisted with an atomic replace. A replay after a bridge restart is still refused.
+
+The panel retires a block of 64 counters on boot, so a crash between saves cannot reuse a counter. Below 3.4 V that write is skipped and calls return `blocked_low_battery`.
+
+## Subscribe
+
+```
+{"op": "subscribe", "panel_id": "...", "ids": [...], "sig": hex(HMAC-SHA256(key, "panel_id|subscribe|id1,id2,..."))}
+```
+
+The panel's id list is only a hint. The bridge filters it against that panel's read allow-list.
+
+Actions carry only an action id. The bridge resolves the id from its own config.
+
+## Pairing
+
+Pairing is not merged. Keys are provisioned by hand: `local/panel.keys` holds one `PHPK1.<panel_id>.<64 hex>` line per panel.
+
+The target pairing flow is in `docs/ARCHITECTURE.md` section 3. It is not live on `main`.

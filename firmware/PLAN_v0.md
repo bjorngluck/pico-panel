@@ -1,11 +1,11 @@
 # Pico Panel: Firmware Implementation Plan v0 (rev 7)
 
-Status: draft for Björn. Author: Panel Firmware Eng. Date: 2026-10-25, rev 7.
+Status: draft for the operator. Author: Panel Firmware Eng. Date: 2026-10-25, rev 7.
 Authority: `REQUIREMENTS_v1.md` (rev 8) wins. `REQUIREMENTS_v0.md` section 13 (D1 to D10) applies only where v1 is silent. Hardware facts: v0 sections 4 and 5, `docs/HW_NOTES_v0.md` (section 7 for dock and wake, rev 8). Security: `docs/THREAT_MODEL_v0.md` v0.2 incl. sections 4b and 4c (read only, not edited).
 Scope: phase 0 bring-up and the v1 MVP firmware, plus the phase 2 firmware items v1 already names. Items owned by another role are marked **HANDOFF** and not decided here.
 
 Citation shorthand:
-- `PY/` = `research/code/Pico-Eval-Board-Code/python/`, `C/` = `research/code/Pico-Eval-Board-Code/c/`
+- `PY/` = MicroPython demos in the Waveshare archive (see `research/SOURCES.md`), `C/` = Pico SDK demos in the same archive
 - `R1 n` = `REQUIREMENTS_v1.md` section n (`R1 BM` = its Build model subsection); `R0 n` = `REQUIREMENTS_v0.md` section n; `Dn` = R0 section 13 item n
 - `HW n` = `HW_NOTES_v0.md` section n; `TM n` = `THREAT_MODEL_v0.md` section n (`TM 4b Rn` = finding Rn in section 4b, `TM 4c Gn` = gap Gn in section 4c)
 
@@ -49,14 +49,14 @@ Kept from rev 3: hardened image (4.0), two-step provisioning with pairing (4.1),
 
 | Item | What it is | Used for this plan |
 | --- | --- | --- |
-| `research/wiki.html` | Saved Waveshare wiki page | Spec table only (ILI9488, 480x320, "SPI", IPS). Warns that upstream Pico 2 MicroPython may not be recognised. |
-| `research/Pico_Eval_Board_Spec001.jpg` | Dimension drawing | Case facts, **HANDOFF Panel Hardware** |
-| `research/Pico-Eval-Board_Guide202..206.jpg` | IDE, Thonny and UF2 copy screenshots | No firmware facts |
-| `research/code.zip` | Waveshare demo archive, 208 files | Matches the extracted tree except 4 audio files missing from the extracted copy (`c/07_PIO/PIO-I2S/lib/audio_data/audio_data.{c,h}`, `lib/audio_pio/{CMakeLists.txt,audio_pio.c}`). Audio is out of the MVP. |
-| `research/code/.../python/` | MicroPython demos 01 to 09 plus two UF2 images | Main source for pin map, display and touch facts |
-| `research/code/.../c/` | Pico SDK demos 01 to 08 | Second source for the LCD and touch driver |
+| Waveshare wiki (download; see `research/SOURCES.md`) | Vendor wiki page | Spec table only (ILI9488, 480x320, "SPI", IPS). Warns that upstream Pico 2 MicroPython may not be recognised. |
+| Waveshare dimension drawing (download; see `research/SOURCES.md`) | Dimension drawing | Case facts, **HANDOFF Panel Hardware** |
+| Waveshare getting-started screenshots (download; see `research/SOURCES.md`) | IDE, Thonny and UF2 copy screenshots | No firmware facts |
+| Waveshare demo archive (`Pico-Eval-Board-Code.zip`; see `research/SOURCES.md`) | Vendor demo archive | Download when needed. Audio is out of the MVP. |
+| Vendor MicroPython demos 01 to 09 plus two UF2 images | From the Waveshare archive | Main source for pin map, display and touch facts |
+| Vendor Pico SDK demos 01 to 08 | From the Waveshare archive | Second source for the LCD and touch driver |
 
-The schematic is not in `research/`; Panel Hardware has it under `hardware/src/`. Pins below are verified against demo code; schematic-only facts are cited to HW_NOTES.
+The schematic is not in this tree; Panel Hardware keeps local copies under `hardware/src/`. Pins below are verified against vendor demo code; schematic-only facts are cited to HW_NOTES.
 
 ---
 
@@ -448,9 +448,9 @@ The cell pouch's aluminium laminate sits about 5 mm behind the Pico 2 W antenna 
 
 ## 6. Phase F: open questions, conflicts and handoffs
 
-### 6.1 Questions for Björn
+### 6.1 Questions for the operator
 - **Q1. LCD clock:** is a slower but stable display clock fine if the bench lands on 18.75 MHz?
-- **Q2. Fixture realism:** can you share entity sizes (not contents), or keep a raw export only in `local/fixtures/`, so the committed placeholder matches reality?
+- **Q2. Fixture realism:** can the operator share entity sizes (not contents), or keep a raw export only in `local/fixtures/`, so the committed placeholder matches reality?
 - **Q3. MVP entities:** which 6 to 8 non-sensitive entities for phase 1? That fixes the attribute allowlist and frame cap. (Sensitive domains wait for the bridge PIN stack.)
 
 ### 6.2 Remaining conflicts (against R1 rev 4, HW_NOTES, THREAT_MODEL)

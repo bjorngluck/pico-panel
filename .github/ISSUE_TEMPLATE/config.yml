@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ask in Discussions
+    url: https://github.com/bjorngluck/pico-panel/discussions
+    about: Questions, ideas, and setups.
+  - name: Report a vulnerability
+    url: https://github.com/bjorngluck/pico-panel/security/advisories/new
+    about: Do not open a public issue for a vulnerability. Use private vulnerability reporting.

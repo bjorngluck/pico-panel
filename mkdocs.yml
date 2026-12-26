@@ -1,0 +1,178 @@
+# Pico Panel user + developer wiki
+# Build:  pip install -r requirements-docs.txt && mkdocs serve
+# Deploy: GitHub Actions to Pages
+# Workflow: .github/workflows/docs.yml · validate: mkdocs build --strict
+
+site_name: Pico Panel Docs
+site_description: Operator and developer documentation for the Pico Panel smart home touch controller.
+site_author: Björn Glück
+site_url: https://pico-panel-docs.hacknow.info/
+repo_url: https://github.com/bjorngluck/pico-panel
+repo_name: bjorngluck/pico-panel
+edit_uri: edit/main/wiki/
+docs_dir: wiki
+site_dir: site
+copyright: Copyright &copy; 2026 Björn Glück · MIT License
+
+theme:
+  name: material
+  custom_dir: wiki/overrides
+  logo: assets/dock_with_handheld.png
+  favicon: assets/dock_with_handheld.png
+  language: en
+  features:
+    - navigation.instant
+    - navigation.tracking
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.expand
+    - navigation.path
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - search.share
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+    - content.tooltips
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme)"
+      scheme: default
+      primary: red
+      accent: green
+      toggle:
+        icon: material/brightness-auto
+        name: System theme
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: red
+      accent: green
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: red
+      accent: green
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+  font:
+    text: Roboto
+    code: Roboto Mono
+  icon:
+    repo: fontawesome/brands/github
+    admonition:
+      note: material/information-outline
+      tip: material/lightbulb-outline
+      warning: material/alert-outline
+      danger: material/lightning-bolt
+      success: material/check-circle-outline
+
+extra_css:
+  - stylesheets/extra.css
+
+plugins:
+  - search:
+      lang: en
+  - tags
+  - minify:
+      minify_html: true
+
+markdown_extensions:
+  - abbr
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+      toc_depth: 3
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets:
+      base_path:
+        - .
+        - wiki
+      check_paths: true
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - pymdownx.keys
+  - pymdownx.caret
+  - pymdownx.mark
+  - pymdownx.tilde
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/bjorngluck/pico-panel
+      name: GitHub
+    - icon: fontawesome/solid/comments
+      link: https://github.com/bjorngluck/pico-panel/discussions
+      name: Discussions
+    - icon: fontawesome/solid/circle-question
+      link: https://github.com/bjorngluck/pico-panel/issues
+      name: Issues
+    - icon: fontawesome/solid/heart
+      link: https://github.com/sponsors/bjorngluck
+      name: GitHub Sponsors
+    - icon: simple/buymeacoffee
+      link: https://www.buymeacoffee.com/bjorngluck
+      name: Buy Me a Coffee
+  generator: false
+
+nav:
+  - Home: index.md
+  - Support the project: support.md
+  - Getting started:
+      - Overview: getting-started/index.md
+      - Requirements: getting-started/requirements.md
+      - Bridge setup: getting-started/bridge-setup.md
+      - Bench bring-up: getting-started/bench-bringup.md
+  - Hardware:
+      - Overview: hardware/index.md
+      - Bill of materials: hardware/bom.md
+      - Pins: hardware/pins.md
+      - Case and dock: hardware/case-and-dock.md
+      - Safety: hardware/safety.md
+  - Bridge:
+      - Overview: bridge/index.md
+      - Config and allow-list: bridge/config-and-allowlist.md
+      - TLS and secrets: bridge/tls-and-secrets.md
+      - Docker deploy: bridge/docker-deploy.md
+  - Firmware:
+      - Overview: firmware/index.md
+      - Status and roadmap: firmware/status-and-roadmap.md
+      - Protocol: firmware/protocol.md
+  - Security:
+      - Overview: security/index.md
+      - Threat model: security/threat-model.md
+      - Hardening: security/hardening.md
+  - Troubleshooting:
+      - Overview: troubleshooting/index.md
+      - Bridge: troubleshooting/bridge.md
+      - Hardware and bench: troubleshooting/hardware-and-bench.md
+  - Developers:
+      - Overview: developers/index.md
+      - Architecture: developers/architecture.md
+      - Testing: developers/testing.md
+      - Contributing docs: developers/contributing-docs.md

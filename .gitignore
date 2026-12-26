@@ -12,6 +12,9 @@ bridge/deploy/.env
 secrets*.json
 # third-party downloads (fetch from vendor, see research/SOURCES.md)
 research/code.zip
+research/code/
+research/wiki.html
+research/*.jpg
 hardware/src/*.pdf
 hardware/src/*.txt
 # old revisions
@@ -29,9 +32,14 @@ spikes/local/
 spikes/local/panel.key
 dumps/
 hardware/case/stl/
-hardware/case/png/
+hardware/case/png/*
+!hardware/case/png/dock_with_handheld.png
 hardware/case/MEASURED.md
 hardware/case/*.zip
 rssi_cell_out.json
 log_*.jsonl
 place.txt
+# MkDocs
+.venv/
+.venv-docs/
+site/
