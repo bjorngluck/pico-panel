@@ -25,7 +25,7 @@ Star the project, join the discussion, or open an issue.
 </div>
 
 <figure class="ph-hero-logo" markdown>
-  ![Pico Panel dock with handheld](assets/dock_with_handheld.png)
+  ![Pico Panel handheld seated in the desk dock, front three-quarter view](assets/dock_with_handheld.png)
 </figure>
 
 <p>
