@@ -8,6 +8,11 @@ OpenSCAD source is in `hardware/case/` and `hardware/dock/`. Generated STLs and 
 </figure>
 
 <figure class="ph-figure" markdown>
+  ![Pico Panel handheld closed view](../assets/handheld_closed.png)
+  <figcaption>Assembled Pico Panel handheld.</figcaption>
+</figure>
+
+<figure class="ph-figure" markdown>
   ![Pico Panel exploded assembly](../assets/exploded_panel.png)
   <figcaption>Exploded stack of the Pico Panel handheld.</figcaption>
 </figure>

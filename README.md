@@ -52,6 +52,8 @@ See [SECURITY.md](SECURITY.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Desk dock and handheld case (OpenSCAD source in `hardware/case/` and `hardware/dock/`)
 - 1S LiPo, MAX17048 fuel gauge, magnetic pogo dock
 
+![Pico Panel handheld closed view](hardware/case/png/handheld_closed.png)
+
 ![Pico Panel exploded assembly](hardware/case/png/exploded_panel.png)
 
 Case notes, print settings, and renders: [hardware/case/README.md](hardware/case/README.md). Pin map: [docs/HW_NOTES.md](docs/HW_NOTES.md).
