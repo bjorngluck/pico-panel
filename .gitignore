@@ -34,6 +34,7 @@ dumps/
 hardware/case/stl/
 hardware/case/png/*
 !hardware/case/png/dock_with_handheld.png
+!hardware/case/png/exploded_panel.png
 hardware/case/MEASURED.md
 hardware/case/*.zip
 rssi_cell_out.json

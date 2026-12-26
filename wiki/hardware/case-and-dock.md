@@ -1,10 +1,15 @@
 # Case and dock
 
-OpenSCAD source is in `hardware/case/` and `hardware/dock/`. Generated STLs and most PNGs stay out of git. The committed hero render is `hardware/case/png/dock_with_handheld.png`.
+OpenSCAD source is in `hardware/case/` and `hardware/dock/`. Generated STLs and most PNGs stay out of git. The committed renders are `hardware/case/png/dock_with_handheld.png` and `hardware/case/png/exploded_panel.png`.
 
 <figure class="ph-figure" markdown>
-  ![Dock with handheld](../assets/dock_with_handheld.png)
+  ![Pico Panel handheld seated in the desk dock, front three-quarter view](../assets/dock_with_handheld.png)
   <figcaption>Desk dock with the handheld seated.</figcaption>
+</figure>
+
+<figure class="ph-figure" markdown>
+  ![Pico Panel exploded assembly](../assets/exploded_panel.png)
+  <figcaption>Exploded stack of the Pico Panel handheld.</figcaption>
 </figure>
 
 ## Case v0

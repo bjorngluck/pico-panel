@@ -2,7 +2,7 @@
 
 **DIY smart-home touch panel. The Pico talks only to a local bridge, and the Home Assistant token stays on that bridge.**
 
-![Pico Panel dock with handheld](hardware/case/png/dock_with_handheld.png)
+![Pico Panel handheld seated in the desk dock, front three-quarter view](hardware/case/png/dock_with_handheld.png)
 
 [![CI](https://github.com/bjorngluck/pico-panel/actions/workflows/host-tests.yml/badge.svg)](https://github.com/bjorngluck/pico-panel/actions/workflows/host-tests.yml)
 [![Docs](https://img.shields.io/badge/docs-wiki-red.svg)](https://pico-panel-docs.hacknow.info/)
@@ -51,6 +51,8 @@ See [SECURITY.md](SECURITY.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Raspberry Pi Pico 2 W
 - Desk dock and handheld case (OpenSCAD source in `hardware/case/` and `hardware/dock/`)
 - 1S LiPo, MAX17048 fuel gauge, magnetic pogo dock
+
+![Pico Panel exploded assembly](hardware/case/png/exploded_panel.png)
 
 Case notes, print settings, and renders: [hardware/case/README.md](hardware/case/README.md). Pin map: [docs/HW_NOTES.md](docs/HW_NOTES.md).
 
