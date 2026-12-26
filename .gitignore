@@ -12,6 +12,9 @@ bridge/deploy/.env
 secrets*.json
 # third-party downloads (fetch from vendor, see research/SOURCES.md)
 research/code.zip
+research/code/
+research/wiki.html
+research/*.jpg
 hardware/src/*.pdf
 hardware/src/*.txt
 # old revisions
@@ -20,7 +23,7 @@ hardware/src/*.txt
 site.local
 site.local.*
 !site.local.example
-# local gitleaks extension (real home suffix); see README
+# local gitleaks extension (real home suffix); see CONTRIBUTING.md
 .gitleaks.local.toml
 # RS1 and other flash dumps
 *.bin
@@ -29,7 +32,8 @@ spikes/local/
 spikes/local/panel.key
 dumps/
 hardware/case/stl/
-hardware/case/png/
+hardware/case/png/*
+!hardware/case/png/dock_with_handheld.png
 hardware/case/MEASURED.md
 hardware/case/*.zip
 rssi_cell_out.json

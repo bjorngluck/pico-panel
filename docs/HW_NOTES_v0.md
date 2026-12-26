@@ -404,7 +404,7 @@ The system is fed from the charger output (USB_5V -> ETA6096 -> VBAT -> D1 -> VS
 | Backup | Needs its own coin cell or supercap. A flat main cell means no 3V3 at all |
 | Pull-ups | Board 4.7k + MAX17048 board 10k + typical RTC module 4.7k in parallel = ~1.9k, which is fine at 3.3 V (~1.7 mA sink). Remove module pull-ups if more devices are added |
 | Alarm / wake | An RTC INT/SQW output as a wake source needs a free pin (GP28 or GP3). Audio out removed in v1, buzzer only (GP14). GP27 was AUDIO_BCK; GP3 and GP28 freed for later. |
-| Module | Björn has one, **type to be confirmed** |
+| Module | The operator has one, **type to be confirmed** |
 
 Address check on I2C1 (3.3 V side, plus the IMU behind the LSF0204):
 

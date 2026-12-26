@@ -63,7 +63,7 @@ Signed and checked like a call (same `bad_sig` rules). The panel's id list is on
 
 **Target.**
 
-1. The panel has no key and shows the numeric pad. Björn generates a numeric enrollment code on the bridge.
+1. The panel has no key and shows the numeric pad. The operator generates a numeric enrollment code on the bridge.
 2. The panel enters the code, the bridge mints the per-panel key, and the panel writes it to the reserved key sector with state byte `0xFF` (pending).
 3. The panel proves it holds the key by sending HMAC(key, nonce) for a bridge nonce. When the bridge acks, the panel sets the state byte to `0x00` (committed).
 4. If no valid proof arrives, the bridge deletes the pending key after 60 s. A panel that boots with a pending key discards it and pairs again.
@@ -90,7 +90,7 @@ Not built. Nothing in this section is live, and the bridge refuses every action 
 - **Enforced on the bridge only.** The device is untrusted. A panel or layout cannot turn a PIN off.
 - **On the wire.** The PIN entered on the device travels inside the same signed message as the action id and counter: the call gains a `pin` field and the HMAC input becomes `panel_id|action_id|counter|pin`. TLS protects it in transit; the HMAC binds it to that one action and counter, so it cannot be replayed or moved to another action.
 - **Storage.** The bridge keeps only a salted slow hash (scrypt or argon2id) in a secret file, owner 10001, mode 600. Never logged.
-- **Failures.** Per-panel failure counter with lockout and exponential backoff. Lockouts are logged and alert Björn.
+- **Failures.** Per-panel failure counter with lockout and exponential backoff. Lockouts are logged and alert the operator.
 - **Tiers per action**, in bridge config:
   - `none`
   - `pin_grace`: PIN, then a short grace window for the same panel

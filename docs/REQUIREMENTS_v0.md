@@ -1,7 +1,7 @@
 # Pico Panel: Requirements and Ideation v0
 
 Status: draft for discussion. Working name "Pico Panel" (rename freely).
-Owner: Björn. Date: 2026-10-17.
+Owner: the maintainer. Date: 2026-10-17.
 
 ## 1. Vision
 
@@ -203,7 +203,7 @@ Case:
 - Ventilation is not a big concern, but keep the charger IC area clear.
 - Publish case as STEP plus STL in the repo, parametric source (OpenSCAD or FreeCAD) preferred for open source.
 
-## 10. Open questions for Björn
+## 10. Open questions for the maintainer
 
 1. Placement: one fixed wall panel, a handheld you carry around, or several panels?
 2. Which 6 to 8 entities matter most for the MVP home page?
@@ -267,7 +267,7 @@ Historical. REQUIREMENTS_v1.md is the source of truth and wins on any conflict. 
 - D1. Bridge in the middle. A small open source service on an always-on host (placeholder `<bridge-host>`) holds the HA token for a dedicated non-admin user. The panel never talks to HA directly once it leaves the bench (wall, desk dock or handheld). Direct HA over WebSocket is a bench-only mode.
 - D2. Integrations move to the bridge. HA first, PiHerder and Grafana later, all run as bridge plugins. The device has exactly one data source: the bridge client. The device side plugin layer from section 6 is removed. Device contract: `subscribe(entity_ids)` and `call(entity_id, action, data)`, where the pair must be on the bridge allow-list. The entity store stays the only thing the UI reads.
 - D3. The bridge sends trimmed state. Flat `{id, state, attrs}` with only allow-listed attributes, one entity per frame, hard frame cap on the device. This removes the large `subscribe_entities` frame from the device budget.
-- D4. TLS always, also on the LAN (Björn prefers https). One TLS connection to the bridge with a pinned private CA. Budget about 20 KB steady and about 40 KB at connect. Plain `ws://` is a documented bench opt-out only.
+- D4. TLS always, also on the LAN (the operator prefers https). One TLS connection to the bridge with a pinned private CA. Budget about 20 KB steady and about 40 KB at connect. Plain `ws://` is a documented bench opt-out only.
 - D5. Config is signed data, pulled from the bridge over the same link. Pages, widgets and entity bindings only, never code, never permissions. Version and signature checked, last good copy kept, rollback on parse failure. No listening ports and no web UI on the device. `secrets.json` on flash holds only Wi-Fi credentials, the panel key and the CA pin.
 - D6. PIN for sensitive actions is enforced on the bridge. The panel only collects digits. Policy, hashed PIN, rate limit and lockout live on the bridge.
 - D7. MVP scope cut: no IMU, audio, SD, RGB or buzzer code. HAL stubs remain. Fonts: 1 bit bitmap fonts frozen in flash, two sizes. LVGL spike waits for phase 0 heap numbers.

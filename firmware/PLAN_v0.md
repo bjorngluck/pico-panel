@@ -1,6 +1,6 @@
 # Pico Panel: Firmware Implementation Plan v0 (rev 7)
 
-Status: draft for Björn. Author: Panel Firmware Eng. Date: 2026-10-25, rev 7.
+Status: draft for the maintainer. Author: Panel Firmware Eng. Date: 2026-10-25, rev 7.
 Authority: `REQUIREMENTS_v1.md` (rev 8) wins. `REQUIREMENTS_v0.md` section 13 (D1 to D10) applies only where v1 is silent. Hardware facts: v0 sections 4 and 5, `docs/HW_NOTES_v0.md` (section 7 for dock and wake, rev 8). Security: `docs/THREAT_MODEL_v0.md` v0.2 incl. sections 4b and 4c (read only, not edited).
 Scope: phase 0 bring-up and the v1 MVP firmware, plus the phase 2 firmware items v1 already names. Items owned by another role are marked **HANDOFF** and not decided here.
 
@@ -448,7 +448,7 @@ The cell pouch's aluminium laminate sits about 5 mm behind the Pico 2 W antenna 
 
 ## 6. Phase F: open questions, conflicts and handoffs
 
-### 6.1 Questions for Björn
+### 6.1 Questions for the maintainer
 - **Q1. LCD clock:** is a slower but stable display clock fine if the bench lands on 18.75 MHz?
 - **Q2. Fixture realism:** can you share entity sizes (not contents), or keep a raw export only in `local/fixtures/`, so the committed placeholder matches reality?
 - **Q3. MVP entities:** which 6 to 8 non-sensitive entities for phase 1? That fixes the attribute allowlist and frame cap. (Sensitive domains wait for the bridge PIN stack.)
