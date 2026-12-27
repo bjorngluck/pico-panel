@@ -29,4 +29,4 @@ Docked is about 2.86 V. Undocked is 0 V. The tap is the 5.1k/6.8k divider on the
 | --- | --- | --- |
 | Charge GND | 38 | GND |
 
-Dock 5 V comes in on the pogo (GND, 5V, NC, 5V, GND), through a 1N5822, into the board USB_5V net (ETA6096 VIN). The 1N5822 is the phase 0 reverse-block diode. An LM66200 ideal diode is the planned drop-in swap in the same bay.
+Dock 5 V comes in on the pogo (GND, 5V, NC, 5V, GND), through a 1N5822, into the board USB_5V net (ETA6096 VIN). The 1N5822 is the phase 0 reverse-block diode. An LM66100 ideal diode board is the planned drop-in swap in the same bay.

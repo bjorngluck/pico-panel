@@ -29,7 +29,9 @@ cd pico-panel
 Host tests:
 
 ```
-python -m pip install -r requirements-dev.txt
-python -m pytest tests
+python3 -m pip install -r requirements-dev.txt
+python3 -m pytest tests
 sh scripts/check_no_dupterm.sh
 ```
+
+Use `python3` if `python` is not on your PATH.
