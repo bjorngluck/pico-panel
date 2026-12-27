@@ -159,4 +159,4 @@ Not built. Nothing in this section is live, and the bridge refuses every action 
 - v0.1 runtime: 31.5 h usable at 20% backlight with Wi-Fi on.
 - Deep sleep wakes on the button or a dock-sense change.
 
-**Current (main).** The guard is not merged. The counter store already refuses new counter blocks below 3.4 V (section 3).
+**Current (main).** The guard is merged in `firmware/`. Warn at 3.40 V with a chirp, clear at 3.45 V, shutdown at 3.30 V with backlight and Wi-Fi off, then deep sleep (`firmware/config.py`, `firmware/runtime.py`, `tests/bench/gauge.py`). Dock-sense wake from deep sleep is not merged yet. The panel client counter store in `spikes/` already refuses new counter blocks below 3.4 V (section 3).

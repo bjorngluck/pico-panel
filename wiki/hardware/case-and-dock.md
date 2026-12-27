@@ -19,7 +19,7 @@ OpenSCAD source is in `hardware/case/` and `hardware/dock/`. Generated STLs and 
 
 ## Case v0
 
-Notes: [hardware/case/README.md](https://github.com/bjorngluck/pico-panel/blob/main/hardware/case/README.md).
+Notes: [hardware/case/README.md](https://github.com/bjorngluck/pico-panel/blob/main/hardware/case/README.md). OpenSCAD v0 with bench fit history in that README. Print `fit_coupon` and verify dimensions on your parts before a production run.
 
 - Handheld, assembled: about 103.8 x 81.2 x 35.2 mm
 - Dock: about 110.8 x 72.0 x 51.1 mm, handheld at 65 degrees

@@ -9,7 +9,7 @@
     Bugs, setup failures, and feature requests go to **GitHub Issues**.
 
     - **Issues:** [github.com/bjorngluck/pico-panel/issues](https://github.com/bjorngluck/pico-panel/issues)
-    - **Discussions:** [github.com/bjorngluck/pico-panel/discussions](https://github.com/bjorngluck/pico-panel/discussions)
+    - **Discussions:** [Welcome thread](https://github.com/bjorngluck/pico-panel/discussions/23) and [all topics](https://github.com/bjorngluck/pico-panel/discussions)
     - **Security:** [SECURITY.md](https://github.com/bjorngluck/pico-panel/blob/main/SECURITY.md)
 
 </div>

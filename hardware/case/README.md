@@ -1,6 +1,6 @@
 # Pico Panel case v0 (handheld + desk dock)
 
-Status: **draft, not printed, not fit-checked against real parts.** Every file compiles in OpenSCAD 2021.01 with no warnings. All numbers marked MEASURE are guesses: print `fit_coupon` first, then measure the real parts and update `params.scad`.
+Status: **OpenSCAD v0 source in repo.** Early bench fit prints through 2026-10-29 informed the changelog in this file. Treat dimensions marked MEASURE as provisional until you verify on your printer and parts. Every file compiles in OpenSCAD 2021.01 with no warnings. Print `fit_coupon` first, then measure the real parts and update `params.scad`.
 
 ## Files
 
@@ -122,7 +122,7 @@ Board, screen, cell and pogo were measured with calipers on 2026-10-24 (local me
 
 ## Unverified and known risks
 
-- Nothing has been printed or offered up to a real board. Port positions come from the Waveshare drawing (dimensioned values) and from photo scaling (MEASURE values, +/- 1 mm).
+- Bench fit prints through 2026-10-29 are recorded below. Your printer and parts may still differ. Port positions come from the Waveshare drawing (dimensioned values) and from photo scaling (MEASURE values, +/- 1 mm).
 - **Wi-Fi:** the pouch's aluminium laminate sits about 5 mm behind the Pico, including its antenna end. Expect some detuning. Compare RSSI with the cell fitted and with it out before committing.
 - The charger inductor sits over the cell area (the board layout forces it). The vents are on the far band. Watch the cell temperature while it charges in the dock.
 - **Charge path drop (one diode only):** the only reverse-block part in the path is the one in the handheld bay. With the phase 0 1N5822 it drops about 0.4 to 0.5 V at 1 A. Add pogo and cable losses and a 5.1 V dock supply can land under the charger's 4.53 V DPM, and the charge current folds back. Measure the voltage at USB_5V under charge. A 5.25 V supply fixes it for phase 0. The v1 LM66100 replaces the 1N5822 in the same bay and drops under 0.1 V. The 1N5822 also dissipates about 0.45 W in the chin while charging, so check it isn't warming the cell through the shelf.
