@@ -251,6 +251,9 @@ def load_local_data(data):
     ha_ca = data.get("ha_ca") or None
     if ha_ca is not None and not isinstance(ha_ca, str):
         raise ConfigError("ha_ca must be a path")
+    ota_dir = data.get("ota_dir") or None
+    if ota_dir is not None and not isinstance(ota_dir, str):
+        raise ConfigError("ota_dir must be a path")
     port = data["listen_port"]
     if isinstance(port, bool) or not isinstance(port, int) or port < 1 or port > 65535:
         raise ConfigError("listen_port")
@@ -267,6 +270,7 @@ def load_local_data(data):
         "counter_path": data["counter_path"],
         "listen_host": host,
         "listen_port": port,
+        "ota_dir": ota_dir,
     }
 
 

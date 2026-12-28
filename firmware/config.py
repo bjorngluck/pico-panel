@@ -73,3 +73,9 @@ LINK_RETRY_MS = 1000
 LINK_BACKOFF_MAX_MS = 16000
 LINK_TLS_TIMEOUT_S = 5
 LINK_NTP_TIMEOUT_MS = 5000
+
+# Dev-image OTA. Production images leave this off and stay BOOTSEL-only.
+OTA_DEV = True
+OTA_LOW_CELL_V = 3.4
+OTA_GOOD_MS = 15000
+OTA_ROOT = "/ota"

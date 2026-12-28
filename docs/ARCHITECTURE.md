@@ -35,6 +35,17 @@ Actions carry only an action id. No entity id, service name, target or service d
 
 Transport: TLS, one JSON object per line, 1024 byte line cap both ways.
 
+### Dev OTA (unsigned)
+
+Homelab stage. No manifest signature yet.
+
+```
+{"op": "ota_manifest", "panel_id": "...", "page": 0, "sig": hex(HMAC-SHA256(key, "panel_id|ota_manifest|page"))}
+{"op": "ota_chunk", "panel_id": "...", "path": "firmware/main.py", "offset": 0, "sig": hex(HMAC-SHA256(key, "panel_id|ota_chunk|path|offset"))}
+```
+
+The manifest is `version` plus a list of `{path, size, sha256}`. The file list is paged so each reply stays inside the 1024 byte line cap. Chunks are base64. The bridge serves from `ota_dir` in the local config. `scripts/build_ota_bundle.py` builds that directory from the repo app files.
+
 ### Call
 
 ```
@@ -97,6 +108,7 @@ mpremote cp firmware/sources/bridge.py :firmware/sources/bridge.py
 mpremote cp firmware/sources/counter.py :firmware/sources/counter.py
 mpremote cp firmware/sources/hmacutil.py :firmware/sources/hmacutil.py
 mpremote cp firmware/sources/keyfile.py :firmware/sources/keyfile.py
+mpremote cp firmware/ota.py :firmware/ota.py
 mpremote cp firmware/sources/atomic.py :firmware/sources/atomic.py
 mpremote cp tests/bench/gauge.py :tests/bench/gauge.py
 mpremote cp tests/bench/display_strip.py :tests/bench/display_strip.py
@@ -155,7 +167,9 @@ Not built. Nothing in this section is live, and the bridge refuses every action 
 - The bridge checks the allow-list on every call, whatever the layout says.
 - The panel rejects a layout that fails its signature or names an unknown tile type, and keeps its cached copy.
 
-**Not adopted.** On-device web setup page. OTA firmware updates. A blanket "allow actions" switch.
+**Not adopted.** On-device web setup page. A blanket "allow actions" switch.
+
+**OTA.** Dev image only, unsigned, harden later. Production images stay BOOTSEL-only (THREAT_MODEL D11). The panel pulls the app bundle over the existing TLS link. The bridge never pushes. The bundle is `main.py`, `firmware/**/*.py`, and the bench modules the loop imports. It never includes `site.local`, `local/`, keys, or counter files.
 
 **Current (main).** Layout is a device-local file (`spikes/config.json`) loaded by `spikes/ui/pages.py`, with pixel bounds per tile, not grid sizes. Tile types are `toggle`, `sensor` and `nav`; an unknown type raises an error. Tiles carry `confirm` and `pin` flags locally. The bridge does not serve layout yet.
 
@@ -173,7 +187,7 @@ Not built. Nothing in this section is live, and the bridge refuses every action 
 
 **Config.**
 
-- `local/bridge.json` (gitignored): `ha_url` (`wss://ha.example.invalid/api/websocket`), optional `ha_ca`, `tls_cert`, `tls_key`, `ha_token_file`, `panel_key_file`, `counter_path`, `listen_host`, `listen_port`.
+- `local/bridge.json` (gitignored): `ha_url` (`wss://ha.example.invalid/api/websocket`), optional `ha_ca`, `tls_cert`, `tls_key`, `ha_token_file`, `panel_key_file`, `counter_path`, `listen_host`, `listen_port`, optional `ota_dir`.
 - Per-panel read and action allow-lists (section 4).
 
 **Secrets.** `ha_token`, `panel.keys` and `tls.key` are Compose file secrets, mounted read-only, owner 10001:10001, mode 600. The bridge refuses to start if a secret file is not mode 600. Secrets are never image layers and never `environment:`.

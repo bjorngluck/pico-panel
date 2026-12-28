@@ -32,6 +32,17 @@ The panel's id list is only a hint. The bridge filters it against that panel's r
 
 Actions carry only an action id. The bridge resolves the id from its own config.
 
+## Dev OTA
+
+Dev image only, unsigned, harden later. Production images stay BOOTSEL-only.
+
+```
+{"op": "ota_manifest", "panel_id": "...", "page": 0, "sig": hex(HMAC-SHA256(key, "panel_id|ota_manifest|page"))}
+{"op": "ota_chunk", "panel_id": "...", "path": "firmware/main.py", "offset": 0, "sig": hex(HMAC-SHA256(key, "panel_id|ota_chunk|path|offset"))}
+```
+
+The manifest is a version and a list of `{path, size, sha256}`. Pages keep each reply inside the 1024 byte line cap. Chunks are base64. The panel pulls. The bridge serves from `ota_dir`. Bench steps: [Dev OTA bench](ota-dev.md).
+
 ## Pairing
 
 Pairing is not merged. Keys are provisioned by hand: `local/panel.keys` holds one `PHPK1.<panel_id>.<64 hex>` line per panel. The panel client lives in `firmware/sources/` and `firmware/link.py`.

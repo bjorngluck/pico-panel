@@ -9,6 +9,7 @@ from bridge.files import ConfigError, atomic_write, read_secret, require_mode_60
 from bridge.ha import HaClient
 from bridge.identity import read_host_identity
 from bridge.keys import load_key_file
+from bridge.ota import OtaStore
 from bridge.protocol import CounterLog, PanelProtocol
 from bridge.server import PanelServer
 from bridge.tlsutil import ha_ssl_context, server_context
@@ -65,7 +66,11 @@ def boot(local_path, public_path, machine_id_path="/etc/machine-id"):
         ha_ctx,
     )
     counters = CounterLog(local["counter_path"])
-    protocol = PanelProtocol(keys, policy, counters, ha)
+    ota = None
+    ota_dir = local.get("ota_dir")
+    if ota_dir:
+        ota = OtaStore(ota_dir)
+    protocol = PanelProtocol(keys, policy, counters, ha, ota=ota)
     return App(local, policy, keys, token, identity, protocol, ha)
 
 

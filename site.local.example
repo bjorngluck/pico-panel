@@ -27,6 +27,7 @@ rssi_label=cell_out
 # mpremote cp firmware/runtime.py :firmware/runtime.py
 # mpremote cp firmware/status.py :firmware/status.py
 # mpremote cp firmware/link.py :firmware/link.py
+# mpremote cp firmware/ota.py :firmware/ota.py
 # mpremote cp firmware/panel.py :firmware/panel.py
 # mpremote cp firmware/text.py :firmware/text.py
 # mpremote cp firmware/touch.py :firmware/touch.py

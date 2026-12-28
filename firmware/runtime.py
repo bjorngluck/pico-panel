@@ -15,7 +15,7 @@ def _due(now, last, period, diff):
 
 
 class Loop:
-    def __init__(self, io, guard=None, coeff=None, link=None):
+    def __init__(self, io, guard=None, coeff=None, link=None, ota=None):
         import gauge
 
         self.io = io
@@ -36,6 +36,8 @@ class Loop:
         self.page = StatusPage()
         self.coeff = coeff
         self.link = link
+        self.ota = ota
+        self._boot_ms = now
         self.last_gauge = None
         self.last_light = None
         self.sensor_duty = config.BL_MIN
@@ -90,6 +92,7 @@ class Loop:
                     self._shutdown(reading["vcell_v"])
                     return "shutdown"
         self._tick_link(now)
+        self._tick_ota(now)
         io.set_duty(self.idle.duty(self.sensor_duty))
         if self.idle.redraw():
             self.page.flush(
@@ -99,6 +102,7 @@ class Loop:
                 self.guard.warning,
                 io.draw_status,
                 self._link_text(),
+                self._ota_text(),
             )
         return "run"
 
@@ -112,6 +116,31 @@ class Loop:
             return text()
         except Exception:
             return "fail"
+
+    def _ota_text(self):
+        if self.ota is None:
+            return ""
+        text = getattr(self.ota, "state_text", None)
+        if text is None:
+            return ""
+        try:
+            return text()
+        except Exception:
+            return "ota fail"
+
+    def _tick_ota(self, now):
+        if self.ota is None:
+            return
+        tick = getattr(self.ota, "tick", None)
+        if tick is None:
+            return
+        link_ok = False
+        if self.link is not None and getattr(self.link, "state", "") == "ok":
+            link_ok = True
+        try:
+            tick(now, link_ok, self._boot_ms)
+        except Exception:
+            pass
 
     def _tick_link(self, now):
         if self.link is None:
@@ -147,8 +176,8 @@ class Loop:
         )
 
 
-def run(io, limit=None, coeff=None, link=None):
-    loop = Loop(io, coeff=coeff, link=link)
+def run(io, limit=None, coeff=None, link=None, ota=None):
+    loop = Loop(io, coeff=coeff, link=link, ota=ota)
     n = 0
     while limit is None or n < limit:
         result = loop.step()

@@ -10,6 +10,7 @@
 - `ha_token_file`, `panel_key_file`
 - `counter_path`
 - `listen_host`, `listen_port`
+- optional `ota_dir` (dev-image OTA bundle directory)
 
 Plaintext is refused at config load. Any `ws://` or `http://` string stops the bridge. `ha_allow_plaintext` is not a setting.
 
