@@ -7,7 +7,7 @@ paths = [
   '''hardware/src/.+\.txt''',
   '''tests/fixtures/spikes/panel_key_sample\.txt''',
 ]
-regexes = ['''(?i)\b(site|build|gitleaks)\.local\b''']
+regexes = ['''(?i)\b(site|build|gitleaks)\.local\b''', '''192\.168\.4\.1''']
 
 [[rules]]
 id = "panel-bridge-key"
