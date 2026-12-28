@@ -1,22 +1,75 @@
 # Firmware
 
-`firmware/` holds the base panel loop. Repo root `main.py` starts it. The loop does not talk to Home Assistant.
+`firmware/` holds the base panel loop and the signed bridge client. Repo root `main.py` starts it. The panel talks only to the bridge. It does not talk to Home Assistant.
 
 ## What runs today
 
 - Voltage gate before display or radio
-- ILI9488 status page: light, battery, accel, and `charge me`
+- ILI9488 status page: light, battery, accel, link state, and `charge me`
 - Backlight from the light sensor
 - Idle dim at 30 s and screen off at 120 s
 - Touch and IMU motion wake the idle timer
 - Warn at 3.40 V with a chirp
 - Shut down at 3.30 V: log, blank, backlight off, Wi-Fi off, deep sleep
+- After the voltage gate: Wi-Fi, NTP from `ntp_host`, then TLS and one subscribe
+
+Missing or failing bridge config leaves the base loop running. The last status line shows the link state, and `charge me` still wins while the warn flag is set.
+
+## Files on the board
+
+| Path | Role |
+| --- | --- |
+| `site.local` | `wifi_ssid`, `wifi_psk`, `ntp_host`, `bridge_host`, `bridge_port`, `bridge_ca_file`, optional comma-separated `bridge_ids` |
+| `local/panel.keys` | One `PHPK1.<panel_id>.<64 hex>` line. Never logged |
+| `local/counter` | Panel call counter |
+| CA file named by `bridge_ca_file` | Public root or the throwaway bench CA |
+
+Copy `site.local.example` to `site.local` and replace every value that still starts with `<`. Keep `site.local`, `local/panel.keys`, and the CA private key off git. Do not put a Home Assistant token on the board.
+
+## Copy firmware and local files
+
+From the repo root, with the board on USB:
+
+```
+mpremote mkdir :firmware
+mpremote mkdir :firmware/sources
+mpremote mkdir :tests
+mpremote mkdir :tests/bench
+mpremote mkdir :local
+mpremote cp main.py :main.py
+mpremote cp firmware/__init__.py :firmware/__init__.py
+mpremote cp firmware/main.py :firmware/main.py
+mpremote cp firmware/config.py :firmware/config.py
+mpremote cp firmware/runtime.py :firmware/runtime.py
+mpremote cp firmware/status.py :firmware/status.py
+mpremote cp firmware/link.py :firmware/link.py
+mpremote cp firmware/panel.py :firmware/panel.py
+mpremote cp firmware/text.py :firmware/text.py
+mpremote cp firmware/touch.py :firmware/touch.py
+mpremote cp firmware/idle.py :firmware/idle.py
+mpremote cp firmware/imu.py :firmware/imu.py
+mpremote cp firmware/backlight.py :firmware/backlight.py
+mpremote cp firmware/sources/__init__.py :firmware/sources/__init__.py
+mpremote cp firmware/sources/base.py :firmware/sources/base.py
+mpremote cp firmware/sources/bridge.py :firmware/sources/bridge.py
+mpremote cp firmware/sources/counter.py :firmware/sources/counter.py
+mpremote cp firmware/sources/hmacutil.py :firmware/sources/hmacutil.py
+mpremote cp firmware/sources/keyfile.py :firmware/sources/keyfile.py
+mpremote cp firmware/sources/atomic.py :firmware/sources/atomic.py
+mpremote cp tests/bench/gauge.py :tests/bench/gauge.py
+mpremote cp tests/bench/display_strip.py :tests/bench/display_strip.py
+mpremote cp site.local :site.local
+mpremote cp local/panel.keys :local/panel.keys
+mpremote cp local/bench-ca.pem :local/bench-ca.pem
+```
+
+Use the CA path that `bridge_ca_file` names. Reset the board after the copy. The root `main.py` starts the loop.
 
 ## What is not in this loop yet
 
 - Tile UI
 - Pairing
-- Signed bridge client on the panel
 - Layout pull from the bridge
+- OTA
 
-Throwaway tile and protocol work lives in `spikes/`. See [Status and roadmap](status-and-roadmap.md) and [Protocol](protocol.md).
+Throwaway tile work lives in `spikes/`. See [Status and roadmap](status-and-roadmap.md) and [Protocol](protocol.md).

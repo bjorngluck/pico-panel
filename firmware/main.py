@@ -77,6 +77,7 @@ def _run_device(machine):
     from firmware.imu import init_imu, read_accel as read_imu
     from firmware.panel import draw_empty as paint_empty
     from firmware.panel import draw_status as paint_status, init_display
+    from firmware.link import Link
     from firmware.runtime import run
     from firmware.touch import load_cal, read_point as read_touch
 
@@ -207,8 +208,14 @@ def _run_device(machine):
                 started["spi"], started["dc"], started["cs"], changed, lines, cache
             )
 
+    link = None
     try:
-        return run(Board(), coeff=coeff)
+        link = Link(wlan=started.get("wlan"), ticks_diff=time.ticks_diff)
+    except Exception:
+        link = None
+
+    try:
+        return run(Board(), coeff=coeff, link=link)
     except KeyboardInterrupt:
         print("INFO stopped")
         return 0

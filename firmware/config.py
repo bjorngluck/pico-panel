@@ -66,3 +66,10 @@ LOG_PATH = "/log_battery.jsonl"
 EMPTY_HOLD_MS = 2000
 STATUS_LINES = 4
 LINE_H = 16
+
+# Bridge link. Wi-Fi wait is polled from the base loop. NTP uses ntp_host only.
+LINK_WIFI_TIMEOUT_MS = 15000
+LINK_RETRY_MS = 1000
+LINK_BACKOFF_MAX_MS = 16000
+LINK_TLS_TIMEOUT_S = 5
+LINK_NTP_TIMEOUT_MS = 5000

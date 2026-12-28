@@ -5,9 +5,9 @@ from __future__ import annotations
 import os
 
 from spikes.mock_bridge import MockBridge
-from spikes.sources.bridge import BridgeClient
-from spikes.sources.counter import PERSIST_EVERY, CounterStore
-from spikes.sources.keyfile import parse_key_line
+from firmware.sources.bridge import BridgeClient
+from firmware.sources.counter import PERSIST_EVERY, CounterStore
+from firmware.sources.keyfile import parse_key_line
 
 
 def _key():

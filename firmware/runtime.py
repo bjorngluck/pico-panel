@@ -1,4 +1,4 @@
-"""Base loop. Sensors, backlight, idle, and the cell-voltage guard. No HA client."""
+"""Base loop. Sensors, backlight, idle, the cell-voltage guard, and the bridge link."""
 
 from firmware import backlight
 from firmware import config
@@ -15,7 +15,7 @@ def _due(now, last, period, diff):
 
 
 class Loop:
-    def __init__(self, io, guard=None, coeff=None):
+    def __init__(self, io, guard=None, coeff=None, link=None):
         import gauge
 
         self.io = io
@@ -35,6 +35,7 @@ class Loop:
         self.smooth = backlight.Smoother()
         self.page = StatusPage()
         self.coeff = coeff
+        self.link = link
         self.last_gauge = None
         self.last_light = None
         self.sensor_duty = config.BL_MIN
@@ -88,6 +89,7 @@ class Loop:
                 if outcome.shutdown:
                     self._shutdown(reading["vcell_v"])
                     return "shutdown"
+        self._tick_link(now)
         io.set_duty(self.idle.duty(self.sensor_duty))
         if self.idle.redraw():
             self.page.flush(
@@ -96,8 +98,34 @@ class Loop:
                 self.accel,
                 self.guard.warning,
                 io.draw_status,
+                self._link_text(),
             )
         return "run"
+
+    def _link_text(self):
+        if self.link is None:
+            return ""
+        text = getattr(self.link, "state_text", None)
+        if text is None:
+            return ""
+        try:
+            return text()
+        except Exception:
+            return "fail"
+
+    def _tick_link(self, now):
+        if self.link is None:
+            return
+        voltage = None
+        if isinstance(self.reading, dict) and "vcell_v" in self.reading:
+            voltage = self.reading["vcell_v"]
+        tick = getattr(self.link, "tick", None)
+        if tick is None:
+            return
+        try:
+            tick(now, voltage)
+        except Exception:
+            pass
 
     def _map(self, point):
         coeff = self.coeff
@@ -119,8 +147,8 @@ class Loop:
         )
 
 
-def run(io, limit=None, coeff=None):
-    loop = Loop(io, coeff=coeff)
+def run(io, limit=None, coeff=None, link=None):
+    loop = Loop(io, coeff=coeff, link=link)
     n = 0
     while limit is None or n < limit:
         result = loop.step()

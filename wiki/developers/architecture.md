@@ -18,7 +18,7 @@ The UI talks to a `DataSource`:
 
 Actions carry only an action id. The bridge resolves the id from its own config.
 
-`BridgeClient` and `FakeSource` live under `spikes/sources/`. The base loop in `firmware/` does not call the bridge yet.
+`BridgeClient` lives under `firmware/sources/`. `FakeSource` stays in `spikes/sources/`. After the voltage gate, `firmware/link.py` joins Wi-Fi and opens the signed bridge link.
 
 ## Current gaps
 

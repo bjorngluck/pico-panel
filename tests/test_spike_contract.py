@@ -5,12 +5,12 @@ from __future__ import annotations
 import inspect
 import os
 
-from spikes.sources.base import DataSource
-from spikes.sources.bridge import BridgeClient
+from firmware.sources.base import DataSource
+from firmware.sources.bridge import BridgeClient
 from spikes.sources.fake import FakeSource
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PANEL = ("spikes/sources", "spikes/ui", "spikes/core")
+PANEL = ("firmware/sources", "spikes/sources", "spikes/ui", "spikes/core")
 BANNED = (
     "target",
     "service",

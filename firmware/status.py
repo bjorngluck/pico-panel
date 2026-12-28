@@ -40,12 +40,21 @@ def charge_line(warning):
     return ""
 
 
-def status_lines(light, reading, accel, warning):
+def link_line(link):
+    if not link:
+        return ""
+    return str(link)
+
+
+def status_lines(light, reading, accel, warning, link=""):
+    last = charge_line(warning)
+    if not last:
+        last = link_line(link)
     return (
         light_line(light),
         batt_line(reading),
         accel_line(accel),
-        charge_line(warning),
+        last,
     )
 
 
@@ -61,9 +70,9 @@ class StatusPage:
     def __init__(self):
         self.prev = None
 
-    def flush(self, light, reading, accel, warning, draw):
+    def flush(self, light, reading, accel, warning, draw, link=""):
         """draw(changed_indexes, lines) for the lines that differ. Returns those indexes."""
-        lines = status_lines(light, reading, accel, warning)
+        lines = status_lines(light, reading, accel, warning, link)
         if self.prev is None:
             changed = list(range(len(lines)))
         else:

@@ -1,6 +1,6 @@
 """Load the per-panel bridge key. The file is git-ignored and never sent."""
 
-from __future__ import annotations
+from firmware.sources.hmacutil import from_hex
 
 PREFIX = "PHPK1."
 
@@ -26,15 +26,24 @@ def parse_key_line(text):
         if not ok and char not in "-_":
             raise ValueError("panel id")
     try:
-        key = bytes.fromhex(hex_body)
-    except ValueError as exc:
-        raise ValueError("panel key hex") from exc
+        key = from_hex(hex_body)
+    except ValueError:
+        raise ValueError("panel key hex")
     if len(key) != 32:
         raise ValueError("panel key bytes")
     return panel_id, key
 
 
 def load_key_file(path):
-    with open(path, "rb") as handle:
+    handle = open(path, "rb")
+    try:
         raw = handle.read()
-    return parse_key_line(raw.decode())
+    finally:
+        handle.close()
+    text = raw.decode()
+    for line in text.split("\n"):
+        item = line.strip()
+        if not item or item.startswith("#"):
+            continue
+        return parse_key_line(item)
+    raise ValueError("panel key missing")

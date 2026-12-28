@@ -16,9 +16,9 @@ import json
 import os
 import sys
 
-from spikes.sources.atomic import atomic_write
-from spikes.sources.hmacutil import ct_equal, hmac_sha256
-from spikes.sources.keyfile import load_key_file
+from firmware.sources.atomic import atomic_write
+from firmware.sources.hmacutil import ct_equal, hmac_sha256
+from firmware.sources.keyfile import load_key_file
 
 # action id -> (service, target). The panel never sends either value.
 DEFAULT_ACTIONS = {

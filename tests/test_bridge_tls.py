@@ -15,8 +15,8 @@ from bridge.keys import parse_key_line
 from bridge.protocol import CounterLog, PanelProtocol
 from bridge.server import PanelServer
 from bridge.tlsutil import server_context
-from spikes.sources.bridge import BridgeClient, TcpTransport, load_bridge_tls
-from spikes.sources.counter import CounterStore
+from firmware.sources.bridge import BridgeClient, TcpTransport, load_bridge_tls
+from firmware.sources.counter import CounterStore
 from tests.bridge_lab import ROOT, key_line, mint_bench, public_example
 from bridge.config import load_public_data
 

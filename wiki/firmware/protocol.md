@@ -20,7 +20,7 @@ Bridge checks, in order:
 
 The last counter per panel is persisted with an atomic replace. A replay after a bridge restart is still refused.
 
-The panel retires a block of 64 counters on boot, so a crash between saves cannot reuse a counter. Below 3.4 V that write is skipped and calls return `blocked_low_battery`.
+The panel retires a block of 64 counters on boot, so a crash between saves cannot reuse a counter. The live file is `local/counter`. The replace writes a temp file and puts it in place without deleting the live file first. Below 3.4 V that write is skipped and calls return `blocked_low_battery`. A counter file that exists but is corrupt refuses calls and is not reset to 0.
 
 ## Subscribe
 
@@ -28,12 +28,12 @@ The panel retires a block of 64 counters on boot, so a crash between saves canno
 {"op": "subscribe", "panel_id": "...", "ids": [...], "sig": hex(HMAC-SHA256(key, "panel_id|subscribe|id1,id2,..."))}
 ```
 
-The panel's id list is only a hint. The bridge filters it against that panel's read allow-list.
+The panel's id list is only a hint. The bridge filters it against that panel's read allow-list. On the panel, `bridge_ids` in `site.local` is an optional comma-separated list for that subscribe.
 
 Actions carry only an action id. The bridge resolves the id from its own config.
 
 ## Pairing
 
-Pairing is not merged. Keys are provisioned by hand: `local/panel.keys` holds one `PHPK1.<panel_id>.<64 hex>` line per panel.
+Pairing is not merged. Keys are provisioned by hand: `local/panel.keys` holds one `PHPK1.<panel_id>.<64 hex>` line per panel. The panel client lives in `firmware/sources/` and `firmware/link.py`.
 
 The target pairing flow is in `docs/ARCHITECTURE.md` section 3. It is not live on `main`.

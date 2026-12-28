@@ -4,11 +4,43 @@ MicroPython builds often omit the hmac module. This hand-rolled form matches
 the standard construction so the host bridge and the board agree.
 """
 
-from __future__ import annotations
-
 import hashlib
 
 BLOCK = 64
+_HEX = "0123456789abcdef"
+
+
+def to_hex(data):
+    """Return lowercase hex for a byte string."""
+    out = []
+    for byte in data:
+        out.append(_HEX[(byte >> 4) & 0x0F])
+        out.append(_HEX[byte & 0x0F])
+    return "".join(out)
+
+
+def _nibble(char):
+    if "0" <= char <= "9":
+        return ord(char) - 48
+    if "a" <= char <= "f":
+        return ord(char) - 87
+    if "A" <= char <= "F":
+        return ord(char) - 55
+    raise ValueError("hex")
+
+
+def from_hex(text):
+    """Decode a hex string without the bytes helper."""
+    if not isinstance(text, str) or (len(text) % 2) != 0:
+        raise ValueError("hex")
+    out = bytearray()
+    index = 0
+    while index < len(text):
+        hi = _nibble(text[index])
+        lo = _nibble(text[index + 1])
+        out.append((hi << 4) | lo)
+        index += 2
+    return bytes(out)
 
 
 def hmac_sha256(key, message):
