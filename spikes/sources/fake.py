@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from spikes.sources.base import DataSource
+from firmware.sources.base import DataSource
 
 
 class FakeSource(DataSource):

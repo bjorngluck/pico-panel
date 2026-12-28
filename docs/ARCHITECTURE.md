@@ -23,13 +23,13 @@ One seam on the device. The UI only talks to a `DataSource`.
 
 Implementations:
 
-- `BridgeClient` (`spikes/sources/bridge.py`): the production source.
+- `BridgeClient` (`firmware/sources/bridge.py`): the production source.
 - `FakeSource` (`spikes/sources/fake.py`): host tests and a board with no bridge.
 - Direct HA: bench only, behind a build flag, never in a shipped image.
 
 Actions carry only an action id. No entity id, service name, target or service data is ever sent for an action. The bridge resolves the id from its own config.
 
-**Current (main).** `REQUIREMENTS_v1.md` section 3 still describes `call(entity_id, action, data)`. The merged code and this doc use `call(action_id)`; this doc wins. No direct HA source is merged yet. The panel link is request and reply, so `subscribe` returns a snapshot of initial states; pushed updates over the panel link are not wired yet (`BridgeClient.handle_state` exists for that).
+**Current (main).** `REQUIREMENTS_v1.md` section 3 still describes `call(entity_id, action, data)`. The merged code and this doc use `call(action_id)`; this doc wins. No direct HA source is merged yet. The panel link is request and reply, so `subscribe` returns a snapshot of initial states; pushed updates over the panel link are not wired yet (`BridgeClient.handle_state` exists for that). The base loop in `firmware/` joins Wi-Fi and opens that signed link after the voltage gate. Tile UI is still spike-only.
 
 ## 3. Panel to bridge protocol
 
@@ -49,7 +49,7 @@ Bridge checks, in order:
 4. `action_id` is on that panel's action allow-list, else `unknown_action`.
 5. `counter` is above the last accepted counter for that panel, else `replay`. The last counter per panel is persisted with an atomic replace (write temp, fsync, rename), so a replay after a bridge restart is still refused.
 
-Panel side: the counter store retires a block of 64 counters on boot (`HIGH_WATER_N` / `PERSIST_EVERY`), so a crash between saves can never reuse a counter. A new block is reserved with one atomic write before it is used. Below 3.4 V that write is skipped and calls return `blocked_low_battery` instead of risking a torn write.
+Panel side: the counter store retires a block of 64 counters on boot (`HIGH_WATER_N` / `PERSIST_EVERY`), so a crash between saves can never reuse a counter. A new block is reserved with one atomic write before it is used. The live counter file is replaced in place (`os.replace` on the host, `os.rename` onto the live path on MicroPython). The old file is not deleted first. Below 3.4 V that write is skipped and calls return `blocked_low_battery` instead of risking a torn write. If `local/counter` exists but is not a counter, calls are refused and the mark is not reset to 0.
 
 ### Subscribe
 
@@ -68,7 +68,44 @@ Signed and checked like a call (same `bad_sig` rules). The panel's id list is on
 3. The panel proves it holds the key by sending HMAC(key, nonce) for a bridge nonce. When the bridge acks, the panel sets the state byte to `0x00` (committed).
 4. If no valid proof arrives, the bridge deletes the pending key after 60 s. A panel that boots with a pending key discards it and pairs again.
 
-**Current (main).** Pairing is not merged. Keys are provisioned by hand: `local/panel.keys` holds one `PHPK1.<panel_id>.<64 hex>` line per panel, and the device reads the same format from a gitignored key file. The bridge needs the raw key to verify HMAC, so the "stored only as a hash" wording in `REQUIREMENTS_v1.md` SEC-2 does not fit this protocol and needs a Security decision.
+**Current (main).** Pairing is not merged. Keys are provisioned by hand: `local/panel.keys` holds one `PHPK1.<panel_id>.<64 hex>` line per panel, and the device reads the same format from that gitignored key file. The panel counter lives at `local/counter`. `firmware/link.py` loads `site.local` (`wifi_ssid`, `wifi_psk`, `ntp_host`, `bridge_host`, `bridge_port`, `bridge_ca_file`, optional comma-separated `bridge_ids`), joins Wi-Fi, sets the clock from `ntp_host` only, then opens TLS and sends one subscribe. TLS does not start before NTP succeeds. The TLS open uses `getaddrinfo`, `CERT_REQUIRED`, `load_verify_locations(cadata=...)`, and `server_hostname=bridge_host`. There is no insecure fallback. The bridge needs the raw key to verify HMAC, so the "stored only as a hash" wording in `REQUIREMENTS_v1.md` SEC-2 does not fit this protocol and needs a Security decision.
+
+Copy firmware and local files from the repo root, with the board on USB:
+
+```
+mpremote mkdir :firmware
+mpremote mkdir :firmware/sources
+mpremote mkdir :tests
+mpremote mkdir :tests/bench
+mpremote mkdir :local
+mpremote cp main.py :main.py
+mpremote cp firmware/__init__.py :firmware/__init__.py
+mpremote cp firmware/main.py :firmware/main.py
+mpremote cp firmware/config.py :firmware/config.py
+mpremote cp firmware/runtime.py :firmware/runtime.py
+mpremote cp firmware/status.py :firmware/status.py
+mpremote cp firmware/link.py :firmware/link.py
+mpremote cp firmware/panel.py :firmware/panel.py
+mpremote cp firmware/text.py :firmware/text.py
+mpremote cp firmware/touch.py :firmware/touch.py
+mpremote cp firmware/idle.py :firmware/idle.py
+mpremote cp firmware/imu.py :firmware/imu.py
+mpremote cp firmware/backlight.py :firmware/backlight.py
+mpremote cp firmware/sources/__init__.py :firmware/sources/__init__.py
+mpremote cp firmware/sources/base.py :firmware/sources/base.py
+mpremote cp firmware/sources/bridge.py :firmware/sources/bridge.py
+mpremote cp firmware/sources/counter.py :firmware/sources/counter.py
+mpremote cp firmware/sources/hmacutil.py :firmware/sources/hmacutil.py
+mpremote cp firmware/sources/keyfile.py :firmware/sources/keyfile.py
+mpremote cp firmware/sources/atomic.py :firmware/sources/atomic.py
+mpremote cp tests/bench/gauge.py :tests/bench/gauge.py
+mpremote cp tests/bench/display_strip.py :tests/bench/display_strip.py
+mpremote cp site.local :site.local
+mpremote cp local/panel.keys :local/panel.keys
+mpremote cp local/bench-ca.pem :local/bench-ca.pem
+```
+
+Use the CA path that `bridge_ca_file` names.
 
 ## 4. Action ids and allow-lists
 
@@ -159,4 +196,4 @@ Not built. Nothing in this section is live, and the bridge refuses every action 
 - v0.1 runtime: 31.5 h usable at 20% backlight with Wi-Fi on.
 - Deep sleep wakes on the button or a dock-sense change.
 
-**Current (main).** The guard is merged in `firmware/`. Warn at 3.40 V with a chirp, clear at 3.45 V, shutdown at 3.30 V with backlight and Wi-Fi off, then deep sleep (`firmware/config.py`, `firmware/runtime.py`, `tests/bench/gauge.py`). Dock-sense wake from deep sleep is not merged yet. The panel client counter store in `spikes/` already refuses new counter blocks below 3.4 V (section 3).
+**Current (main).** The guard is merged in `firmware/`. Warn at 3.40 V with a chirp, clear at 3.45 V, shutdown at 3.30 V with backlight and Wi-Fi off, then deep sleep (`firmware/config.py`, `firmware/runtime.py`, `tests/bench/gauge.py`). Dock-sense wake from deep sleep is not merged yet. The panel client counter store in `firmware/sources/` refuses new counter blocks below 3.4 V (section 3). Missing or failing bridge config leaves the base loop running. The status page shows the link state on the last line, and `charge me` still wins while the warn flag is set.

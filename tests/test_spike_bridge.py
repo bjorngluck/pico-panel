@@ -5,15 +5,15 @@ from __future__ import annotations
 import json
 
 from spikes.mock_bridge import MockBridge, main
-from spikes.sources.bridge import BridgeClient
-from spikes.sources.counter import CounterStore
-from spikes.sources.hmacutil import ct_equal, hmac_sha256
+from firmware.sources.bridge import BridgeClient
+from firmware.sources.counter import CounterStore
+from firmware.sources.hmacutil import ct_equal, hmac_sha256
 
 
 def _key():
     body = "ab" * 32
     line = "PHPK1.panel-example." + body
-    from spikes.sources.keyfile import parse_key_line
+    from firmware.sources.keyfile import parse_key_line
 
     panel_id, key = parse_key_line(line)
     return panel_id, key, line, body

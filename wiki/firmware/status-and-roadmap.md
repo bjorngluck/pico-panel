@@ -6,8 +6,9 @@
 | --- | --- |
 | Base loop | Merged in `firmware/` |
 | Voltage guard | Warn 3.40 V, clear 3.45 V, shutdown 3.30 V, wake 3.35 V |
-| Status page | Four lines, redrawn only when a line changes |
+| Status page | Four lines, redrawn only when a line changes. Last line is `charge me` or the link state |
 | Bridge MVP | TLS, HMAC, allow-lists, lights only |
+| Panel link | Wi-Fi, NTP from `ntp_host`, TLS, one subscribe. Sources in `firmware/sources/` |
 | Pairing | Not merged. Keys are provisioned by hand |
 | Tile UI | Spikes only |
 | PIN checks | Phase 2. Not built. The bridge refuses those actions |
@@ -18,7 +19,7 @@
 
 ## Next
 
-1. Signed panel client and tile UI on the handheld
+1. Tile UI on the handheld
 2. Pairing with an enrollment code
 3. Layout served from the bridge
 4. Phase 2 PIN stack, after Security review

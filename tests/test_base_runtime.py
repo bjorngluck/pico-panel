@@ -224,6 +224,62 @@ def test_loop_samples_gauge_once_per_tick_and_shuts_down_in_order():
     assert io.order[4] == ("sleep", config.VOLT_SLEEP_MS)
 
 
+def test_missing_bridge_config_keeps_loop_and_charge_me(tmp_path):
+    from firmware.link import Link
+
+    io = IO()
+    link = Link(
+        site_path=str(tmp_path / "missing-site"),
+        key_path=str(tmp_path / "panel.keys"),
+        counter_path=str(tmp_path / "counter"),
+        ntp=lambda host: True,
+    )
+    loop = Loop(io, link=link)
+    assert loop.step() == "run"
+    assert link.state_text() == "no cfg"
+    assert io.status[-1][1][3] == "no cfg"
+    io.gauge_value = {"vcell_v": 3.40, "soc_pct": 12.0}
+    io.t = config.GAUGE_SAMPLE_MS
+    loop.step()
+    io.t = config.GAUGE_SAMPLE_MS * 2
+    loop.step()
+    io.t = config.GAUGE_SAMPLE_MS * 3
+    assert loop.step() == "run"
+    assert io.status[-1][1][3] == CHARGE_ME
+
+
+def test_failing_link_keeps_loop_and_charge_me():
+    class FailLink:
+        def __init__(self):
+            self.ticks = 0
+
+        def tick(self, now, voltage=None):
+            self.ticks += 1
+            raise RuntimeError("link down")
+
+        def state_text(self):
+            return "fail"
+
+    io = IO()
+    link = FailLink()
+    loop = Loop(io, link=link)
+    assert loop.step() == "run"
+    assert link.ticks == 1
+    assert io.status[-1][1][3] == "fail"
+    io.gauge_value = {"vcell_v": 3.40, "soc_pct": 12.0}
+    io.t = config.GAUGE_SAMPLE_MS
+    loop.step()
+    io.t = config.GAUGE_SAMPLE_MS * 2
+    loop.step()
+    io.t = config.GAUGE_SAMPLE_MS * 3
+    assert loop.step() == "run"
+    assert io.status[-1][1][3] == CHARGE_ME
+    assert link.ticks >= 4
+    for word in ("fail", "wifi", "ntp", "tls", "ok", "retry", "no cfg"):
+        buf = paint_line(word)
+        assert _decode(buf, len(word)) == word
+
+
 def test_loop_warn_chirps_once_and_shows_charge_me():
     io = IO()
     io.gauge_value = {"vcell_v": 3.40, "soc_pct": 12.0}

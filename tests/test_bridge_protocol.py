@@ -10,7 +10,7 @@ from bridge.config import HIGH_WATER_N, load_public_data
 from bridge.datasource import DataSource
 from bridge.keys import parse_key_line
 from bridge.protocol import CounterLog, PanelProtocol, sign
-from spikes.sources.counter import PERSIST_EVERY, CounterStore
+from firmware.sources.counter import PERSIST_EVERY, CounterStore
 from tests.bridge_lab import key_line, public_example
 
 

@@ -1,12 +1,9 @@
 """Bridge client. Sends panel_id, action_id, counter, and an HMAC. Never the key."""
 
-from __future__ import annotations
-
 import json
-import socket
 
-from spikes.sources.base import DataSource
-from spikes.sources.hmacutil import hmac_sha256
+from firmware.sources.base import DataSource
+from firmware.sources.hmacutil import hmac_sha256, to_hex
 
 MAX_LINE = 1024
 
@@ -22,6 +19,22 @@ def _mem_free():
     return fn()
 
 
+def _read_text(path):
+    handle = open(path, "r")
+    try:
+        return handle.read()
+    finally:
+        handle.close()
+
+
+def _read_bytes(path):
+    handle = open(path, "rb")
+    try:
+        return handle.read()
+    finally:
+        handle.close()
+
+
 def load_bridge_tls(path):
     """Read bridge_host, bridge_port and bridge_ca_file from a site.local file.
 
@@ -29,13 +42,13 @@ def load_bridge_tls(path):
     check uses bridge_host, which must match the certificate.
     """
     cfg = {}
-    with open(path, "r", encoding="utf-8") as handle:
-        for line in handle:
-            text = line.strip()
-            if not text or text.startswith("#") or "=" not in text:
-                continue
-            key, val = text.split("=", 1)
-            cfg[key.strip()] = val.strip()
+    text = _read_text(path)
+    for line in text.split("\n"):
+        item = line.strip()
+        if not item or item.startswith("#") or "=" not in item:
+            continue
+        key, val = item.split("=", 1)
+        cfg[key.strip()] = val.strip()
     host = cfg.get("bridge_host") or ""
     ca_file = cfg.get("bridge_ca_file") or ""
     port_text = cfg.get("bridge_port") or "8443"
@@ -46,55 +59,116 @@ def load_bridge_tls(path):
     return host, int(port_text), ca_file
 
 
+def _send_all(sock, data):
+    sent = 0
+    length = len(data)
+    while sent < length:
+        wrote = sock.send(data[sent:])
+        if not wrote:
+            raise OSError("send")
+        sent += wrote
+
+
 class TcpTransport:
     """One JSON object per line over TLS. Bounded read and write.
 
     ca_file is required. The certificate is checked against that CA and
-    server_hostname (bridge_host from site.local).
+    server_hostname (bridge_host from site.local). There is no plaintext
+    or CERT_NONE fallback.
     """
 
-    def __init__(self, host, port, ca_file=None, server_hostname=None):
+    def __init__(
+        self,
+        host,
+        port,
+        ca_file=None,
+        server_hostname=None,
+        socket_mod=None,
+        ssl_mod=None,
+        timeout=5,
+    ):
         self.host = host
         self.port = port
         self.ca_file = ca_file
         self.server_hostname = server_hostname or host
+        self.socket_mod = socket_mod
+        self.ssl_mod = ssl_mod
+        self.timeout = timeout
         self._sock = None
+
+    def _drop(self):
+        sock = self._sock
+        self._sock = None
+        if sock is None:
+            return
+        try:
+            sock.close()
+        except Exception:
+            pass
 
     def _open(self):
         if not self.ca_file:
             raise ValueError("bridge CA file is required")
-        import ssl
+        socket_mod = self.socket_mod
+        ssl_mod = self.ssl_mod
+        if socket_mod is None:
+            import socket as socket_mod
+        if ssl_mod is None:
+            import ssl as ssl_mod
 
-        raw = socket.create_connection((self.host, self.port), 3)
-        raw.settimeout(5)
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-        ctx.load_verify_locations(cafile=self.ca_file)
-        ctx.check_hostname = True
-        ctx.verify_mode = ssl.CERT_REQUIRED
+        ca_pem = _read_bytes(self.ca_file)
+        if not ca_pem:
+            raise ValueError("bridge CA file is empty")
+        ctx = ssl_mod.SSLContext(ssl_mod.PROTOCOL_TLS_CLIENT)
+        ctx.verify_mode = ssl_mod.CERT_REQUIRED
         try:
-            return ctx.wrap_socket(raw, server_hostname=self.server_hostname)
+            ctx.load_verify_locations(cadata=ca_pem)
         except Exception:
-            raw.close()
+            # CPython wants PEM as text. MicroPython accepts the file bytes.
+            ctx.load_verify_locations(cadata=ca_pem.decode())
+        sock = socket_mod.socket()
+        wrapped = None
+        try:
+            sock.settimeout(self.timeout)
+            addr = socket_mod.getaddrinfo(self.host, self.port)[0][-1]
+            sock.connect(addr)
+            wrapped = ctx.wrap_socket(sock, server_hostname=self.server_hostname)
+            return wrapped
+        except Exception:
+            if wrapped is not None:
+                try:
+                    wrapped.close()
+                except Exception:
+                    pass
+            try:
+                sock.close()
+            except Exception:
+                pass
             raise
 
     def request(self, payload):
         line = json.dumps(payload).encode() + b"\n"
         if len(line) > MAX_LINE:
             raise ValueError("request line too long")
-        if self._sock is None:
-            self._sock = self._open()
-        self._sock.sendall(line)
-        buf = b""
-        while b"\n" not in buf:
-            chunk = self._sock.recv(128)
-            if not chunk:
-                break
-            buf += chunk
-            if len(buf) > MAX_LINE:
-                raise ValueError("reply line too long")
-        text, _sep, _rest = buf.partition(b"\n")
-        return json.loads(text.decode())
+        try:
+            if self._sock is None:
+                self._sock = self._open()
+            _send_all(self._sock, line)
+            buf = b""
+            while b"\n" not in buf:
+                chunk = self._sock.recv(128)
+                if not chunk:
+                    break
+                buf += chunk
+                if len(buf) > MAX_LINE:
+                    raise ValueError("reply line too long")
+            if b"\n" not in buf:
+                raise OSError("reply closed")
+            text, _sep, _rest = buf.partition(b"\n")
+            return json.loads(text.decode())
+        except Exception:
+            self._drop()
+            raise
 
 
 class BridgeClient(DataSource):
@@ -116,7 +190,7 @@ class BridgeClient(DataSource):
 
     def _sign(self, action_id, counter):
         message = ("%s|%s|%s" % (self.panel_id, action_id, counter)).encode()
-        return hmac_sha256(self._key, message).hex()
+        return to_hex(hmac_sha256(self._key, message))
 
     def subscribe(self, ids, cb):
         clean = []
@@ -131,7 +205,7 @@ class BridgeClient(DataSource):
             "op": "subscribe",
             "panel_id": self.panel_id,
             "ids": clean,
-            "sig": hmac_sha256(self._key, message).hex(),
+            "sig": to_hex(hmac_sha256(self._key, message)),
         }
         if self.transport is None:
             return
@@ -152,10 +226,13 @@ class BridgeClient(DataSource):
 
     def call(self, action_id):
         self._sample_mem()
+        if getattr(self.counter, "corrupt", False):
+            return {"ok": False, "error": "corrupt_counter"}
         counter = self.counter.take()
         self._sample_mem()
         if counter is None:
-            print("INFO bridge_call peak_mem_free=%s" % self.peak_mem_free)
+            if getattr(self.counter, "corrupt", False):
+                return {"ok": False, "error": "corrupt_counter"}
             return {"ok": False, "error": "blocked_low_battery"}
         payload = {
             "panel_id": self.panel_id,
@@ -166,10 +243,8 @@ class BridgeClient(DataSource):
         # The key bytes are an input to the HMAC only. They are not a field.
         reply = self.transport.request(payload)
         self._sample_mem()
-        print("INFO bridge_call peak_mem_free=%s" % self.peak_mem_free)
         return reply
 
     def status(self):
-        if self.counter.blocked:
-            return {"state": "blocked_low_battery"}
-        return {"state": "ok"}
+        name = self.counter.status_name()
+        return {"state": name}
