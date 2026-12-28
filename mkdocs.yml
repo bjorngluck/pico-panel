@@ -163,6 +163,7 @@ nav:
       - Overview: firmware/index.md
       - Status and roadmap: firmware/status-and-roadmap.md
       - Protocol: firmware/protocol.md
+      - Tile UI bench: firmware/tiles.md
       - Dev OTA bench: firmware/ota-dev.md
   - Security:
       - Overview: security/index.md

@@ -113,6 +113,9 @@ def _run_device(machine):
     from firmware.imu import init_imu, read_accel as read_imu
     from firmware.panel import draw_empty as paint_empty
     from firmware.panel import draw_status as paint_status, init_display
+    from firmware.panel import draw_status_bar as paint_status_bar
+    from firmware.panel import draw_tile as paint_tile
+    from firmware.panel import draw_tile_page as paint_tile_page
     from firmware.link import Link
     from firmware.ota import Ota
     from firmware.runtime import run
@@ -270,6 +273,15 @@ def _run_device(machine):
             paint_status(
                 started["spi"], started["dc"], started["cs"], changed, lines, cache
             )
+
+        def draw_status_bar(self, text):
+            paint_status_bar(started["spi"], started["dc"], started["cs"], text)
+
+        def draw_tile(self, tile):
+            paint_tile(started["spi"], started["dc"], started["cs"], tile)
+
+        def draw_tile_page(self, grid):
+            paint_tile_page(started["spi"], started["dc"], started["cs"], grid)
 
     link = None
     try:

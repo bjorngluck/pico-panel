@@ -40,7 +40,7 @@ Star the project, join the discussion, or open an issue.
 | | |
 |---|---|
 | **Tree** | Hardware, dock and case source, bridge MVP, and architecture contracts are in place. |
-| **Firmware** | Base panel loop is in `firmware/`: status page, idle dim, and cell-voltage guard. Tile UI, pairing, and the signed panel client are next. |
+| **Firmware** | Base panel loop is in `firmware/`: tile grid, idle dim, cell-voltage guard, and the signed bridge client. Pairing is next. |
 | **Source** | [github.com/bjorngluck/pico-panel](https://github.com/bjorngluck/pico-panel) |
 | **Docs (this site)** | [pico-panel-docs.hacknow.info](https://pico-panel-docs.hacknow.info/) |
 | **Support** | [GitHub Issues](https://github.com/bjorngluck/pico-panel/issues) |

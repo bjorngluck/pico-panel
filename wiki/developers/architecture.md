@@ -23,7 +23,7 @@ Actions carry only an action id. The bridge resolves the id from its own config.
 ## Current gaps
 
 - Pairing is not merged.
-- Layout is still a device-local spike file.
+- Layout is still device-local (`bridge_ids` plus optional `tile_labels` and `tile_actions`). The bridge does not serve pages yet.
 - PIN checks are phase 2 and not built.
 - Homelab page is not built.
 - Egress is an example nftables file, loaded by hand.

@@ -48,4 +48,4 @@ The throwaway bench CA is `local/bench-ca.pem`. `scripts/make_bench_ca.sh` write
 
 `smoke.py`, `display_strip.py`, and `touch_raw.py` do not join Wi-Fi. Pico USB into the PC powers the board and skews dock current. Gauge, backlight, and battery runs unplug that USB after `main.py` is copied.
 
-The current firmware loop is `main.py` at the repo root. It draws a status page. It does not talk to Home Assistant.
+The current firmware loop is `main.py` at the repo root. It draws the tile grid when `bridge_ids` is set. It talks only to the bridge. Tile bench steps: [Tile UI bench](../firmware/tiles.md).

@@ -5,7 +5,7 @@
 ## What runs today
 
 - Voltage gate before display or radio
-- ILI9488 status page: light, battery, accel, link state, and `charge me`
+- ILI9488 tile grid for lights and switches, with a status line for battery, link, OTA, and `charge me`
 - Backlight from the light sensor
 - Idle dim at 30 s and screen off at 120 s
 - Touch and IMU motion wake the idle timer
@@ -21,7 +21,7 @@ When `site.local` has no real Wi-Fi name and password, boot shows the setup netw
 
 | Path | Role |
 | --- | --- |
-| `site.local` | `wifi_ssid`, `wifi_psk`, `ntp_host`, `bridge_host`, `bridge_port`, `bridge_ca_file`, optional comma-separated `bridge_ids` |
+| `site.local` | `wifi_ssid`, `wifi_psk`, `ntp_host`, `bridge_host`, `bridge_port`, `bridge_ca_file`, optional comma-separated `bridge_ids`, optional `tile_labels` and `tile_actions` |
 | `local/panel.keys` | One `PHPK1.<panel_id>.<64 hex>` line. Never logged |
 | `local/counter` | Panel call counter |
 | CA file named by `bridge_ca_file` | Public root or the throwaway bench CA |
@@ -45,6 +45,7 @@ mpremote cp firmware/config.py :firmware/config.py
 mpremote cp firmware/runtime.py :firmware/runtime.py
 mpremote cp firmware/status.py :firmware/status.py
 mpremote cp firmware/link.py :firmware/link.py
+mpremote cp firmware/tiles.py :firmware/tiles.py
 mpremote cp firmware/ota.py :firmware/ota.py
 mpremote cp firmware/panel.py :firmware/panel.py
 mpremote cp firmware/text.py :firmware/text.py
@@ -70,9 +71,9 @@ Use the CA path that `bridge_ca_file` names. Reset the board after the copy. The
 
 ## What is not in this loop yet
 
-- Tile UI
 - Pairing
 - Layout pull from the bridge
+- PIN checks
 - Signed production OTA (dev-image pull is in [Dev OTA bench](ota-dev.md))
 
-Throwaway tile work lives in `spikes/`. See [Status and roadmap](status-and-roadmap.md) and [Protocol](protocol.md).
+Bench steps for the grid: [Tile UI bench](tiles.md). See [Status and roadmap](status-and-roadmap.md) and [Protocol](protocol.md).

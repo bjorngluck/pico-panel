@@ -28,7 +28,7 @@ The panel retires a block of 64 counters on boot, so a crash between saves canno
 {"op": "subscribe", "panel_id": "...", "ids": [...], "sig": hex(HMAC-SHA256(key, "panel_id|subscribe|id1,id2,..."))}
 ```
 
-The panel's id list is only a hint. The bridge filters it against that panel's read allow-list. On the panel, `bridge_ids` in `site.local` is an optional comma-separated list for that subscribe.
+The panel's id list is only a hint. The bridge filters it against that panel's read allow-list. On the panel, `bridge_ids` in `site.local` is an optional comma-separated list for that subscribe. Each state is `{id, value}` and may also carry `brightness` and `name` when the bridge has them. The tile grid re-subscribes on a timer and after a successful call.
 
 Actions carry only an action id. The bridge resolves the id from its own config.
 

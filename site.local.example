@@ -27,6 +27,7 @@ rssi_label=cell_out
 # mpremote cp firmware/runtime.py :firmware/runtime.py
 # mpremote cp firmware/status.py :firmware/status.py
 # mpremote cp firmware/link.py :firmware/link.py
+# mpremote cp firmware/tiles.py :firmware/tiles.py
 # mpremote cp firmware/ota.py :firmware/ota.py
 # mpremote cp firmware/panel.py :firmware/panel.py
 # mpremote cp firmware/text.py :firmware/text.py
@@ -51,3 +52,6 @@ bridge_port=8443
 bridge_ca_file=local/bench-ca.pem
 # Optional comma-separated read ids for the one subscribe after TLS.
 bridge_ids=light.example_1
+# Optional tile labels and action ids. entity_id:value pairs, comma separated.
+# tile_labels=light.example_1:Lamp
+# tile_actions=light.example_1:toggle_example_1
