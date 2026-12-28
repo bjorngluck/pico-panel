@@ -95,7 +95,11 @@ class HaClient(DataSource):
             body = added.get(entity_id) or {}
             state = body.get("s")
             attrs = body.get("a") or {}
-            cb(entity_id, {"value": state, "brightness": attrs.get("brightness")})
+            payload = {"value": state, "brightness": attrs.get("brightness")}
+            name = attrs.get("friendly_name")
+            if name:
+                payload["name"] = name
+            cb(entity_id, payload)
         return allowed
 
     def call(self, action_id):

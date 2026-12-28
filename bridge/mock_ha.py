@@ -112,9 +112,12 @@ class MockHa:
             state = self.states.get(entity_id)
             if state is None:
                 continue
+            attrs = {"brightness": state.get("brightness")}
+            if state.get("friendly_name"):
+                attrs["friendly_name"] = state.get("friendly_name")
             added[entity_id] = {
                 "s": state.get("state"),
-                "a": {"brightness": state.get("brightness")},
+                "a": attrs,
             }
         send_text(
             conn,

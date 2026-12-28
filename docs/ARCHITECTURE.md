@@ -29,7 +29,7 @@ Implementations:
 
 Actions carry only an action id. No entity id, service name, target or service data is ever sent for an action. The bridge resolves the id from its own config.
 
-**Current (main).** `REQUIREMENTS_v1.md` section 3 still describes `call(entity_id, action, data)`. The merged code and this doc use `call(action_id)`; this doc wins. No direct HA source is merged yet. The panel link is request and reply, so `subscribe` returns a snapshot of initial states; pushed updates over the panel link are not wired yet (`BridgeClient.handle_state` exists for that). The base loop in `firmware/` joins Wi-Fi and opens that signed link after the voltage gate. Tile UI is still spike-only.
+**Current (main).** `REQUIREMENTS_v1.md` section 3 still describes `call(entity_id, action, data)`. The merged code and this doc use `call(action_id)`; this doc wins. No direct HA source is merged yet. The panel link is request and reply, so `subscribe` returns a snapshot of initial states; pushed updates over the panel link are not wired yet (`BridgeClient.handle_state` exists for that). The base loop in `firmware/` joins Wi-Fi and opens that signed link after the voltage gate. The handheld draws a 3x2 tile grid from `bridge_ids` (`firmware/tiles.py`). Subscribe is still request and reply: the link re-subscribes on a timer and after a successful call. Layout pull from the bridge is not merged. Optional `tile_labels` and `tile_actions` in `site.local` override the subscribe name and the default `toggle_` action id.
 
 ## 3. Panel to bridge protocol
 
@@ -96,6 +96,7 @@ mpremote cp firmware/config.py :firmware/config.py
 mpremote cp firmware/runtime.py :firmware/runtime.py
 mpremote cp firmware/status.py :firmware/status.py
 mpremote cp firmware/link.py :firmware/link.py
+mpremote cp firmware/tiles.py :firmware/tiles.py
 mpremote cp firmware/panel.py :firmware/panel.py
 mpremote cp firmware/text.py :firmware/text.py
 mpremote cp firmware/touch.py :firmware/touch.py
@@ -171,7 +172,7 @@ Not built. Nothing in this section is live, and the bridge refuses every action 
 
 **OTA.** Dev image only, unsigned, harden later. Production images stay BOOTSEL-only (THREAT_MODEL D11). The panel pulls the app bundle over the existing TLS link. The bridge never pushes. The bundle is `main.py`, `firmware/**/*.py`, and the bench modules the loop imports. It never includes `site.local`, `local/`, keys, or counter files.
 
-**Current (main).** Layout is a device-local file (`spikes/config.json`) loaded by `spikes/ui/pages.py`, with pixel bounds per tile, not grid sizes. Tile types are `toggle`, `sensor` and `nav`; an unknown type raises an error. Tiles carry `confirm` and `pin` flags locally. The bridge does not serve layout yet.
+**Current (main).** The firmware loop draws a 3x2 grid of `light.` and `switch.` tiles from `bridge_ids`. Locks, alarms, and covers stay hidden. The bridge does not serve layout yet. Spike pages in `spikes/ui/pages.py` remain the older pixel-bounds loader.
 
 ## 7. Homelab page (read only in MVP)
 

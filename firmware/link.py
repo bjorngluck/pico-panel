@@ -140,6 +140,8 @@ class Link:
         self._subscribed = False
         self._backoff = config.LINK_RETRY_MS
         self._wait_from = None
+        self.states = {}
+        self._refresh_from = None
         self._load()
 
     def _say(self, line):
@@ -159,6 +161,50 @@ class Link:
 
     def state_text(self):
         return self.state
+
+    def tile_ids(self):
+        if not self.cfg:
+            return []
+        return parse_ids(self.cfg.get("bridge_ids") or "")
+
+    def tile_labels(self):
+        from firmware.tiles import parse_pairs
+
+        if not self.cfg:
+            return {}
+        return parse_pairs(self.cfg.get("tile_labels") or "")
+
+    def tile_actions(self):
+        from firmware.tiles import parse_pairs
+
+        if not self.cfg:
+            return {}
+        return parse_pairs(self.cfg.get("tile_actions") or "")
+
+    def call(self, action_id):
+        """HMAC call through the live client. Never raises."""
+        if self.client is None or self.state != "ok":
+            return {"ok": False, "error": "link"}
+        try:
+            reply = self.client.call(action_id)
+        except Exception:
+            return {"ok": False, "error": "link"}
+        if not isinstance(reply, dict):
+            return {"ok": False, "error": "link"}
+        return reply
+
+    def refresh_states(self):
+        client = self.client
+        if client is None:
+            return False
+        refresh = getattr(client, "refresh", None)
+        if refresh is None:
+            return False
+        try:
+            refresh()
+        except Exception:
+            return False
+        return True
 
     def _diff(self, later, earlier):
         if self.ticks_diff is None:
@@ -191,6 +237,7 @@ class Link:
         self._wifi_started = False
         self._wifi_t0 = None
         self._subscribed = False
+        self._refresh_from = None
         self.state = "retry"
         self._wait_from = now
         nxt = self._backoff * 2
@@ -243,6 +290,8 @@ class Link:
             if self.wifi is not None and not self.wifi.connected():
                 self._ntp_ok = False
                 self._fail(now)
+                return
+            self._maybe_refresh(now)
             return
         if self.wifi is None:
             self.state = "fail"
@@ -301,5 +350,23 @@ class Link:
         self.transport = transport
         client = BridgeClient(self.panel_id, self._key, self.counter, transport)
         ids = parse_ids(self.cfg.get("bridge_ids") or "")
-        client.subscribe(ids, lambda entity_id, state: None)
+        client.subscribe(ids, self._on_state)
         self.client = client
+
+    def _on_state(self, entity_id, state):
+        if not entity_id:
+            return
+        if isinstance(state, dict):
+            self.states[entity_id] = state
+        else:
+            self.states[entity_id] = {"value": state}
+
+    def _maybe_refresh(self, now):
+        if self._refresh_from is None:
+            self._refresh_from = now
+            return
+        if self._diff(now, self._refresh_from) < config.TILE_REFRESH_MS:
+            return
+        self._refresh_from = now
+        if not self.refresh_states():
+            self._fail(now)

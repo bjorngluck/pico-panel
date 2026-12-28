@@ -5,6 +5,7 @@ from firmware import config
 from firmware.idle import Idle
 from firmware.imu import Motion
 from firmware.status import StatusPage, empty_log_line
+from firmware.tiles import Gesture, TileGrid, status_bar_text
 from firmware.touch import TouchPad, map_point
 
 
@@ -46,6 +47,11 @@ class Loop:
         self.accel = None
         self.stopped = False
         self.last_tap = None
+        self.grid = None
+        self.gesture = Gesture()
+        self._status_text = None
+        self._swallow_press = False
+        self._ensure_grid()
 
     def _diff(self, later, earlier):
         diff = getattr(self.io, "ticks_diff", None)
@@ -60,14 +66,21 @@ class Loop:
         now = io.now()
         point = io.read_point()
         z = None
+        mapped = None
         if point is not None:
             z = point[2]
-        if self.touch.feed(z, now):
+            mapped = self._map(point)
+        tapped = self.touch.feed(z, now)
+        if tapped:
             kind = self.idle.touch(now)
             if kind == "swallow":
                 self.last_tap = None
+                self._swallow_press = True
             else:
-                self.last_tap = self._map(point)
+                self.last_tap = mapped
+        self._feed_gesture(mapped if point is not None else None, now)
+        if point is None:
+            self._swallow_press = False
         accel = io.read_accel()
         self.accel = accel
         if self.motion.update(accel):
@@ -93,17 +106,21 @@ class Loop:
                     return "shutdown"
         self._tick_link(now)
         self._tick_ota(now)
+        self._ensure_grid()
         io.set_duty(self.idle.duty(self.sensor_duty))
         if self.idle.redraw():
-            self.page.flush(
-                self.light,
-                self.reading,
-                self.accel,
-                self.guard.warning,
-                io.draw_status,
-                self._link_text(),
-                self._ota_text(),
-            )
+            if self.grid is not None:
+                self._draw_tiles(now)
+            else:
+                self.page.flush(
+                    self.light,
+                    self.reading,
+                    self.accel,
+                    self.guard.warning,
+                    io.draw_status,
+                    self._link_text(),
+                    self._ota_text(),
+                )
         return "run"
 
     def _link_text(self):
@@ -155,6 +172,150 @@ class Loop:
             tick(now, voltage)
         except Exception:
             pass
+
+    def _ensure_grid(self):
+        ids = []
+        labels = {}
+        actions = {}
+        link = self.link
+        if link is not None:
+            getter = getattr(link, "tile_ids", None)
+            if getter is not None:
+                try:
+                    ids = getter() or []
+                except Exception:
+                    ids = []
+            lab = getattr(link, "tile_labels", None)
+            if lab is not None:
+                try:
+                    labels = lab() or {}
+                except Exception:
+                    labels = {}
+            act = getattr(link, "tile_actions", None)
+            if act is not None:
+                try:
+                    actions = act() or {}
+                except Exception:
+                    actions = {}
+        if not ids:
+            self.grid = None
+            return
+        from firmware.tiles import visible_id
+
+        visible = []
+        for entity_id in ids:
+            if visible_id(entity_id) and entity_id not in visible:
+                visible.append(entity_id)
+        if not visible:
+            self.grid = None
+            return
+        if self.grid is None or self.grid.ids != visible:
+            self.grid = TileGrid(ids, labels, actions)
+            self._status_text = None
+
+    def _link_ok(self):
+        if self.link is None:
+            return False
+        return getattr(self.link, "state", "") == "ok"
+
+    def _feed_gesture(self, mapped, now):
+        if self.grid is None:
+            return
+        # A wake touch is swallowed for the whole press. It must not toggle.
+        if self._swallow_press:
+            self.gesture.feed(None, now)
+            return
+        event = self.gesture.feed(mapped, now)
+        if event is None:
+            return
+        action = self.grid.handle_release(event, now)
+        if action is None:
+            return
+        if action[0] == "page":
+            if action[1] > 0:
+                self.grid.next_page()
+            else:
+                self.grid.prev_page()
+            return
+        if action[0] == "toggle":
+            self._run_toggle(action[1], now)
+
+    def _run_toggle(self, tile, now):
+        link = self.link
+        reply = {"ok": False, "error": "link"}
+        if link is not None:
+            caller = getattr(link, "call", None)
+            if caller is not None:
+                try:
+                    reply = caller(tile.action_id)
+                except Exception:
+                    reply = {"ok": False, "error": "link"}
+            status = None
+            client = getattr(link, "client", None)
+            if client is not None:
+                getter = getattr(client, "status", None)
+                if getter is not None:
+                    try:
+                        status = getter()
+                    except Exception:
+                        status = None
+            if isinstance(status, dict) and status.get("state") == "blocked_low_battery":
+                reply = {"ok": False, "error": "blocked_low_battery"}
+        self.grid.finish_toggle(tile, reply)
+        if isinstance(reply, dict) and reply.get("ok") is True:
+            refresh = getattr(link, "refresh_states", None)
+            if refresh is not None:
+                try:
+                    refresh()
+                except Exception:
+                    pass
+            self._pull_states()
+
+    def _pull_states(self):
+        if self.grid is None or self.link is None:
+            return
+        states = getattr(self.link, "states", None)
+        if isinstance(states, dict):
+            self.grid.apply_states(states)
+
+    def _draw_tiles(self, now):
+        io = self.io
+        self.grid.tick_pending(now, diff=self._diff)
+        self.grid.set_stale(not self._link_ok())
+        self._pull_states()
+        text = status_bar_text(
+            self.reading,
+            self.guard.warning,
+            self._link_text(),
+            self._ota_text(),
+        )
+        draw_bar = getattr(io, "draw_status_bar", None)
+        if text != self._status_text:
+            self._status_text = text
+            if draw_bar is not None:
+                draw_bar(text)
+            elif getattr(io, "draw_status", None) is not None:
+                io.draw_status([0], (text, "", "", text))
+        page_draw = getattr(io, "draw_tile_page", None)
+        tile_draw = getattr(io, "draw_tile", None)
+        if self.grid.page_changed():
+            if page_draw is not None:
+                page_draw(self.grid)
+            else:
+                if tile_draw is not None:
+                    for tile in self.grid.tiles:
+                        tile_draw(tile)
+                        self.grid.mark_drawn(tile)
+                self.grid.mark_page_drawn()
+            return
+        dirty = self.grid.dirty_tiles()
+        if tile_draw is None:
+            return
+        i = 0
+        while i < len(dirty):
+            tile_draw(dirty[i])
+            self.grid.mark_drawn(dirty[i])
+            i += 1
 
     def _map(self, point):
         coeff = self.coeff

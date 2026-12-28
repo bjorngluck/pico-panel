@@ -6,11 +6,11 @@
 | --- | --- |
 | Base loop | Merged in `firmware/` |
 | Voltage guard | Warn 3.40 V, clear 3.45 V, shutdown 3.30 V, wake 3.35 V |
-| Status page | Four lines, redrawn only when a line changes. Last line is `charge me`, the OTA state, or the link state |
+| Status page | Status line on the tile grid: battery, link, OTA, and `charge me`. The older four-line page still runs when no tile ids are set |
 | Bridge MVP | TLS, HMAC, allow-lists, lights only |
-| Panel link | Wi-Fi, NTP from `ntp_host`, TLS, one subscribe. Sources in `firmware/sources/` |
+| Panel link | Wi-Fi, NTP from `ntp_host`, TLS, subscribe snapshot plus a timed refresh. Sources in `firmware/sources/` |
 | Pairing | Not merged. Keys are provisioned by hand |
-| Tile UI | Spikes only |
+| Tile UI | 3x2 lights and switches in `firmware/tiles.py`. Bench steps in [Tile UI bench](tiles.md) |
 | PIN checks | Phase 2. Not built. The bridge refuses those actions |
 | Homelab page | Not built |
 | PiHerder plugin | Later |
@@ -20,9 +20,8 @@
 
 ## Next
 
-1. Tile UI on the handheld
-2. Pairing with an enrollment code
-3. Layout served from the bridge
-4. Phase 2 PIN stack, after Security review
+1. Pairing with an enrollment code
+2. Layout served from the bridge
+3. Phase 2 PIN stack, after Security review
 
 Early design notes: `docs/REQUIREMENTS_v1.md`, `firmware/PLAN_v0.md`, `docs/THREAT_MODEL_v0.md`. Those files are history and design, not a claim that every item is built.

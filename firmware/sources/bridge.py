@@ -179,6 +179,7 @@ class BridgeClient(DataSource):
         self.transport = transport
         self.mem_free_fn = mem_free_fn or _mem_free
         self.allowed = set()
+        self.id_list = []
         self.callbacks = []
         self.peak_mem_free = None
 
@@ -198,6 +199,7 @@ class BridgeClient(DataSource):
             if entity_id not in clean:
                 clean.append(entity_id)
         self.allowed = set(clean)
+        self.id_list = list(clean)
         self.callbacks.append(cb)
         joined = ",".join(clean)
         message = ("%s|subscribe|%s" % (self.panel_id, joined)).encode()
@@ -212,14 +214,42 @@ class BridgeClient(DataSource):
         reply = self.transport.request(payload)
         if isinstance(reply, dict):
             for item in reply.get("states") or []:
-                self._deliver(item.get("id"), item.get("value"))
+                self._deliver_item(item)
 
-    def _deliver(self, entity_id, value):
+    def refresh(self):
+        """Re-send subscribe with the current ids. Does not add a callback."""
+        if self.transport is None or not self.allowed:
+            return
+        clean = list(self.id_list)
+        joined = ",".join(clean)
+        message = ("%s|subscribe|%s" % (self.panel_id, joined)).encode()
+        payload = {
+            "op": "subscribe",
+            "panel_id": self.panel_id,
+            "ids": clean,
+            "sig": to_hex(hmac_sha256(self._key, message)),
+        }
+        reply = self.transport.request(payload)
+        if isinstance(reply, dict):
+            for item in reply.get("states") or []:
+                self._deliver_item(item)
+
+    def _deliver_item(self, item):
+        if not isinstance(item, dict):
+            return
+        entity_id = item.get("id")
         if entity_id not in self.allowed:
             return
-        state = {"value": value}
+        state = {"value": item.get("value")}
+        if "brightness" in item:
+            state["brightness"] = item.get("brightness")
+        if item.get("name"):
+            state["name"] = item.get("name")
         for cb in self.callbacks:
             cb(entity_id, state)
+
+    def _deliver(self, entity_id, value):
+        self._deliver_item({"id": entity_id, "value": value})
 
     def handle_state(self, entity_id, value):
         self._deliver(entity_id, value)

@@ -201,7 +201,13 @@ class PanelProtocol:
 
         def collect(entity_id, state):
             if entity_id in allowed:
-                states.append({"id": entity_id, "value": state.get("value")})
+                item = {"id": entity_id, "value": state.get("value")}
+                if state.get("brightness") is not None:
+                    item["brightness"] = state.get("brightness")
+                name = state.get("name") or state.get("friendly_name")
+                if name:
+                    item["name"] = name
+                states.append(item)
 
         self.source.subscribe(allowed, collect)
         return {"ok": True, "ids": allowed, "states": states}
