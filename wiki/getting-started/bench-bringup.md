@@ -10,6 +10,24 @@ Phase 0 scripts live in `tests/bench/`. Full run sheet: [tests/bench/README.md](
 
 Do not flash a vendor UF2 from the Waveshare archive.
 
+## First boot
+
+From the repo root, with the board on USB:
+
+```
+./flash.sh
+```
+
+`flash.sh` copies the panel firmware. It does not copy `site.local`, `local/`, or key files.
+
+When `site.local` on the board has no real Wi-Fi name and password, the panel boots into setup. The screen shows the network name `pico-panel`, a session password, and `192.168.4.1`.
+
+1. Join the `pico-panel` network with the password on the screen.
+2. Open `http://192.168.4.1` in a browser.
+3. Save the Wi-Fi and bridge fields. The panel resets and starts the base loop.
+
+If setup sits idle, the access point turns off and the base loop continues with no link. KEY1 and RESET do not start setup.
+
 ## Site file
 
 ```

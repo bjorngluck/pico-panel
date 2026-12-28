@@ -319,6 +319,123 @@ def test_setup_ap_source_stays_micropython_safe():
             assert "wifi_psk" not in line
 
 
+def test_unconfigured_boot_runs_setup(tmp_path):
+    from firmware import main as firmware_main
+
+    path = str(tmp_path / "missing-site")
+    calls = []
+    drawn = []
+    resets = []
+
+    def runner(**kwargs):
+        calls.append(kwargs)
+        draw = kwargs.get("draw")
+        if draw is not None:
+            draw(setup_ap.panel_lines("abcd2345", "bridge.example.invalid"))
+        return "timeout"
+
+    outcome = firmware_main.run_setup_if_needed(
+        site_path=path,
+        draw=drawn.append,
+        reset=lambda: resets.append("reset"),
+        runner=runner,
+    )
+    assert outcome == "timeout"
+    assert len(calls) == 1
+    assert calls[0]["path"] == path
+    assert drawn
+    text = "\n".join(drawn[0])
+    assert "pico-panel" in text
+    assert setup_ap.AP_IP in text
+    assert resets == []
+
+
+def test_configured_boot_skips_setup(tmp_path):
+    from firmware import main as firmware_main
+
+    path = tmp_path / "ready-site"
+    _write(
+        str(path),
+        "wifi_ssid" + "=" + "example-net\n" + "wifi_psk" + "=" + "secretpsk\n",
+    )
+    calls = []
+
+    def runner(**kwargs):
+        calls.append(kwargs)
+        return "timeout"
+
+    outcome = firmware_main.run_setup_if_needed(
+        site_path=str(path),
+        runner=runner,
+        reset=lambda: calls.append("reset"),
+    )
+    assert outcome == "skip"
+    assert calls == []
+
+
+def test_setup_timeout_continues_base_loop(tmp_path):
+    from firmware import main as firmware_main
+
+    path = str(tmp_path / "missing-site")
+    loops = []
+
+    def start_loop():
+        loops.append("loop")
+        return "loop"
+
+    outcome = firmware_main.run_setup_if_needed(
+        site_path=path,
+        runner=lambda **kwargs: "timeout",
+        reset=lambda: loops.append("reset"),
+    )
+    result = firmware_main.continue_after_setup(outcome, start_loop)
+    assert outcome == "timeout"
+    assert result == "loop"
+    assert loops == ["loop"]
+
+
+def test_setup_save_resets_before_the_base_loop(tmp_path):
+    from firmware import main as firmware_main
+
+    path = str(tmp_path / "missing-site")
+    events = []
+
+    outcome = firmware_main.run_setup_if_needed(
+        site_path=path,
+        runner=lambda **kwargs: "saved",
+        reset=lambda: events.append("reset"),
+    )
+    result = firmware_main.continue_after_setup(
+        outcome, lambda: events.append("loop") or "loop"
+    )
+    assert outcome == "saved"
+    assert result == "saved"
+    assert events == ["reset"]
+
+
+def test_main_keeps_machine_and_network_imports_guarded():
+    import ast
+
+    source = _read(os.path.join(ROOT, "firmware", "main.py"))
+    tree = ast.parse(source)
+    for node in tree.body:
+        names = []
+        if isinstance(node, ast.Import):
+            names = [alias.name.split(".")[0] for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            names = [(node.module or "").split(".")[0]]
+        assert "machine" not in names
+        assert "network" not in names
+    assert "KEY1" not in source
+    assert "GP2" not in source
+    host = __import__("firmware.main", fromlist=["main"])
+    saved = list(sys.path)
+    try:
+        assert host.main() == 0
+    finally:
+        sys.path[:] = saved
+
+
 def test_flash_dry_run_lists_firmware_and_excludes_secrets():
     script = os.path.join(ROOT, "flash.sh")
     proc = subprocess.run(
