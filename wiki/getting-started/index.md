@@ -8,7 +8,7 @@ This section takes you from a checkout to a running bridge and a bench board.
 |------|-----|-----|
 | 1 | [Requirements](requirements.md) | Tools and parts |
 | 2 | [Bridge setup](bridge-setup.md) | Local config, secrets, Compose |
-| 3 | [Bench bring-up](bench-bringup.md) | Official MicroPython and phase 0 scripts |
+| 3 | [Bench bring-up](bench-bringup.md) | Official MicroPython, `flash.sh`, first-boot Wi-Fi setup, and phase 0 scripts |
 
 Then: [Firmware status](../firmware/status-and-roadmap.md) and [Hardware](../hardware/index.md).
 

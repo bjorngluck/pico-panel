@@ -2,6 +2,8 @@
 
 After a deep-sleep wake the cell voltage is read before the display or the
 radio. The front buttons are not read here and start no boot action.
+When site.local has no Wi-Fi name or password, boot shows the setup AP
+and waits for a phone save or an idle timeout.
 """
 
 import sys
@@ -48,6 +50,39 @@ def start_panel(machine, read_v, start_display, start_wifi):
     return "boot"
 
 
+def run_setup_if_needed(
+    site_path="site.local",
+    draw=None,
+    reset=None,
+    runner=None,
+    battery_v=None,
+):
+    """Run the setup AP only when Wi-Fi keys are missing.
+
+    Returns "skip" when site.local already has a Wi-Fi name and password.
+    Returns "saved" after a successful save, and calls reset when given.
+    Returns "timeout" after the idle timeout so the base loop can start.
+    """
+    from firmware import setup_ap
+
+    if not setup_ap.need_setup(site_path):
+        return "skip"
+    run = setup_ap.run if runner is None else runner
+    result = run(path=site_path, draw=draw, battery_v=battery_v)
+    if result == "saved":
+        if reset is not None:
+            reset()
+        return "saved"
+    return "timeout"
+
+
+def continue_after_setup(outcome, start_loop):
+    """Start the base loop unless setup saved and asked for a reset."""
+    if outcome == "saved":
+        return "saved"
+    return start_loop()
+
+
 def _on_device():
     try:
         import machine
@@ -74,6 +109,7 @@ def _run_device(machine):
     import gauge
 
     from firmware import config
+    from firmware import setup_ap
     from firmware.imu import init_imu, read_accel as read_imu
     from firmware.panel import draw_empty as paint_empty
     from firmware.panel import draw_status as paint_status, init_display
@@ -129,6 +165,27 @@ def _run_device(machine):
     decision = start_panel(machine, read_v, start_display, start_wifi)
     if decision != "boot":
         return 0
+
+    def draw_setup(lines):
+        started["pwm"].duty_u16(config.BL_MAX)
+        setup_ap.draw_lines(
+            started["spi"], started["dc"], started["cs"], lines
+        )
+
+    outcome = run_setup_if_needed(
+        draw=draw_setup,
+        reset=machine.reset,
+        battery_v=read_v,
+    )
+    if outcome == "saved":
+        return 0
+    if outcome == "timeout":
+        wlan = started.get("wlan")
+        if wlan is not None:
+            try:
+                wlan.active(True)
+            except Exception:
+                pass
 
     i2c = I2C(
         1,

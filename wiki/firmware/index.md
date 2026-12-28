@@ -15,6 +15,8 @@
 
 Missing or failing bridge config leaves the base loop running. The last status line shows the link state, and `charge me` still wins while the warn flag is set.
 
+When `site.local` has no real Wi-Fi name and password, boot shows the setup network `pico-panel` and `192.168.4.1`. A save resets the panel. An idle timeout continues the base loop with no link.
+
 ## Files on the board
 
 | Path | Role |
@@ -28,7 +30,7 @@ Copy `site.local.example` to `site.local` and replace every value that still sta
 
 ## Copy firmware and local files
 
-From the repo root, with the board on USB:
+From the repo root, with the board on USB, `./flash.sh` copies the firmware. Then join `pico-panel` and open `http://192.168.4.1` if the board still needs Wi-Fi. The longer `mpremote` list below is the same copy, plus the private files that `flash.sh` leaves off:
 
 ```
 mpremote mkdir :firmware

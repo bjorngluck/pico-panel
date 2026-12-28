@@ -2,6 +2,20 @@
 
 Scripts: `gauge.py`, `dock_sense.py`, `backlight.py`, `battery_run.py`, `smoke.py`, `display_strip.py`, `touch_raw.py`, `mem_spike.py`. Wi-Fi, the bench endpoint, NTP host, RSSI label and throwaway CA path come from the gitignored `site.local`. Copy `site.local.example` from the repo root and replace every value that still starts with `<`. Do not put an HA token in that file or on the board.
 
+## First boot after flash.sh
+
+Flash the official Pico 2 W UF2, then copy the panel firmware from the repo root:
+
+```
+./flash.sh
+```
+
+`flash.sh` copies `main.py`, `firmware/`, and the bench gauge helpers. It never copies `site.local`, `local/`, or key files.
+
+If the board has no real Wi-Fi name and password in `site.local`, the panel shows the setup network, a session password, and `192.168.4.1`. Join `pico-panel` with that password, open `http://192.168.4.1`, and save the form. The panel resets after a save. If setup sits idle, the access point turns off and the base loop continues with no link.
+
+Bench scripts that join Wi-Fi still need `site.local` on the board. Copy that file with `mpremote` after the form save, or keep using the phase 0 copy steps below.
+
 `smoke.py`, `display_strip.py` and `touch_raw.py` do not read `site.local` and do not join Wi-Fi. `mem_spike.py` does. `battery_run.py` reads `site.local` for the Wi-Fi name and passphrase only. It does not open a CA file or an HA token.
 
 The throwaway bench CA is `local/bench-ca.pem` (gitignored). `ca_file` in `site.local` points at that path. TLS uses that CA only.
