@@ -7,6 +7,7 @@ panel_id and drops ids that are not on that panel's read allow-list.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -62,18 +63,97 @@ class CounterLog:
 
 
 class PanelProtocol:
-    def __init__(self, keys, policy, counters, source):
+    def __init__(self, keys, policy, counters, source, ota=None):
         self.keys = keys
         self.policy = policy
         self.counters = counters
         self.source = source
+        self.ota = ota
 
     def handle(self, msg):
         if not isinstance(msg, dict):
             return {"ok": False, "error": "bad_sig"}
-        if msg.get("op") == "subscribe":
+        op = msg.get("op")
+        if op == "subscribe":
             return self._subscribe(msg)
+        if op == "ota_manifest":
+            return self._ota_manifest(msg)
+        if op == "ota_chunk":
+            return self._ota_chunk(msg)
         return self._call(msg)
+
+    def _ota_auth(self, msg, message):
+        panel_id = msg.get("panel_id")
+        sig = msg.get("sig")
+        if not isinstance(panel_id, str):
+            return None, {"ok": False, "error": "bad_sig"}
+        key = self.keys.get(panel_id)
+        policy = self.policy.get(panel_id)
+        if key is None or policy is None:
+            return None, {"ok": False, "error": "bad_sig"}
+        if not sig_ok(key, message, sig):
+            return None, {"ok": False, "error": "bad_sig"}
+        return panel_id, None
+
+    def _ota_manifest(self, msg):
+        from bridge.ota import manifest_pages
+
+        page = msg.get("page", 0)
+        if not isinstance(page, int) or isinstance(page, bool) or page < 0:
+            return {"ok": False, "error": "bad_sig"}
+        panel_id = msg.get("panel_id")
+        if not isinstance(panel_id, str):
+            return {"ok": False, "error": "bad_sig"}
+        message = ("%s|ota_manifest|%s" % (panel_id, page)).encode("utf-8")
+        _panel, err = self._ota_auth(msg, message)
+        if err is not None:
+            return err
+        if self.ota is None:
+            return {"ok": False, "error": "ota_off"}
+        pages = manifest_pages(self.ota.manifest())
+        if page >= len(pages):
+            return {"ok": False, "error": "bad_page"}
+        reply = {
+            "ok": True,
+            "version": self.ota.manifest()["version"],
+            "page": page,
+            "pages": len(pages),
+            "files": pages[page],
+        }
+        line = json.dumps(reply).encode("utf-8") + b"\n"
+        if len(line) > MAX_LINE:
+            return {"ok": False, "error": "too_long"}
+        return reply
+
+    def _ota_chunk(self, msg):
+        path = msg.get("path")
+        offset = msg.get("offset")
+        panel_id = msg.get("panel_id")
+        if not isinstance(panel_id, str) or not isinstance(path, str):
+            return {"ok": False, "error": "bad_sig"}
+        if not isinstance(offset, int) or isinstance(offset, bool) or offset < 0:
+            return {"ok": False, "error": "bad_sig"}
+        message = ("%s|ota_chunk|%s|%s" % (panel_id, path, offset)).encode("utf-8")
+        _panel, err = self._ota_auth(msg, message)
+        if err is not None:
+            return err
+        if self.ota is None:
+            return {"ok": False, "error": "ota_off"}
+        chunk = self.ota.read_chunk(path, offset)
+        if chunk is None:
+            return {"ok": False, "error": "unknown_file"}
+        data, eof = chunk
+        reply = {
+            "ok": True,
+            "path": path,
+            "offset": offset,
+            "eof": eof,
+            "data": base64.b64encode(data).decode("ascii"),
+        }
+        line = json.dumps(reply).encode("utf-8") + b"\n"
+        if len(line) > MAX_LINE:
+            return {"ok": False, "error": "too_long"}
+        return reply
 
     def _call(self, msg):
         panel_id = msg.get("panel_id")

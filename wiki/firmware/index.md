@@ -45,6 +45,7 @@ mpremote cp firmware/config.py :firmware/config.py
 mpremote cp firmware/runtime.py :firmware/runtime.py
 mpremote cp firmware/status.py :firmware/status.py
 mpremote cp firmware/link.py :firmware/link.py
+mpremote cp firmware/ota.py :firmware/ota.py
 mpremote cp firmware/panel.py :firmware/panel.py
 mpremote cp firmware/text.py :firmware/text.py
 mpremote cp firmware/touch.py :firmware/touch.py
@@ -72,6 +73,6 @@ Use the CA path that `bridge_ca_file` names. Reset the board after the copy. The
 - Tile UI
 - Pairing
 - Layout pull from the bridge
-- OTA
+- Signed production OTA (dev-image pull is in [Dev OTA bench](ota-dev.md))
 
 Throwaway tile work lives in `spikes/`. See [Status and roadmap](status-and-roadmap.md) and [Protocol](protocol.md).

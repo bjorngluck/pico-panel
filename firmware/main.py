@@ -114,6 +114,7 @@ def _run_device(machine):
     from firmware.panel import draw_empty as paint_empty
     from firmware.panel import draw_status as paint_status, init_display
     from firmware.link import Link
+    from firmware.ota import Ota
     from firmware.runtime import run
     from firmware.touch import load_cal, read_point as read_touch
 
@@ -164,6 +165,11 @@ def _run_device(machine):
 
     decision = start_panel(machine, read_v, start_display, start_wifi)
     if decision != "boot":
+        return 0
+
+    ota = Ota(reset=machine.reset, battery_v=read_v)
+    recovered = ota.recover_on_boot()
+    if recovered == "rolled back":
         return 0
 
     def draw_setup(lines):
@@ -270,9 +276,11 @@ def _run_device(machine):
         link = Link(wlan=started.get("wlan"), ticks_diff=time.ticks_diff)
     except Exception:
         link = None
+    ota.link = link
+    ota.battery_v = read_v
 
     try:
-        return run(Board(), coeff=coeff, link=link)
+        return run(Board(), coeff=coeff, link=link, ota=ota)
     except KeyboardInterrupt:
         print("INFO stopped")
         return 0
