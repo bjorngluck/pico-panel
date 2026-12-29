@@ -2,10 +2,10 @@
 
 try:
     import config
-    from text import fill_buf, paint_text, put_pixel
+    from text import fill_buf, paint_text
 except ImportError:
     from firmware import config
-    from firmware.text import fill_buf, paint_text, put_pixel
+    from firmware.text import fill_buf, paint_text
 
 
 WHITE = 0xFFFF
@@ -361,21 +361,30 @@ def _rgb(color):
 
 def _fill_border(buf, width, band_h, band_top, widget_h, color, thickness):
     hi, lo = _rgb(color)
+    if thickness < 0:
+        thickness = 0
+    if thickness > width:
+        thickness = width
+    full_row = bytes((hi, lo)) * width
+    edge_px = bytes((hi, lo)) * thickness
+    row_bytes = width * 2
+    edge_bytes = thickness * 2
     row = 0
     while row < band_h:
         y = band_top + row
-        col = 0
-        while col < width:
-            edge = (
-                y < thickness
-                or y >= widget_h - thickness
-                or col < thickness
-                or col >= width - thickness
-            )
-            if edge:
-                put_pixel(buf, width, band_h, col, row, hi, lo)
-            col += 1
+        row_off = row * row_bytes
+        if y < thickness or y >= widget_h - thickness:
+            buf[row_off:row_off + row_bytes] = full_row
+        elif edge_bytes:
+            buf[row_off:row_off + edge_bytes] = edge_px
+            buf[row_off + (width - thickness) * 2:row_off + row_bytes] = edge_px
         row += 1
+
+
+def _band_buf(buf, width, rows, band_h):
+    if rows == band_h:
+        return buf
+    return memoryview(buf)[:width * rows * 2]
 
 
 def _text_width(text, scale):
@@ -451,20 +460,21 @@ def draw_status_bar(spi, dc, cs, snapshot, panel=None):
     height = config.STATUS_BAR_H
     band_h = config.TILE_BAND_H
     layout = status_bar_layout(snapshot, width, height)
+    buf = bytearray(width * band_h * 2)
     y = 0
     while y < height:
         rows = band_h
         if y + rows > height:
             rows = height - y
-        buf = bytearray(width * rows * 2)
-        fill_buf(buf, width, rows, STATUS_BG)
+        chunk = _band_buf(buf, width, rows, band_h)
+        fill_buf(chunk, width, rows, STATUS_BG)
         clock, clock_x, text_y, clock_color, scale = layout["clock"]
         wifi, wifi_x, _wifi_y, wifi_color, _wifi_scale = layout["wifi"]
         battery, batt_x, _batt_y, batt_color, _batt_scale = layout["battery"]
-        paint_text(buf, width, rows, clock, clock_x, text_y - y, clock_color, scale=scale)
-        paint_text(buf, width, rows, wifi, wifi_x, text_y - y, wifi_color, scale=scale)
-        paint_text(buf, width, rows, battery, batt_x, text_y - y, batt_color, scale=scale)
-        _blit_band(panel, spi, dc, cs, 0, y, buf, width, rows)
+        paint_text(chunk, width, rows, clock, clock_x, text_y - y, clock_color, scale=scale)
+        paint_text(chunk, width, rows, wifi, wifi_x, text_y - y, wifi_color, scale=scale)
+        paint_text(chunk, width, rows, battery, batt_x, text_y - y, batt_color, scale=scale)
+        _blit_band(panel, spi, dc, cs, 0, y, chunk, width, rows)
         y += rows
 
 
@@ -506,17 +516,18 @@ def draw_tile(spi, dc, cs, tile, panel=None):
         label_y = (height // 2) - 10
     state_x = _center_x(width, state or "", 2)
     state_y = (height // 2) + 8
+    buf = bytearray(width * band_h * 2)
     while row < height:
         rows = band_h
         if row + rows > height:
             rows = height - row
-        buf = bytearray(width * rows * 2)
-        fill_buf(buf, width, rows, fill)
-        _fill_border(buf, width, rows, row, height, border, 2)
-        paint_text(buf, width, rows, label, label_x, label_y - row, text, scale=label_scale)
+        chunk = _band_buf(buf, width, rows, band_h)
+        fill_buf(chunk, width, rows, fill)
+        _fill_border(chunk, width, rows, row, height, border, 2)
+        paint_text(chunk, width, rows, label, label_x, label_y - row, text, scale=label_scale)
         if state is not None:
-            paint_text(buf, width, rows, state, state_x, state_y - row, text, scale=2)
-        _blit_band(panel, spi, dc, cs, x, y + row, buf, width, rows)
+            paint_text(chunk, width, rows, state, state_x, state_y - row, text, scale=2)
+        _blit_band(panel, spi, dc, cs, x, y + row, chunk, width, rows)
         row += rows
     tile.mark_clean()
 
@@ -561,16 +572,17 @@ def _draw_button(spi, dc, cs, panel, box, label, fill, border):
         scale = 1
     text_x = _center_x(width, label, scale)
     text_y = (height - 7 * scale) // 2
+    buf = bytearray(width * band_h * 2)
     row = 0
     while row < height:
         rows = band_h
         if row + rows > height:
             rows = height - row
-        buf = bytearray(width * rows * 2)
-        fill_buf(buf, width, rows, fill)
-        _fill_border(buf, width, rows, row, height, border, 3)
-        paint_text(buf, width, rows, label, text_x, text_y - row, WHITE, scale=scale)
-        panel.blit(spi, dc, cs, x, y + row, buf, width, rows)
+        chunk = _band_buf(buf, width, rows, band_h)
+        fill_buf(chunk, width, rows, fill)
+        _fill_border(chunk, width, rows, row, height, border, 3)
+        paint_text(chunk, width, rows, label, text_x, text_y - row, WHITE, scale=scale)
+        panel.blit(spi, dc, cs, x, y + row, chunk, width, rows)
         row += rows
 
 

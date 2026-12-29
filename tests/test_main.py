@@ -362,6 +362,24 @@ class MainBootTests(unittest.TestCase):
                                     hw=_hw(panel), loops=3, sleeper=lambda _ms: None)
             self.assertEqual(settings_draws, [True])
 
+    def test_wifi_status_is_not_polled_every_loop(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_wifi(tmp, WIFI)
+            panel = _Panel()
+            calls = []
+
+            def fake_status():
+                calls.append(True)
+                return True, -60, "example"
+
+            with mock.patch.object(main, "wifi_status", side_effect=fake_status):
+                with mock.patch.object(main, "poll_tap", return_value=None):
+                    with mock.patch.object(main, "clock_synced", return_value=True):
+                        main.hold_connected(
+                            tmp, GATEWAY, "panel-code",
+                            hw=_hw(panel), loops=5, sleeper=lambda _ms: None)
+            self.assertEqual(len(calls), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

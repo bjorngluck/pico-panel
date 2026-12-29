@@ -186,17 +186,19 @@ def put_pixel(buf, width, height, x, y, hi, lo):
 def fill_buf(buf, width, height, color):
     hi = (color >> 8) & 0xFF
     lo = color & 0xFF
-    i = 0
-    n = width * height
-    while i < n:
-        off = i * 2
-        buf[off] = hi
-        buf[off + 1] = lo
-        i += 1
+    pattern = bytes((hi, lo)) * width
+    row_bytes = width * 2
+    row = 0
+    while row < height:
+        off = row * row_bytes
+        buf[off:off + row_bytes] = pattern
+        row += 1
 
 
 def paint_text(buf, width, height, text, x, y, color, scale=2):
     """Draw glyphs into an existing RGB565 buffer. Returns the next x."""
+    if y + 7 * scale <= 0 or y >= height:
+        return x
     hi = (color >> 8) & 0xFF
     lo = color & 0xFF
     advance = 6 * scale

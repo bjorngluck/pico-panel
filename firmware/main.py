@@ -356,9 +356,12 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
     ui.draw_grid(spi, dc, cs, tiles, snap, panel=panel, full=True)
     last_status = _ticks_ms()
     last_wifi_try = last_status
+    last_wifi_poll = last_status
+    wifi_poll_due = True
     online_done = False
     creds = setup_ap.wifi_credentials(_read_json(_join(root, "wifi.json")))
     last_snap = (snap.get("clock"), snap.get("wifi"), snap.get("battery"))
+    wifi_poll_ms = 2000
 
     def snap_key(current):
         return (current.get("clock"), current.get("wifi"), current.get("battery"))
@@ -444,15 +447,24 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
                         else:
                             sleeper(1600)
                     show_settings()
-        wifi_ok, rssi, live_ssid = wifi_status()
-        if live_ssid:
-            saved_ssid = live_ssid
-        if wifi_ok:
-            on_wifi_up()
-        elif creds is not None:
-            if _ticks_diff(now, last_wifi_try) >= cfg.LINK_WIFI_TIMEOUT_MS:
-                start_wifi(creds[0], creds[1])
-                last_wifi_try = now
+        if wifi_poll_due or _ticks_diff(now, last_wifi_poll) >= wifi_poll_ms:
+            wifi_ok, rssi, live_ssid = wifi_status()
+            last_wifi_poll = now
+            wifi_poll_due = False
+            if live_ssid:
+                saved_ssid = live_ssid
+            if wifi_ok:
+                on_wifi_up()
+            elif creds is not None:
+                if _ticks_diff(now, last_wifi_try) >= cfg.LINK_WIFI_TIMEOUT_MS:
+                    start_wifi(creds[0], creds[1])
+                    last_wifi_try = now
+                    wifi_ok, rssi, live_ssid = wifi_status()
+                    last_wifi_poll = now
+                    if live_ssid:
+                        saved_ssid = live_ssid
+                    if wifi_ok:
+                        on_wifi_up()
         battery_now = battery
         due = _ticks_diff(now, last_status) >= cfg.STATUS_REFRESH_MS
         if due:
