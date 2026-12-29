@@ -1,0 +1,282 @@
+"""Gateway Home Assistant lights: X-Code, live state, toggle, and config errors."""
+
+import json
+import os
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, ".."))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "tests", "gateway"))
+
+import gateway.ha as ha
+import gateway.server as server
+import pki
+
+
+LIGHTS = [
+    {"id": "kitchen", "label": "Kitchen", "entity_id": "light.kitchen"},
+    {"id": "fan", "label": "Fan", "entity_id": "switch.fan"},
+]
+
+
+class _FakeHA(BaseHTTPRequestHandler):
+    states = {}
+    token = "ha-token"
+
+    def log_message(self, fmt, *args):
+        del fmt, args
+
+    def _auth(self):
+        got = self.headers.get("Authorization", "")
+        return got == "Bearer " + self.token
+
+    def do_GET(self):
+        if not self._auth():
+            self.send_response(401)
+            self.end_headers()
+            return
+        prefix = "/api/states/"
+        if not self.path.startswith(prefix):
+            self.send_response(404)
+            self.end_headers()
+            return
+        entity_id = self.path[len(prefix):]
+        state = self.states.get(entity_id)
+        if state is None:
+            self.send_response(404)
+            self.end_headers()
+            return
+        body = json.dumps({"entity_id": entity_id, "state": state}).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        if not self._auth():
+            self.send_response(401)
+            self.end_headers()
+            return
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        raw = self.rfile.read(length) if length else b"{}"
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (ValueError, UnicodeError):
+            self.send_response(400)
+            self.end_headers()
+            return
+        entity_id = str(payload.get("entity_id") or "")
+        if entity_id not in self.states:
+            self.send_response(404)
+            self.end_headers()
+            return
+        current = self.states[entity_id]
+        self.states[entity_id] = "off" if current == "on" else "on"
+        body = json.dumps([{
+            "entity_id": entity_id,
+            "state": self.states[entity_id],
+        }]).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+class HaGatewayTests(unittest.TestCase):
+    def test_load_lights_keeps_every_item(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            items = []
+            index = 0
+            while index < 7:
+                items.append({
+                    "id": "light-%d" % (index + 1),
+                    "label": "Light %d" % (index + 1),
+                    "entity_id": "light.room_%d" % (index + 1),
+                })
+                index += 1
+            with open(os.path.join(tmp, "lights.json"), "w", encoding="utf-8") as handle:
+                json.dump(items, handle)
+            loaded = ha.load_lights(tmp)
+            self.assertEqual(len(loaded), 7)
+            self.assertEqual(loaded[6]["id"], "light-7")
+
+    def test_lights_require_code_and_map_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ha_httpd, ha_port = self._start_ha({
+                "light.kitchen": "on",
+                "switch.fan": "unavailable",
+            })
+            gw, port, data = self._start_gateway(tmp, ha_port, LIGHTS)
+            try:
+                self.assertEqual(self._status(port, "GET", "/lights"), 401)
+                self.assertEqual(
+                    self._status_headers(port, "GET", "/lights", {"X-Code": "nope"}),
+                    401,
+                )
+                status, body = self._open(
+                    port, "GET", "/lights", b"", {"X-Code": "mine"})
+                self.assertEqual(status, 200)
+                payload = json.loads(body.decode("utf-8"))
+                self.assertEqual(len(payload), 2)
+                self.assertEqual(payload[0], {
+                    "id": "kitchen", "label": "Kitchen",
+                    "on": True, "available": True,
+                })
+                self.assertEqual(payload[1]["id"], "fan")
+                self.assertFalse(payload[1]["on"])
+                self.assertFalse(payload[1]["available"])
+            finally:
+                gw.shutdown()
+                gw.server_close()
+                ha_httpd.shutdown()
+                ha_httpd.server_close()
+            del data
+
+    def test_toggle_allow_list(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ha_httpd, ha_port = self._start_ha({
+                "light.kitchen": "off",
+                "switch.fan": "off",
+            })
+            gw, port, _data = self._start_gateway(tmp, ha_port, LIGHTS)
+            try:
+                self.assertEqual(
+                    self._status(port, "POST", "/lights/kitchen/toggle"), 401)
+                status, body = self._open(
+                    port, "POST", "/lights/missing/toggle", b"{}",
+                    {"X-Code": "mine"})
+                self.assertEqual(status, 404)
+                self.assertEqual(
+                    json.loads(body.decode("utf-8")), {"error": "unknown light"})
+                status, body = self._open(
+                    port, "POST", "/lights/kitchen/toggle", b"{}",
+                    {"X-Code": "mine"})
+                self.assertEqual(status, 200)
+                kitchen = json.loads(body.decode("utf-8"))
+                self.assertEqual(kitchen["id"], "kitchen")
+                self.assertTrue(kitchen["on"])
+                status, body = self._open(
+                    port, "POST", "/lights/fan/toggle", b"{}",
+                    {"X-Code": "mine"})
+                self.assertEqual(status, 200)
+                fan = json.loads(body.decode("utf-8"))
+                self.assertEqual(fan["id"], "fan")
+                self.assertTrue(fan["on"])
+            finally:
+                gw.shutdown()
+                gw.server_close()
+                ha_httpd.shutdown()
+                ha_httpd.server_close()
+
+    def test_missing_config_is_503(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            gw, port, _data = self._start_gateway(tmp, None, None)
+            try:
+                status, body = self._open(
+                    port, "GET", "/lights", b"", {"X-Code": "mine"})
+                self.assertEqual(status, 503)
+                self.assertEqual(
+                    json.loads(body.decode("utf-8")),
+                    {"error": "lights not configured"})
+            finally:
+                gw.shutdown()
+                gw.server_close()
+
+    def test_get_lights_returns_more_than_five(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            items = []
+            states = {}
+            index = 0
+            while index < 7:
+                entity = "light.room_%d" % (index + 1)
+                items.append({
+                    "id": "light-%d" % (index + 1),
+                    "label": "Light %d" % (index + 1),
+                    "entity_id": entity,
+                })
+                states[entity] = "on" if index % 2 == 0 else "off"
+                index += 1
+            ha_httpd, ha_port = self._start_ha(states)
+            gw, port, _data = self._start_gateway(tmp, ha_port, items)
+            try:
+                status, body = self._open(
+                    port, "GET", "/lights", b"", {"X-Code": "mine"})
+                self.assertEqual(status, 200)
+                payload = json.loads(body.decode("utf-8"))
+                self.assertEqual(len(payload), 7)
+                self.assertEqual(payload[6]["id"], "light-7")
+            finally:
+                gw.shutdown()
+                gw.server_close()
+                ha_httpd.shutdown()
+                ha_httpd.server_close()
+
+    def _start_ha(self, states):
+        _FakeHA.states = dict(states)
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), _FakeHA)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        return httpd, httpd.server_address[1]
+
+    def _start_gateway(self, tmp, ha_port, lights):
+        ca_pem, ca_key = pki.make_ca(tmp)
+        cert, key = pki.make_cert(tmp, ca_pem, ca_key, "DNS:gateway.example")
+        publish = os.path.join(tmp, "publish")
+        data = os.path.join(tmp, "data")
+        os.makedirs(publish)
+        os.makedirs(data)
+        with open(os.path.join(data, "code"), "wb") as handle:
+            handle.write(b"mine")
+        if ha_port is not None and lights is not None:
+            folder = os.path.join(data, "config")
+            os.makedirs(folder)
+            with open(os.path.join(folder, "ha.json"), "w", encoding="utf-8") as handle:
+                json.dump({
+                    "url": "http://127.0.0.1:%d" % ha_port,
+                    "token": "ha-token",
+                    "verify_tls": False,
+                }, handle)
+            with open(os.path.join(folder, "lights.json"), "w", encoding="utf-8") as handle:
+                json.dump(lights, handle)
+        httpd = server.serve(publish, data, cert, key, host="127.0.0.1", port=0)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        return httpd, httpd.server_address[1], data
+
+    def _status(self, port, method, path, body=b""):
+        status, _body = self._open(port, method, path, body)
+        return status
+
+    def _status_headers(self, port, method, path, headers):
+        status, _body = self._open(port, method, path, b"", headers)
+        return status
+
+    def _open(self, port, method, path, body=b"", headers=None):
+        ctx = __import__("ssl").SSLContext(__import__("ssl").PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname = False
+        ctx.verify_mode = __import__("ssl").CERT_NONE
+        opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx))
+        req = urllib.request.Request(
+            "https://127.0.0.1:%s%s" % (port, path),
+            data=body if method == "POST" else None,
+            method=method)
+        for key, value in (headers or {}).items():
+            req.add_header(key, value)
+        try:
+            with opener.open(req, timeout=5) as resp:
+                return resp.status, resp.read()
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.read()
+
+
+if __name__ == "__main__":
+    unittest.main()

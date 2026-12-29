@@ -12,6 +12,7 @@ import ssl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote
 
+import gateway.ha as ha
 import gateway.sign as sign
 import gateway.store as store
 
@@ -35,6 +36,7 @@ class Gateway:
     def __init__(self, publish_dir, data_dir, now=None):
         self.publish_dir = publish_dir
         self.data_dir = data_dir
+        self.config_dir = ha.config_dir(data_dir)
         self._now = now or __import__("time").time
         os.makedirs(self.data_dir, exist_ok=True)
         try:
@@ -121,6 +123,13 @@ def make_handler(gateway):
             signature = self.headers.get("X-Signature", "")
             return gateway.authorized(device, method, self._path(), body, signature)
 
+        def _lights_json(self, status, payload):
+            body = json.dumps(payload).encode("utf-8")
+            self._send(status, body, "application/json")
+
+        def _lights_error(self, exc):
+            self._lights_json(exc.status, {"error": exc.error})
+
         def do_GET(self):
             if hasattr(self.server, "maybe_reload"):
                 self.server.maybe_reload()
@@ -133,6 +142,15 @@ def make_handler(gateway):
                     self._send(401, b"", "text/plain")
                     return
                 self._send(200, b'{"ok": true}', "application/json")
+                return
+            if path == "/lights":
+                if not self._ota_ok("GET", b""):
+                    self._send(401, b"", "text/plain")
+                    return
+                try:
+                    self._lights_json(200, ha.list_lights(gateway.config_dir))
+                except ha.LightsError as exc:
+                    self._lights_error(exc)
                 return
             if path == "/manifest.json" or path.startswith("/files/"):
                 if not self._ota_ok("GET", b""):
@@ -162,6 +180,19 @@ def make_handler(gateway):
             length = int(self.headers.get("Content-Length", "0") or "0")
             path = self._path()
             body = self.rfile.read(length) if length else b""
+            if path.startswith("/lights/") and path.endswith("/toggle"):
+                if not self._ota_ok("POST", body):
+                    self._send(401, b"", "text/plain")
+                    return
+                light_id = path[len("/lights/"):-len("/toggle")]
+                if not light_id or "/" in light_id:
+                    self._send(404, b"", "text/plain")
+                    return
+                try:
+                    self._lights_json(200, ha.toggle_light(gateway.config_dir, light_id))
+                except ha.LightsError as exc:
+                    self._lights_error(exc)
+                return
             if path == "/pair":
                 try:
                     incoming = json.loads(body.decode("utf-8")) if body else {}

@@ -1,4 +1,4 @@
-"""Panel UI shell. Status bar, tile grid, and Settings. No full framebuffer."""
+"""Panel UI shell. Status bar, tile grid, Lights, and Settings. No full framebuffer."""
 
 try:
     import config
@@ -24,11 +24,23 @@ MONTHS = (
 
 VIEW_GRID = "grid"
 VIEW_SETTINGS = "settings"
+VIEW_LIGHTS = "lights"
 
 BACK_LABEL = "Back"
 UPDATE_LABEL = "Check for update"
 SETTINGS_TITLE = "Settings"
 SETTINGS_ACTION = "settings"
+LIGHTS_TITLE = "Lights"
+LIGHTS_ACTION = "lights"
+BACK_ACTION = "back"
+NEXT_LABEL = "Next"
+NEXT_ACTION = "next"
+PREV_LABEL = "Prev"
+PREV_ACTION = "prev"
+BLANK_ACTION = "blank"
+LIGHT_ACTION = "light"
+LIGHTS_SIMPLE_MAX = 5
+LIGHTS_PAGE_SIZE = 4
 
 
 def _int(value, fallback=0):
@@ -103,7 +115,8 @@ def hit_rect(x, y, bounds):
 class Tile:
     """One grid cell. A tap toggles `on` locally and marks only this tile dirty."""
 
-    def __init__(self, index, label=None, on=False, bounds=None, action=None):
+    def __init__(self, index, label=None, on=False, bounds=None, action=None,
+                 available=True, light_id=None):
         self.index = _int(index, 0)
         if label is None:
             self.label = "Tile %d" % (self.index + 1)
@@ -113,9 +126,12 @@ class Tile:
         self.bounds = bounds
         self.dirty = True
         self.action = action
+        self.available = bool(available)
+        self.light_id = light_id
+        self.highlight = False
 
     def toggle(self):
-        if is_settings_tile(self):
+        if is_nav_tile(self) or is_blank_tile(self):
             return self.on
         self.on = not self.on
         self.dirty = True
@@ -145,7 +161,11 @@ def make_tiles(cols=None, rows=None, screen_w=None, screen_h=None, top_y=None, p
     index = 0
     last = len(bounds) - 1
     while index < len(bounds):
-        if index == last:
+        if index == 0:
+            tiles.append(Tile(
+                index, label=LIGHTS_TITLE, bounds=bounds[index],
+                action=LIGHTS_ACTION))
+        elif index == last:
             tiles.append(Tile(
                 index, label=SETTINGS_TITLE, bounds=bounds[index],
                 action=SETTINGS_ACTION))
@@ -161,6 +181,166 @@ def is_settings_tile(tile):
     return getattr(tile, "action", None) == SETTINGS_ACTION
 
 
+def is_lights_tile(tile):
+    if tile is None:
+        return False
+    return getattr(tile, "action", None) == LIGHTS_ACTION
+
+
+def is_back_tile(tile):
+    if tile is None:
+        return False
+    return getattr(tile, "action", None) == BACK_ACTION
+
+
+def is_page_tile(tile):
+    if tile is None:
+        return False
+    return getattr(tile, "action", None) in (NEXT_ACTION, PREV_ACTION)
+
+
+def is_blank_tile(tile):
+    if tile is None:
+        return False
+    return getattr(tile, "action", None) == BLANK_ACTION
+
+
+def is_light_tile(tile):
+    if tile is None:
+        return False
+    return getattr(tile, "action", None) == LIGHT_ACTION
+
+
+def is_nav_tile(tile):
+    return (
+        is_settings_tile(tile) or is_lights_tile(tile) or is_back_tile(tile)
+        or is_page_tile(tile)
+    )
+
+
+def lights_page_count(count):
+    count = _int(count, 0)
+    if count <= LIGHTS_SIMPLE_MAX:
+        return 1
+    pages = count // LIGHTS_PAGE_SIZE
+    if count % LIGHTS_PAGE_SIZE:
+        pages += 1
+    return pages
+
+
+def next_lights_page(page, count, action):
+    """Advance the Lights page. Two pages use Next then Prev. Three or more cycle."""
+    pages = lights_page_count(count)
+    page = _int(page, 0)
+    if pages <= 1:
+        return 0
+    if action == PREV_ACTION:
+        page -= 1
+        if page < 0:
+            page = pages - 1
+        return page
+    return (page + 1) % pages
+
+
+def _light_item(item):
+    if not isinstance(item, dict):
+        return None
+    light_id = str(item.get("id") or "").strip()
+    label = str(item.get("label") or light_id).strip()
+    if not light_id:
+        return None
+    available = item.get("available", True)
+    if available is None:
+        available = True
+    return {
+        "id": light_id,
+        "label": label or light_id,
+        "on": bool(item.get("on")),
+        "available": bool(available),
+    }
+
+
+def make_light_tiles(lights, page=0, cols=None, rows=None, screen_w=None,
+                     screen_h=None, top_y=None, pad=None, gap=None):
+    """Lights 3x2 grid. Up to 5 lights, or 4 per page with Next or Prev."""
+    if cols is None:
+        cols = config.GRID_COLS
+    if rows is None:
+        rows = config.GRID_ROWS
+    if screen_w is None:
+        screen_w = config.SCREEN_W
+    if screen_h is None:
+        screen_h = config.SCREEN_H
+    if top_y is None:
+        top_y = config.STATUS_BAR_H
+    if pad is None:
+        pad = config.TILE_PAD
+    if gap is None:
+        gap = config.TILE_GAP
+    bounds = grid_bounds(cols, rows, screen_w, screen_h, top_y, pad, gap)
+    items = []
+    for raw in lights or []:
+        parsed = _light_item(raw)
+        if parsed is not None:
+            items.append(parsed)
+    tiles = []
+    last = len(bounds) - 1
+    if last < 1:
+        return tiles
+    count = len(items)
+    if count <= LIGHTS_SIMPLE_MAX:
+        slot = 0
+        while slot < last:
+            if slot < count:
+                item = items[slot]
+                tiles.append(Tile(
+                    slot, label=item["label"], on=item["on"],
+                    bounds=bounds[slot], action=LIGHT_ACTION,
+                    available=item["available"], light_id=item["id"]))
+            else:
+                tiles.append(Tile(
+                    slot, label="", bounds=bounds[slot], action=BLANK_ACTION))
+            slot += 1
+        tiles.append(Tile(
+            last, label=BACK_LABEL, bounds=bounds[last], action=BACK_ACTION))
+        return tiles
+    pages = lights_page_count(count)
+    page = _int(page, 0)
+    if page < 0:
+        page = 0
+    if page >= pages:
+        page = pages - 1
+    start = page * LIGHTS_PAGE_SIZE
+    chunk = items[start:start + LIGHTS_PAGE_SIZE]
+    slot = 0
+    while slot < LIGHTS_PAGE_SIZE and slot < last - 1:
+        if slot < len(chunk):
+            item = chunk[slot]
+            tiles.append(Tile(
+                slot, label=item["label"], on=item["on"],
+                bounds=bounds[slot], action=LIGHT_ACTION,
+                available=item["available"], light_id=item["id"]))
+        else:
+            tiles.append(Tile(
+                slot, label="", bounds=bounds[slot], action=BLANK_ACTION))
+        slot += 1
+    nav_index = last - 1
+    if pages >= 3:
+        nav_label = NEXT_LABEL
+        nav_action = NEXT_ACTION
+    elif page >= pages - 1:
+        nav_label = PREV_LABEL
+        nav_action = PREV_ACTION
+    else:
+        nav_label = NEXT_LABEL
+        nav_action = NEXT_ACTION
+    tiles.append(Tile(
+        nav_index, label=nav_label, bounds=bounds[nav_index], action=nav_action))
+    tiles.append(Tile(
+        last, label=BACK_LABEL, bounds=bounds[last], action=BACK_ACTION))
+    return tiles
+
+
 def tile_at(tiles, x, y):
     if not tiles:
         return None
@@ -171,11 +351,11 @@ def tile_at(tiles, x, y):
 
 
 def tap_tile(tiles, x, y):
-    """Toggle the hit tile. The Settings tile is returned without a toggle."""
+    """Toggle the hit tile. Nav and blank tiles are returned without a toggle."""
     tile = tile_at(tiles, x, y)
     if tile is None:
         return None
-    if is_settings_tile(tile):
+    if is_nav_tile(tile) or is_blank_tile(tile):
         return tile
     tile.toggle()
     return tile
@@ -523,12 +703,28 @@ def draw_tile(spi, dc, cs, tile, panel=None):
     if width <= 0 or height <= 0:
         tile.mark_clean()
         return
-    settings = is_settings_tile(tile)
-    if settings:
+    nav = is_nav_tile(tile)
+    blank = is_blank_tile(tile)
+    highlight = bool(getattr(tile, "highlight", False))
+    if blank:
         fill = OFF_FILL
-        border = WHITE
+        border = OFF_BORDER
+        state = None
+        text = MUTED_TEXT
+    elif nav:
+        if highlight:
+            fill = ON_FILL
+            border = ON_BORDER
+        else:
+            fill = OFF_FILL
+            border = WHITE
         state = None
         text = WHITE
+    elif not getattr(tile, "available", True):
+        fill = OFF_FILL
+        border = OFF_BORDER
+        state = "N/A"
+        text = MUTED_TEXT
     elif tile.on:
         fill = ON_FILL
         border = ON_BORDER
@@ -546,7 +742,7 @@ def draw_tile(spi, dc, cs, tile, panel=None):
     if _text_width(label, 2) > width - 8:
         label_scale = 1
     label_x = _center_x(width, label, label_scale)
-    if settings:
+    if nav or blank:
         label_y = (height - 7 * label_scale) // 2
     else:
         label_y = (height // 2) - 10

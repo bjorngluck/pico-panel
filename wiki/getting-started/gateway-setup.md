@@ -3,7 +3,7 @@
 The gateway is the HTTPS service the panel checks after Wi-Fi join. Full notes: [gateway/README.md](https://github.com/bjorngluck/pico-panel/blob/main/gateway/README.md).
 
 ```
-mkdir -p gateway/deploy/local/certs gateway/deploy/local/releases gateway/deploy/local/logs
+mkdir -p gateway/deploy/local/certs gateway/deploy/local/releases gateway/deploy/local/logs gateway/deploy/local/config
 cp gateway/deploy/.env.example gateway/deploy/.env
 # Drop fullchain.pem and tls.key into gateway/deploy/local/certs.
 # Write the user secret into gateway/deploy/local/code.

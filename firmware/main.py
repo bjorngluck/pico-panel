@@ -83,6 +83,15 @@ def _ui():
         return ui
 
 
+def _lights():
+    try:
+        import lights
+        return lights
+    except ImportError:
+        from firmware import lights
+        return lights
+
+
 def _config():
     try:
         import config
@@ -326,12 +335,12 @@ def _snapshot(gateway_ok, battery, wifi_ok, rssi):
 
 
 def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sleeper=None):
-    """Stay on the tile grid. The Settings tile opens Settings. Check for update runs OTA."""
-    del code
+    """Stay on the tile grid. Lights opens the HA grid. Settings opens Settings."""
     setup_ap = _setup_ap()
     update = _update()
     touch = _touch()
     ui = _ui()
+    lights_mod = _lights()
     cfg = _config()
     if hw is None:
         try:
@@ -342,6 +351,9 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
     pad = touch.TouchPad()
     coeff = touch.load_cal()
     tiles = ui.make_tiles()
+    light_items = []
+    light_tiles = []
+    light_page = 0
     view = ui.VIEW_GRID
     saved_ssid, saved_gateway = _saved_fields(root)
     if gateway:
@@ -374,7 +386,7 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
         if key == last_snap:
             return
         last_snap = key
-        if view == ui.VIEW_GRID:
+        if view == ui.VIEW_GRID or view == ui.VIEW_LIGHTS:
             _ready_draw(hw)
             ui.draw_status_bar(spi, dc, cs, snap, panel=panel)
 
@@ -414,6 +426,27 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
         else:
             ui.draw_tiles(spi, dc, cs, tiles, panel=panel, only_dirty=True)
 
+    def show_lights(full=True):
+        nonlocal light_tiles
+        light_tiles = ui.make_light_tiles(light_items, page=light_page)
+        _ready_draw(hw)
+        if full:
+            ui.draw_grid(spi, dc, cs, light_tiles, snap, panel=panel, full=True)
+        else:
+            ui.draw_tiles(spi, dc, cs, light_tiles, panel=panel, only_dirty=True)
+
+    def pause(ms):
+        if sleeper is None:
+            _sleep_ms(ms)
+        else:
+            sleeper(ms)
+
+    def find_light(light_id):
+        for item in light_items:
+            if isinstance(item, dict) and str(item.get("id") or "") == str(light_id):
+                return item
+        return None
+
     count = 0
     while True:
         now = _ticks_ms()
@@ -425,8 +458,63 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
                 if hit is not None and ui.is_settings_tile(hit):
                     view = ui.VIEW_SETTINGS
                     show_settings()
+                elif hit is not None and ui.is_lights_tile(hit):
+                    hit.highlight = True
+                    hit.dirty = True
+                    show_grid(full=False)
+                    try:
+                        light_items = lights_mod.fetch_lights(
+                            saved_gateway or gateway, code)
+                    except Exception:
+                        paint(["Lights error"])
+                        pause(1200)
+                        hit.highlight = False
+                        ui.mark_all_dirty(tiles)
+                        show_grid(full=True)
+                    else:
+                        hit.highlight = False
+                        light_page = 0
+                        view = ui.VIEW_LIGHTS
+                        show_lights(full=True)
                 elif hit is not None:
                     show_grid(full=False)
+            elif view == ui.VIEW_LIGHTS:
+                hit = ui.tap_tile(light_tiles, x, y)
+                if hit is not None and ui.is_back_tile(hit):
+                    hit.highlight = True
+                    hit.dirty = True
+                    _ready_draw(hw)
+                    ui.draw_tile(spi, dc, cs, hit, panel=panel)
+                    view = ui.VIEW_GRID
+                    ui.mark_all_dirty(tiles)
+                    show_grid(full=True)
+                elif hit is not None and ui.is_page_tile(hit):
+                    light_page = ui.next_lights_page(
+                        light_page, len(light_items), hit.action)
+                    show_lights(full=True)
+                elif hit is not None and ui.is_light_tile(hit):
+                    show_lights(full=False)
+                    item = find_light(hit.light_id)
+                    try:
+                        confirmed = lights_mod.toggle_light(
+                            saved_gateway or gateway, code, hit.light_id)
+                    except Exception:
+                        hit.toggle()
+                        if item is not None:
+                            item["on"] = hit.on
+                        hit.dirty = True
+                        show_lights(full=False)
+                    else:
+                        want_on = bool(confirmed.get("on"))
+                        available = confirmed.get("available", True)
+                        if item is not None:
+                            item["on"] = want_on
+                            item["available"] = bool(available)
+                        if hit.on != want_on or bool(hit.available) != bool(available):
+                            hit.on = want_on
+                            hit.available = bool(available)
+                            hit.dirty = True
+                            show_lights(full=False)
             elif view == ui.VIEW_SETTINGS:
                 if ui.hit_settings_back(x, y):
                     _ready_draw(hw)
