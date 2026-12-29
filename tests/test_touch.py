@@ -69,6 +69,17 @@ class TouchTests(unittest.TestCase):
         self.assertEqual(coeff, touch.default_coeff())
         self.assertEqual(opener.opened, ["calib.json", config.TOUCH_CAL_PATH])
 
+    def test_default_debounce_needs_two_samples(self):
+        self.assertEqual(config.TOUCH_DEBOUNCE_MS, 15)
+        self.assertEqual(config.LOOP_MS, 10)
+        pad = touch.TouchPad()
+        self.assertFalse(pad.feed(200, 0))
+        self.assertFalse(pad.feed(200, 10))
+        self.assertTrue(pad.feed(200, 20))
+        self.assertFalse(pad.feed(200, 30))
+        pad.feed(None, 40)
+        self.assertFalse(pad.feed(200, 50))
+
     def test_load_cal_explicit_path_skips_calib_json(self):
         opener = _Map({
             "calib.json": '{"coeff": [1, 0, 0, 0, 1, 0]}',

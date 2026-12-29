@@ -26,7 +26,7 @@ IDLE_DIM_S = 30
 IDLE_OFF_S = 120
 
 # XPT2046. Calibration file is gitignored with the rest of local/.
-TOUCH_DEBOUNCE_MS = 30
+TOUCH_DEBOUNCE_MS = 15
 TOUCH_Z_MIN = 150
 TOUCH_CAL_PATH = "local/touch_cal"
 TOUCH_CMD_X = 0xD0
@@ -71,7 +71,7 @@ SPI_LCD_CS = 9
 SPI_RST = 15
 SPI_BAUD = 24000000
 
-LOOP_MS = 20
+LOOP_MS = 10
 LOG_PATH = "/log_battery.jsonl"
 EMPTY_HOLD_MS = 2000
 STATUS_LINES = 4
