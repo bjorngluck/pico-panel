@@ -272,6 +272,74 @@ class OtaTriggerTests(unittest.TestCase):
             with open(os.path.join(tmp, "main.py"), "rb") as handle:
                 self.assertEqual(handle.read(), raw)
 
+    def test_button_update_from_2_to_3_includes_ui(self):
+        main_v2 = b"print('main-2')\n"
+        ui_v2 = b"print('ui-2')\n"
+        main_v3 = b"print('main-3')\n"
+        ui_v3 = b"print('ui-3')\n"
+        config_v3 = b"STATUS_REFRESH_MS = 1\n"
+        panel_v3 = b"BUTTON_LABEL = 'Check for update'\n"
+        files = {
+            "main.py": main_v3,
+            "ui.py": ui_v3,
+            "config.py": config_v3,
+            "panel.py": panel_v3,
+        }
+        manifest = {
+            "version": "3",
+            "core": True,
+            "files": [
+                {"path": name, "sha256": _sha(data), "size": len(data)}
+                for name, data in files.items()
+            ],
+        }
+        self.assertFalse(update._protected("ui.py"))
+        self.assertFalse(update._protected("main.py"))
+        self.assertFalse(update._protected("config.py"))
+        self.assertFalse(update._protected("panel.py"))
+        painted = []
+
+        def paint(lines):
+            painted.append(list(lines))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            _write(os.path.join(tmp, "wifi.json"), json.dumps({
+                "ssid": "example",
+                "gateway": GATEWAY,
+                "code": CODE,
+            }))
+            _write(os.path.join(tmp, "version.py"), 'VERSION = "2"\n')
+            _write(os.path.join(tmp, "main.py"), main_v2)
+            _write(os.path.join(tmp, "ui.py"), ui_v2)
+            reset_calls = []
+
+            def fetch(_gateway, code):
+                self.assertEqual(code, CODE)
+                return 200, json.dumps(manifest).encode("utf-8")
+
+            def save(_gateway, _code, rel, dest):
+                data = files[rel]
+                with open(dest, "wb") as handle:
+                    handle.write(data)
+                return 200
+
+            result = update.run_button_update(
+                tmp, paint=paint, fetch_manifest=fetch, save_file=save,
+                reset=lambda: reset_calls.append(1))
+            self.assertEqual(result[0], "Rebooting...")
+            self.assertEqual(reset_calls, [1])
+            self.assertEqual(update.installed_version(tmp), "3")
+            with open(os.path.join(tmp, "ui.py"), "rb") as handle:
+                self.assertEqual(handle.read(), ui_v3)
+            with open(os.path.join(tmp, "main.py"), "rb") as handle:
+                self.assertEqual(handle.read(), main_v3)
+            with open(os.path.join(tmp, "config.py"), "rb") as handle:
+                self.assertEqual(handle.read(), config_v3)
+            with open(os.path.join(tmp, "panel.py"), "rb") as handle:
+                self.assertEqual(handle.read(), panel_v3)
+            self.assertFalse(os.path.isfile(os.path.join(tmp, "ui.py.new")))
+            self.assertTrue(any(line and line[0] == "Updating v3" for line in painted))
+
     def _status(self, port, path, headers=None):
         status, _body = self._open(port, path, headers)
         return status

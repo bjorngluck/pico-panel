@@ -634,10 +634,21 @@ def hashes_match(data, digest, size=None):
 
 
 def _protected(rel):
+    """True only for credential files. ui.py, main.py, config.py, and panel.py install."""
     if not isinstance(rel, str) or not rel:
         return True
     base = rel.replace("\\", "/").rsplit("/", 1)[-1]
     return rel in NEVER or base in NEVER
+
+
+def _print_exception(exc):
+    import sys
+    write = getattr(sys, "print_exception", None)
+    if write is not None:
+        write(exc)
+        return
+    import traceback
+    traceback.print_exception(type(exc), exc, getattr(exc, "__traceback__", None))
 
 
 def stage_and_swap(root, planned, blobs):
@@ -712,8 +723,39 @@ def _paint(paint, lines):
         pass
 
 
+def _save_one(saver, gateway, code, rel, dest):
+    """Write dest. Injected savers may return a status or (status, bytes)."""
+    if saver is None:
+        return _link().save_file(gateway, code, rel, dest)
+    try:
+        got = saver(gateway, code, rel, dest)
+    except TypeError:
+        got = saver(gateway, code, rel)
+    if isinstance(got, tuple):
+        status = got[0]
+        data = got[1] if len(got) > 1 else None
+        if status == 200 and data is not None:
+            if isinstance(data, str):
+                data = data.encode("utf-8")
+            _write_bytes(dest, data)
+        return status
+    return got
+
+
 def run_button_update(root="/", paint=None, fetch_manifest=None, save_file=None, reset=None):
     """One tap: fetch, compare, download, verify, swap, reboot. Never runs on boot."""
+    files = []
+    try:
+        return _run_button_update(
+            root, paint, fetch_manifest, save_file, reset, files)
+    except Exception as exc:
+        _print_exception(exc)
+        _drop_named(root, files)
+        _paint(paint, ["Update failed", "error"])
+        return ["Update failed", "error"]
+
+
+def _run_button_update(root, paint, fetch_manifest, save_file, reset, files):
     have = installed_version(root)
     gateway = _gateway(root)
     code = _code(root)
@@ -727,7 +769,8 @@ def run_button_update(root="/", paint=None, fetch_manifest=None, save_file=None,
         if _set_clock() is not True:
             _paint(paint, ["Update failed", "Clock not set"])
             return ["Update failed", "Clock not set"]
-    except Exception:
+    except Exception as exc:
+        _print_exception(exc)
         _paint(paint, ["Update failed", "Clock not set"])
         return ["Update failed", "Clock not set"]
     getter = fetch_manifest
@@ -735,7 +778,8 @@ def run_button_update(root="/", paint=None, fetch_manifest=None, save_file=None,
         getter = _link().fetch_manifest
     try:
         status, body = getter(gateway, code)
-    except Exception:
+    except Exception as exc:
+        _print_exception(exc)
         _paint(paint, ["Update failed", "Gateway not reached"])
         return ["Update failed", "Gateway not reached"]
     if status == 401:
@@ -759,7 +803,7 @@ def run_button_update(root="/", paint=None, fetch_manifest=None, save_file=None,
     if reason:
         _paint(paint, ["Update failed", reason])
         return ["Update failed", reason]
-    files = []
+    files[:] = []
     for item in planned:
         if not _protected(item["path"]):
             files.append(item)
@@ -768,46 +812,71 @@ def run_button_update(root="/", paint=None, fetch_manifest=None, save_file=None,
         return ["Update failed", "No files"]
     _paint(paint, ["Updating v" + str(found)])
     saver = save_file
-    blobs = {}
     total = len(files)
     index = 0
+    import gc
     for item in files:
+        gc.collect()
         index += 1
         _paint(paint, ["Updating v" + str(found), "Downloading %d/%d" % (index, total)])
         rel = item["path"]
         dest = _path(root, rel) + ".new"
+        folder = dest.rsplit("/", 1)[0] if "/" in dest.replace("\\", "/") else ""
+        if folder and folder not in (root, root.rstrip("/")):
+            import os
+            try:
+                os.makedirs(folder)
+            except OSError:
+                pass
         try:
-            if saver is None:
-                status = _link().save_file(gateway, code, rel, dest)
-                if status != 200:
-                    _drop_named(root, files)
-                    _paint(paint, ["Update failed", "Download failed"])
-                    return ["Update failed", "Download failed"]
-                handle = open(dest, "rb")
-                try:
-                    data = handle.read()
-                finally:
-                    handle.close()
-            else:
-                status, data = saver(gateway, code, rel)
-                if status != 200 or data is None:
-                    _drop_named(root, files)
-                    _paint(paint, ["Update failed", "Download failed"])
-                    return ["Update failed", "Download failed"]
-        except Exception:
+            status = _save_one(saver, gateway, code, rel, dest)
+        except Exception as exc:
+            _print_exception(exc)
             _drop_named(root, files)
             _paint(paint, ["Update failed", "Download failed"])
             return ["Update failed", "Download failed"]
-        if not hashes_match(data, item["sha256"], item.get("size")):
+        if status != 200:
+            _drop_named(root, files)
+            _paint(paint, ["Update failed", "Download failed"])
+            return ["Update failed", "Download failed"]
+    for item in files:
+        dest = _path(root, item["path"]) + ".new"
+        try:
+            size, digest = _file_measure(dest)
+        except Exception as exc:
+            _print_exception(exc)
             _drop_named(root, files)
             _paint(paint, ["Update failed", "hash mismatch"])
             return ["Update failed", "hash mismatch"]
-        blobs[rel] = data
-    ok, why = stage_and_swap(root, files, blobs)
-    _drop_named(root, files)
-    if not ok:
-        _paint(paint, ["Update failed", why or "swap failed"])
-        return ["Update failed", why or "swap failed"]
+        want = item.get("sha256")
+        if not isinstance(want, str):
+            want = ""
+        if size != item.get("size") or digest != want.lower():
+            _drop_named(root, files)
+            _paint(paint, ["Update failed", "hash mismatch"])
+            return ["Update failed", "hash mismatch"]
+        gc.collect()
+    try:
+        import os
+        ordered = []
+        tail = []
+        for item in files:
+            rel = item["path"]
+            target = _path(root, rel)
+            new = target + ".new"
+            base = rel.replace("\\", "/").rsplit("/", 1)[-1]
+            if base == "version.py":
+                tail.append((target, new))
+            else:
+                ordered.append((target, new))
+        for target, new in ordered + tail:
+            os.rename(new, target)
+            _remove(new + ".tmp")
+    except Exception as exc:
+        _print_exception(exc)
+        _drop_named(root, files)
+        _paint(paint, ["Update failed", "swap failed"])
+        return ["Update failed", "swap failed"]
     record_version(root, found)
     _paint(paint, ["Rebooting..."])
     if reset is None:
