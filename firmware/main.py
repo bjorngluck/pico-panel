@@ -204,6 +204,20 @@ def read_battery():
         return None
 
 
+def start_wifi(ssid, psk):
+    """Activate STA and start association. Does not wait for a join."""
+    try:
+        import network
+        wlan = network.WLAN(network.STA_IF)
+        wlan.active(True)
+        if wlan.isconnected():
+            return True
+        wlan.connect(ssid, psk)
+        return True
+    except Exception:
+        return False
+
+
 def wifi_status():
     """Connected flag, RSSI, and SSID. Missing radio is treated as down."""
     try:
@@ -311,7 +325,7 @@ def _snapshot(gateway_ok, battery, wifi_ok, rssi):
 
 
 def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sleeper=None):
-    """Stay on the tile grid. Menu opens Settings. Check for update runs OTA."""
+    """Stay on the tile grid. The Settings tile opens Settings. Check for update runs OTA."""
     del code
     setup_ap = _setup_ap()
     update = _update()
@@ -341,8 +355,40 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
     _ready_draw(hw)
     ui.draw_grid(spi, dc, cs, tiles, snap, panel=panel, full=True)
     last_status = _ticks_ms()
-    last_wifi = (wifi_ok, rssi)
-    last_batt = None if battery is None else (battery.get("soc"), battery.get("v"))
+    last_wifi_try = last_status
+    online_done = False
+    creds = setup_ap.wifi_credentials(_read_json(_join(root, "wifi.json")))
+    last_snap = (snap.get("clock"), snap.get("wifi"), snap.get("battery"))
+
+    def snap_key(current):
+        return (current.get("clock"), current.get("wifi"), current.get("battery"))
+
+    def refresh_status():
+        nonlocal snap, last_snap
+        snap = _snapshot(gateway_ok, battery, wifi_ok, rssi)
+        key = snap_key(snap)
+        if key == last_snap:
+            return
+        last_snap = key
+        if view == ui.VIEW_GRID:
+            _ready_draw(hw)
+            ui.draw_status_bar(spi, dc, cs, snap, panel=panel)
+
+    def on_wifi_up():
+        nonlocal online_done
+        if online_done:
+            return
+        online_done = True
+        if not clock_synced():
+            try:
+                sync_clock()
+            except Exception:
+                pass
+        try:
+            _log().started()
+        except Exception:
+            pass
+        refresh_status()
 
     def paint(lines):
         _ready_draw(hw)
@@ -371,13 +417,12 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
         if tap is not None:
             x, y = tap
             if view == ui.VIEW_GRID:
-                if ui.hit_set(x, y):
+                hit = ui.tap_tile(tiles, x, y)
+                if hit is not None and ui.is_settings_tile(hit):
                     view = ui.VIEW_SETTINGS
                     show_settings()
-                else:
-                    hit = ui.tap_tile(tiles, x, y)
-                    if hit is not None:
-                        show_grid(full=False)
+                elif hit is not None:
+                    show_grid(full=False)
             elif view == ui.VIEW_SETTINGS:
                 if ui.hit_settings_back(x, y):
                     view = ui.VIEW_GRID
@@ -402,25 +447,19 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
         wifi_ok, rssi, live_ssid = wifi_status()
         if live_ssid:
             saved_ssid = live_ssid
+        if wifi_ok:
+            on_wifi_up()
+        elif creds is not None:
+            if _ticks_diff(now, last_wifi_try) >= cfg.LINK_WIFI_TIMEOUT_MS:
+                start_wifi(creds[0], creds[1])
+                last_wifi_try = now
         battery_now = battery
         due = _ticks_diff(now, last_status) >= cfg.STATUS_REFRESH_MS
-        wifi_changed = (wifi_ok, rssi) != last_wifi
         if due:
             battery_now = read_battery()
             last_status = now
-        batt_key = None if battery_now is None else (
-            battery_now.get("soc"), battery_now.get("v"))
-        batt_changed = batt_key != last_batt
-        if due or wifi_changed or batt_changed:
-            battery = battery_now
-            last_wifi = (wifi_ok, rssi)
-            last_batt = batt_key
-            snap = _snapshot(gateway_ok, battery, wifi_ok, rssi)
-            if view == ui.VIEW_GRID:
-                _ready_draw(hw)
-                ui.draw_status_bar(spi, dc, cs, snap, panel=panel)
-            elif view == ui.VIEW_SETTINGS:
-                show_settings()
+        battery = battery_now
+        refresh_status()
         if sleeper is None:
             _sleep_ms(cfg.LOOP_MS)
         else:
@@ -440,30 +479,13 @@ def run(root=ROOT):
         creds = setup_ap.wifi_credentials(wifi)
         if creds is None:
             return
-    setup_ap._show(["Joining", creds[0]])
-    reason = setup_ap.connect_saved(creds[0], creds[1], 30)
-    if reason:
-        setup_ap._show(["Could not join Wi-Fi", reason, "Reset to retry"])
-        return
-    try:
-        sync_clock()
-    except Exception:
-        pass
+    start_wifi(creds[0], creds[1])
     gateway = ""
     code = ""
     if isinstance(wifi, dict):
         gateway = str(wifi.get("gateway") or "").strip()
         code = str(wifi.get("code") or "").strip()
-    ok, message = setup_ap.check_gateway(gateway, code)
-    if ok:
-        setup_ap._show(["Connected", "gateway ok", gateway])
-        try:
-            _log().started()
-        except Exception:
-            pass
-        hold_connected(root, gateway, code)
-        return
-    setup_ap._show(["Gateway error", message, "Reset to retry"])
+    hold_connected(root, gateway, code)
 
 
 def main():

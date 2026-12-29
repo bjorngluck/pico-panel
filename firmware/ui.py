@@ -15,7 +15,6 @@ OFF_BORDER = 0x4A69
 ON_FILL = 0x0320
 ON_BORDER = 0x07E0
 STATUS_BG = 0x0000
-SET_BORDER = 0xFFFF
 MUTED_TEXT = 0xC618
 
 MONTHS = (
@@ -26,10 +25,10 @@ MONTHS = (
 VIEW_GRID = "grid"
 VIEW_SETTINGS = "settings"
 
-SET_LABEL = "Menu"
 BACK_LABEL = "Back"
 UPDATE_LABEL = "Check for update"
 SETTINGS_TITLE = "Settings"
+SETTINGS_ACTION = "settings"
 
 
 def _int(value, fallback=0):
@@ -104,7 +103,7 @@ def hit_rect(x, y, bounds):
 class Tile:
     """One grid cell. A tap toggles `on` locally and marks only this tile dirty."""
 
-    def __init__(self, index, label=None, on=False, bounds=None):
+    def __init__(self, index, label=None, on=False, bounds=None, action=None):
         self.index = _int(index, 0)
         if label is None:
             self.label = "Tile %d" % (self.index + 1)
@@ -113,8 +112,11 @@ class Tile:
         self.on = bool(on)
         self.bounds = bounds
         self.dirty = True
+        self.action = action
 
     def toggle(self):
+        if is_settings_tile(self):
+            return self.on
         self.on = not self.on
         self.dirty = True
         return self.on
@@ -141,10 +143,22 @@ def make_tiles(cols=None, rows=None, screen_w=None, screen_h=None, top_y=None, p
     bounds = grid_bounds(cols, rows, screen_w, screen_h, top_y, pad, gap)
     tiles = []
     index = 0
+    last = len(bounds) - 1
     while index < len(bounds):
-        tiles.append(Tile(index, bounds=bounds[index]))
+        if index == last:
+            tiles.append(Tile(
+                index, label=SETTINGS_TITLE, bounds=bounds[index],
+                action=SETTINGS_ACTION))
+        else:
+            tiles.append(Tile(index, bounds=bounds[index]))
         index += 1
     return tiles
+
+
+def is_settings_tile(tile):
+    if tile is None:
+        return False
+    return getattr(tile, "action", None) == SETTINGS_ACTION
 
 
 def tile_at(tiles, x, y):
@@ -157,30 +171,14 @@ def tile_at(tiles, x, y):
 
 
 def tap_tile(tiles, x, y):
-    """Toggle the hit tile. Returns that tile, or None."""
+    """Toggle the hit tile. The Settings tile is returned without a toggle."""
     tile = tile_at(tiles, x, y)
     if tile is None:
         return None
+    if is_settings_tile(tile):
+        return tile
     tile.toggle()
     return tile
-
-
-def set_button_bounds(screen_w=None, status_h=None):
-    if screen_w is None:
-        screen_w = config.SCREEN_W
-    if status_h is None:
-        status_h = config.STATUS_BAR_H
-    width = 72
-    height = status_h - 8
-    if height < 16:
-        height = status_h
-    x = screen_w - 6 - width
-    y = (status_h - height) // 2
-    return (x, y, width, height)
-
-
-def hit_set(x, y, screen_w=None, status_h=None):
-    return hit_rect(x, y, set_button_bounds(screen_w, status_h))
 
 
 def settings_update_bounds(screen_w=None, screen_h=None):
@@ -324,7 +322,6 @@ def status_snapshot(
         "wifi": format_wifi(wifi, rssi),
         "gateway": format_gateway(gateway_ok),
         "battery": format_battery(soc),
-        "set": SET_LABEL,
         "bars": rssi_bars(rssi) if wifi else 0,
         "soc": soc,
     }
@@ -416,17 +413,16 @@ def _wifi_connected(label):
 
 
 def status_bar_layout(snapshot, screen_w=None, status_h=None):
-    """Clock, WiFi, battery, and Menu positions. All labels use scale 2."""
+    """Clock, WiFi, and battery positions. Compact scale 1, no button."""
     if snapshot is None:
         snapshot = {}
     if screen_w is None:
         screen_w = config.SCREEN_W
     if status_h is None:
         status_h = config.STATUS_BAR_H
-    scale = 2
+    scale = 1
     text_h = 7 * scale
     text_y = (status_h - text_h) // 2
-    set_box = set_button_bounds(screen_w, status_h)
     clock = snapshot.get("clock") or "--:--"
     battery = snapshot.get("battery") or "--%"
     connected = _wifi_connected(snapshot.get("wifi"))
@@ -436,14 +432,13 @@ def status_bar_layout(snapshot, screen_w=None, status_h=None):
     else:
         wifi = "NoWiFi"
         wifi_color = MUTED_TEXT
-    gap = 14
-    batt_x = set_box[0] - gap - _text_width(battery, scale)
+    gap = 8
+    batt_x = screen_w - 6 - _text_width(battery, scale)
     wifi_x = batt_x - gap - _text_width(wifi, scale)
     return {
-        "clock": (clock, 8, text_y, WHITE, scale),
+        "clock": (clock, 6, text_y, WHITE, scale),
         "wifi": (wifi, wifi_x, text_y, wifi_color, scale),
         "battery": (battery, batt_x, text_y, WHITE, scale),
-        "menu": set_box,
         "text_y": text_y,
         "scale": scale,
     }
@@ -456,7 +451,6 @@ def draw_status_bar(spi, dc, cs, snapshot, panel=None):
     height = config.STATUS_BAR_H
     band_h = config.TILE_BAND_H
     layout = status_bar_layout(snapshot, width, height)
-    set_box = layout["menu"]
     y = 0
     while y < height:
         rows = band_h
@@ -470,33 +464,8 @@ def draw_status_bar(spi, dc, cs, snapshot, panel=None):
         paint_text(buf, width, rows, clock, clock_x, text_y - y, clock_color, scale=scale)
         paint_text(buf, width, rows, wifi, wifi_x, text_y - y, wifi_color, scale=scale)
         paint_text(buf, width, rows, battery, batt_x, text_y - y, batt_color, scale=scale)
-        _paint_set_button(buf, width, rows, y, set_box)
         _blit_band(panel, spi, dc, cs, 0, y, buf, width, rows)
         y += rows
-
-
-def _paint_set_button(buf, width, band_h, band_top, box):
-    bx, by, bw, bh = box
-    hi, lo = _rgb(SET_BORDER)
-    row = 0
-    while row < band_h:
-        y = band_top + row
-        if by <= y < by + bh:
-            col = 0
-            while col < bw:
-                edge = (
-                    y == by or y == by + bh - 1
-                    or col == 0 or col == bw - 1
-                    or y == by + 1 or y == by + bh - 2
-                    or col == 1 or col == bw - 2
-                )
-                if edge:
-                    put_pixel(buf, width, band_h, bx + col, row, hi, lo)
-                col += 1
-        row += 1
-    label_x = bx + max(2, (bw - _text_width(SET_LABEL, 2)) // 2)
-    label_y = by + max(2, (bh - 14) // 2)
-    paint_text(buf, width, band_h, SET_LABEL, label_x, label_y - band_top, WHITE, scale=2)
 
 
 def draw_tile(spi, dc, cs, tile, panel=None):
@@ -508,7 +477,13 @@ def draw_tile(spi, dc, cs, tile, panel=None):
     if width <= 0 or height <= 0:
         tile.mark_clean()
         return
-    if tile.on:
+    settings = is_settings_tile(tile)
+    if settings:
+        fill = OFF_FILL
+        border = WHITE
+        state = None
+        text = WHITE
+    elif tile.on:
         fill = ON_FILL
         border = ON_BORDER
         state = "ON"
@@ -525,8 +500,11 @@ def draw_tile(spi, dc, cs, tile, panel=None):
     if _text_width(label, 2) > width - 8:
         label_scale = 1
     label_x = _center_x(width, label, label_scale)
-    label_y = (height // 2) - 10
-    state_x = _center_x(width, state, 2)
+    if settings:
+        label_y = (height - 7 * label_scale) // 2
+    else:
+        label_y = (height // 2) - 10
+    state_x = _center_x(width, state or "", 2)
     state_y = (height // 2) + 8
     while row < height:
         rows = band_h
@@ -536,7 +514,8 @@ def draw_tile(spi, dc, cs, tile, panel=None):
         fill_buf(buf, width, rows, fill)
         _fill_border(buf, width, rows, row, height, border, 2)
         paint_text(buf, width, rows, label, label_x, label_y - row, text, scale=label_scale)
-        paint_text(buf, width, rows, state, state_x, state_y - row, text, scale=2)
+        if state is not None:
+            paint_text(buf, width, rows, state, state_x, state_y - row, text, scale=2)
         _blit_band(panel, spi, dc, cs, x, y + row, buf, width, rows)
         row += rows
     tile.mark_clean()

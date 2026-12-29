@@ -85,7 +85,9 @@ class UiTests(unittest.TestCase):
         tiles = ui.make_tiles(3, 2)
         self.assertEqual(len(tiles), 6)
         self.assertEqual(tiles[0].label, "Tile 1")
-        self.assertEqual(tiles[5].label, "Tile 6")
+        self.assertEqual(tiles[5].label, "Settings")
+        self.assertTrue(ui.is_settings_tile(tiles[5]))
+        self.assertFalse(ui.is_settings_tile(tiles[0]))
         self.assertFalse(tiles[0].on)
         self.assertTrue(tiles[0].dirty)
 
@@ -123,19 +125,18 @@ class UiTests(unittest.TestCase):
         hit = ui.tap_tile(tiles, x, y)
         self.assertFalse(hit.on)
 
-    def test_status_set_hit(self):
-        box = ui.set_button_bounds()
-        cx = box[0] + box[2] // 2
-        cy = box[1] + box[3] // 2
-        self.assertTrue(ui.hit_set(cx, cy))
-        self.assertFalse(ui.hit_set(4, cy))
-        self.assertFalse(ui.hit_set(cx, config.STATUS_BAR_H + 4))
-        self.assertEqual(box[2], 72)
-        self.assertEqual(box[3], config.STATUS_BAR_H - 8)
-        self.assertEqual(box[0], config.SCREEN_W - 6 - 72)
-        self.assertEqual(box[1], (config.STATUS_BAR_H - box[3]) // 2)
-        self.assertEqual(ui.SET_LABEL, "Menu")
-        self.assertGreaterEqual(box[0] + box[2], config.SCREEN_W - 8)
+    def test_settings_tile_does_not_toggle(self):
+        tiles = ui.make_tiles(3, 2)
+        settings = tiles[-1]
+        self.assertEqual(settings.label, "Settings")
+        self.assertTrue(ui.is_settings_tile(settings))
+        x = settings.bounds[0] + settings.bounds[2] // 2
+        y = settings.bounds[1] + settings.bounds[3] // 2
+        hit = ui.tap_tile(tiles, x, y)
+        self.assertIs(hit, settings)
+        self.assertFalse(settings.on)
+        self.assertFalse(hasattr(ui, "hit_set") and ui.hit_set(4, 4))
+        self.assertFalse(hasattr(ui, "set_button_bounds"))
 
     def test_settings_update_and_back_hits(self):
         update = ui.settings_update_bounds()
@@ -146,6 +147,9 @@ class UiTests(unittest.TestCase):
         self.assertFalse(ui.hit_settings_update(back[0] + 8, back[1] + 8))
         self.assertFalse(ui.hit_settings_back(update[0] + 8, update[1] + 8))
         self.assertFalse(ui.hit_settings_back(4, 4))
+        self.assertGreaterEqual(update[1], config.STATUS_BAR_H)
+        self.assertGreaterEqual(update[3], 36)
+        self.assertGreaterEqual(back[3], 36)
         lines = ui.settings_lines("3", "example", True, GATEWAY, 3.84, 80)
         self.assertEqual(lines[0], "Settings")
         self.assertIn("version 3", lines)
@@ -182,41 +186,40 @@ class UiTests(unittest.TestCase):
         self.assertEqual(present["wifi"], "WiFi")
         self.assertEqual(present["battery"], "91%")
         self.assertEqual(present["gateway"], "GW")
-        self.assertEqual(present["set"], "Menu")
+        self.assertNotIn("set", present)
 
-    def test_status_bar_scale2_layout_does_not_overlap(self):
-        self.assertEqual(config.STATUS_BAR_H, 44)
+    def test_status_bar_scale1_layout_does_not_overlap(self):
+        self.assertEqual(config.STATUS_BAR_H, 24)
         self.assertEqual(config.TILE_STATUS_H, config.STATUS_BAR_H)
         snapshot = ui.status_snapshot(
             stamp=(2026, 12, 29, 18, 19, 0, 1, 363),
             synced=True, wifi=True, rssi=-60, gateway_ok=True, soc=100)
         layout = ui.status_bar_layout(snapshot)
-        self.assertEqual(layout["scale"], 2)
-        self.assertEqual(layout["text_y"], (config.STATUS_BAR_H - 14) // 2)
+        self.assertEqual(layout["scale"], 1)
+        self.assertEqual(layout["text_y"], (config.STATUS_BAR_H - 7) // 2)
+        self.assertNotIn("menu", layout)
         clock, clock_x, clock_y, clock_color, clock_scale = layout["clock"]
         wifi, wifi_x, wifi_y, wifi_color, wifi_scale = layout["wifi"]
         battery, batt_x, batt_y, batt_color, batt_scale = layout["battery"]
-        menu = layout["menu"]
         self.assertEqual(clock, "29 Dec 18:19")
-        self.assertEqual(clock_x, 8)
+        self.assertEqual(clock_x, 6)
         self.assertEqual(wifi, "WiFi")
         self.assertEqual(wifi_color, ui.ON_BORDER)
         self.assertEqual(battery, "100%")
         self.assertEqual(batt_color, ui.WHITE)
-        self.assertEqual(clock_scale, 2)
-        self.assertEqual(wifi_scale, 2)
-        self.assertEqual(batt_scale, 2)
+        self.assertEqual(clock_scale, 1)
+        self.assertEqual(wifi_scale, 1)
+        self.assertEqual(batt_scale, 1)
         self.assertEqual(clock_y, layout["text_y"])
         self.assertEqual(wifi_y, layout["text_y"])
         self.assertEqual(batt_y, layout["text_y"])
-        clock_box = (clock_x, clock_y, ui._text_width(clock, 2), 14)
-        wifi_box = (wifi_x, wifi_y, ui._text_width(wifi, 2), 14)
-        batt_box = (batt_x, batt_y, ui._text_width(battery, 2), 14)
+        clock_box = (clock_x, clock_y, ui._text_width(clock, 1), 7)
+        wifi_box = (wifi_x, wifi_y, ui._text_width(wifi, 1), 7)
+        batt_box = (batt_x, batt_y, ui._text_width(battery, 1), 7)
         self.assertFalse(_overlap(clock_box, wifi_box))
         self.assertFalse(_overlap(wifi_box, batt_box))
-        self.assertFalse(_overlap(batt_box, menu))
-        self.assertEqual(wifi_x + wifi_box[2] + 14, batt_x)
-        self.assertEqual(batt_x + batt_box[2] + 14, menu[0])
+        self.assertEqual(wifi_x + wifi_box[2] + 8, batt_x)
+        self.assertEqual(batt_x + batt_box[2], config.SCREEN_W - 6)
         self.assertLessEqual(clock_box[0] + clock_box[2], wifi_x)
         down = ui.status_snapshot(
             stamp=(2026, 12, 29, 18, 19, 0, 1, 363),
@@ -230,14 +233,13 @@ class UiTests(unittest.TestCase):
         down_batt = down_layout["battery"]
         down_clock = down_layout["clock"]
         down_clock_box = (
-            down_clock[1], down_clock[2], ui._text_width(down_clock[0], 2), 14)
+            down_clock[1], down_clock[2], ui._text_width(down_clock[0], 1), 7)
         down_wifi_box = (
-            down_wifi[1], down_wifi[2], ui._text_width(down_wifi[0], 2), 14)
+            down_wifi[1], down_wifi[2], ui._text_width(down_wifi[0], 1), 7)
         down_batt_box = (
-            down_batt[1], down_batt[2], ui._text_width(down_batt[0], 2), 14)
+            down_batt[1], down_batt[2], ui._text_width(down_batt[0], 1), 7)
         self.assertFalse(_overlap(down_clock_box, down_wifi_box))
         self.assertFalse(_overlap(down_wifi_box, down_batt_box))
-        self.assertFalse(_overlap(down_batt_box, down_layout["menu"]))
         self.assertLessEqual(down_clock_box[0] + down_clock_box[2], down_wifi[1])
 
     def test_flash_dry_run_lists_ui(self):
