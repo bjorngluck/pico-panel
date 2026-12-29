@@ -8,7 +8,7 @@
 | Voltage guard | Warn 3.40 V, clear 3.45 V, shutdown 3.30 V, wake 3.35 V |
 | Status page | Status line on the tile grid: battery, link, OTA, and `charge me`. The older four-line page still runs when no tile ids are set |
 | Bridge MVP | TLS, HMAC, allow-lists, lights only |
-| Panel link | Wi-Fi, NTP from `ntp_host`, TLS, subscribe snapshot plus a timed refresh. Sources in `firmware/sources/` |
+| Panel link | Wi-Fi, NTP from `ntp_host` or `pool.ntp.org`, TLS, subscribe snapshot plus a timed refresh. Sources in `firmware/sources/` |
 | Pairing | Not merged. Keys are provisioned by hand |
 | Tile UI | 3x2 lights and switches in `firmware/tiles.py`. Bench steps in [Tile UI bench](tiles.md) |
 | PIN checks | Phase 2. Not built. The bridge refuses those actions |

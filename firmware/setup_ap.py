@@ -1,6 +1,7 @@
 """Phone Wi-Fi setup. The access point password is generated per session.
 
-Compatible with MicroPython 1.29 and CPython. The Wi-Fi PSK is never logged.
+Compatible with MicroPython 1.29 and CPython. The Wi-Fi PSK and the panel
+key are never logged.
 """
 
 import os
@@ -14,17 +15,11 @@ LOW_CELL_V = 3.4
 DEFAULT_BRIDGE_PORT = "8443"
 DEFAULT_BRIDGE_CA = "local/bench-ca.pem"
 DEFAULT_BRIDGE_HOST = "bridge.example.invalid"
+DEFAULT_KEY_PATH = "local/panel.keys"
+SCAN_LIMIT = 5
+PANEL_MAX_ROWS = 20
+PANEL_LINE_MAX = 40
 _ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"
-
-_FORM_KEYS = (
-    "wifi_ssid",
-    "wifi_psk",
-    "ntp_host",
-    "bridge_host",
-    "bridge_port",
-    "bridge_ca_file",
-    "bridge_ids",
-)
 
 
 def _on_micropython():
@@ -93,10 +88,20 @@ def session_password(random_bytes):
     return "".join(chars)
 
 
-def panel_lines(password, bridge_host=""):
-    """Join instructions sized for the 480x320 panel."""
+def _clip(text, limit=PANEL_LINE_MAX):
+    value = str(text or "")
+    if len(value) <= limit:
+        return value
+    return value[:limit]
+
+
+def panel_lines(password, bridge_host="", networks=None):
+    """Join instructions sized for the 480x320 panel.
+
+    Found network names are added when the remaining rows can hold them.
+    """
     host = str(bridge_host or "").strip() or DEFAULT_BRIDGE_HOST
-    return [
+    lines = [
         "wifi setup",
         "",
         "network",
@@ -106,8 +111,23 @@ def panel_lines(password, bridge_host=""):
         "open browser",
         AP_IP,
         "bridge",
-        host,
+        _clip(host),
     ]
+    names = []
+    for name in list(networks or []):
+        text = str(name or "").strip()
+        if text and text not in names:
+            names.append(text)
+    if not names:
+        return lines
+    room = PANEL_MAX_ROWS - len(lines) - 2
+    if room < 1:
+        return lines
+    shown = names[:room]
+    extra = ["", "found"]
+    for name in shown:
+        extra.append(_clip(name))
+    return lines + extra
 
 
 def draw_lines(spi, dc, cs, lines):
@@ -172,22 +192,52 @@ def _unquote(raw):
         return "".join(chars)
 
 
+def _field(form, *names):
+    for name in names:
+        if name in form:
+            return str(form.get(name) or "").strip()
+    return ""
+
+
+def split_bridge_host(text):
+    """Return (host, port) from host or host:port. Port defaults to 8443."""
+    raw = str(text or "").strip()
+    if not raw or "://" in raw:
+        return None
+    host = raw
+    port = DEFAULT_BRIDGE_PORT
+    if raw.count(":") == 1:
+        host, port = raw.split(":", 1)
+        host = host.strip()
+        port = port.strip() or DEFAULT_BRIDGE_PORT
+    if not host or not _numeric_port(port):
+        return None
+    return host, port
+
+
 def form_fields(form):
-    """Trimmed setup fields, or None when SSID, PSK, or port is invalid."""
+    """Trimmed setup fields, or None when SSID, password, or bridge host is invalid.
+
+    A typed name wins over the selected network.
+    """
     if not isinstance(form, dict):
         return None
-    found = {}
-    for key in _FORM_KEYS:
-        found[key] = str(form.get(key) or "").strip()
-    if not found["wifi_ssid"] or not found["wifi_psk"]:
+    typed = _field(form, "ssid_other")
+    chosen = typed or _field(form, "ssid", "wifi_ssid")
+    password = _field(form, "password", "wifi_psk")
+    if not chosen or not password:
         return None
-    if not found["bridge_port"]:
-        found["bridge_port"] = DEFAULT_BRIDGE_PORT
-    if not _numeric_port(found["bridge_port"]):
+    parsed = split_bridge_host(_field(form, "bridge_host"))
+    if parsed is None:
         return None
-    if not found["bridge_ca_file"]:
-        found["bridge_ca_file"] = DEFAULT_BRIDGE_CA
-    return found
+    host, port = parsed
+    return {
+        "wifi_ssid": chosen,
+        "wifi_psk": password,
+        "bridge_host": host,
+        "bridge_port": port,
+        "panel_key": _field(form, "panel_key"),
+    }
 
 
 def _numeric_port(text):
@@ -206,6 +256,63 @@ def _numeric_port(text):
     return 1 <= port <= 65535
 
 
+def _row_name_rssi(row):
+    raw = row[0] if row else ""
+    if isinstance(raw, (bytes, bytearray)):
+        try:
+            name = bytes(raw).decode("utf-8").strip()
+        except UnicodeError:
+            return "", -120
+    else:
+        name = str(raw).strip()
+    rssi = -120
+    if row and len(row) > 3:
+        try:
+            rssi = int(row[3])
+        except (TypeError, ValueError):
+            rssi = -120
+    return name, rssi
+
+
+def network_names(rows, limit=5):
+    """The strongest unique names. RSSI is column 3. Higher is stronger."""
+    best = {}
+    for row in rows or []:
+        name, rssi = _row_name_rssi(row)
+        if not name:
+            continue
+        if name not in best or rssi > best[name]:
+            best[name] = rssi
+    ranked = sorted(best.items(), key=lambda item: (-item[1], item[0]))
+    names = []
+    cap = int(limit)
+    if cap < 0:
+        cap = 0
+    for name, _rssi in ranked[:cap]:
+        names.append(name)
+    return names
+
+
+def scan_networks(sta=None, limit=SCAN_LIMIT):
+    """Scan with the station radio. An empty list means none were found."""
+    radio = sta
+    if radio is None:
+        try:
+            import network
+        except ImportError:
+            return []
+        try:
+            radio = network.WLAN(network.STA_IF)
+            radio.active(True)
+        except Exception:
+            return []
+    try:
+        rows = radio.scan() or []
+    except Exception:
+        return []
+    return network_names(rows, limit=limit)
+
+
 def _html(text):
     return (
         str(text)
@@ -216,51 +323,104 @@ def _html(text):
     )
 
 
-def form_html(notice="", previous=None):
-    earlier = previous if isinstance(previous, dict) else {}
-    banner = ""
-    if notice:
-        banner = "<p>" + _html(notice) + "</p>"
-    wifi_name = _html(earlier.get("wifi_ssid") or "")
-    ntp_host = _html(earlier.get("ntp_host") or "")
-    bridge_host = _html(earlier.get("bridge_host") or DEFAULT_BRIDGE_HOST)
-    bridge_port = _html(earlier.get("bridge_port") or DEFAULT_BRIDGE_PORT)
-    bridge_ca = _html(earlier.get("bridge_ca_file") or DEFAULT_BRIDGE_CA)
-    bridge_ids = _html(earlier.get("bridge_ids") or "")
+def _page(body):
     return (
         "<!doctype html><html><head>"
-        '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        "<title>pico-panel setup</title></head><body>"
-        "<h1>pico-panel</h1>"
-        + banner
-        + '<form method="post" action="/">'
-        "<label>Wi-Fi name</label>"
-        '<input name="wifi_ssid" value="' + wifi_name + '" autocapitalize="none">'
-        "<label>Wi-Fi password</label>"
-        '<input name="wifi_psk" type="password" autocapitalize="none">'
-        "<label>NTP host</label>"
-        '<input name="ntp_host" value="' + ntp_host + '" autocapitalize="none">'
+        "<meta name=viewport content=\"width=device-width,initial-scale=1\">"
+        "<style>"
+        "body{font-family:sans-serif;font-size:20px;margin:0;padding:20px;"
+        "background:#fff;color:#111}"
+        "h1{font-size:28px;margin:0 0 8px}"
+        "p.lead{font-size:18px;margin:0 0 8px}"
+        "label{display:block;font-size:18px;margin:20px 0 8px}"
+        "input,select{width:100%;box-sizing:border-box;font-size:22px;"
+        "padding:14px;border:1px solid #333;border-radius:10px}"
+        "button{width:100%;font-size:22px;padding:16px;margin-top:28px;"
+        "background:#111;color:#fff;border:0;border-radius:10px}"
+        "label.pick{display:flex;align-items:center;font-size:22px;font-weight:400;"
+        "padding:14px;border:1px solid #ccc;border-radius:10px;margin:8px 0}"
+        "label.pick input{width:auto;min-height:0;margin:0 12px 0 0;padding:0}"
+        "</style></head><body>"
+        + body
+        + "</body></html>"
+    )
+
+
+def _bridge_display(previous):
+    earlier = previous if isinstance(previous, dict) else {}
+    host = str(earlier.get("bridge_host") or "").strip() or DEFAULT_BRIDGE_HOST
+    port = str(earlier.get("bridge_port") or "").strip()
+    if port and port != DEFAULT_BRIDGE_PORT and ":" not in host:
+        return host + ":" + port
+    return host
+
+
+def form_html(networks=None, notice="", previous=None, key_saved=False):
+    """Mobile setup form. Scanned names are radio cards when any were found."""
+    banner = ""
+    if notice:
+        banner = "<h1>" + _html(notice) + "</h1>"
+    earlier = previous if isinstance(previous, dict) else {}
+    wifi_name = str(earlier.get("wifi_ssid") or earlier.get("ssid") or "").strip()
+    names = []
+    for name in list(networks or []):
+        text = str(name or "").strip()
+        if text and text not in names:
+            names.append(text)
+    if wifi_name and wifi_name not in names:
+        names.insert(0, wifi_name)
+    chosen = wifi_name if wifi_name in names else (names[0] if names else "")
+    if names:
+        options = []
+        for name in names:
+            safe = _html(name)
+            mark = " checked" if name == chosen else ""
+            options.append(
+                "<label class=pick><input type=radio name=ssid value=\"%s\"%s>%s</label>"
+                % (safe, mark, safe)
+            )
+        wifi = (
+            "<label>Wifi Network</label>"
+            + "".join(options)
+            + "<label>Or type a name</label>"
+            "<input name=ssid_other autocapitalize=none autocorrect=off>"
+        )
+    else:
+        wifi = (
+            "<label>Wifi Network</label>"
+            "<input name=ssid value=\""
+            + _html(wifi_name)
+            + "\" autocapitalize=none autocorrect=off>"
+        )
+    key_hint = "Panel key"
+    if key_saved:
+        key_hint = "Panel key (leave blank to keep the current key)"
+    return _page(
+        banner
+        + "<h1>pico-panel</h1>"
+        "<p class=lead>Join this panel to your Wi-Fi.</p>"
+        "<form method=post action=/>"
+        + wifi
+        + "<label>Wi-Fi password</label>"
+        "<input id=pw name=password type=password autocapitalize=none autocorrect=off>"
+        "<label><input type=checkbox style=\"width:auto\" "
+        "onclick=\"var p=document.getElementById('pw');p.type=this.checked?'text':'password'\"> "
+        "Show password</label>"
         "<label>Bridge host</label>"
-        '<input name="bridge_host" value="' + bridge_host + '" autocapitalize="none">'
-        "<label>Bridge port</label>"
-        '<input name="bridge_port" value="' + bridge_port + '">'
-        "<label>Bridge CA file</label>"
-        '<input name="bridge_ca_file" value="' + bridge_ca + '" autocapitalize="none">'
-        "<label>Bridge ids</label>"
-        '<input name="bridge_ids" value="' + bridge_ids + '" autocapitalize="none">'
-        '<button type="submit">Save</button>'
-        "</form></body></html>"
+        "<input name=bridge_host value=\""
+        + _html(_bridge_display(earlier))
+        + "\" autocapitalize=none autocorrect=off>"
+        "<label>"
+        + _html(key_hint)
+        + "</label>"
+        "<input name=panel_key autocapitalize=none autocorrect=off>"
+        "<button type=submit>Save</button>"
+        "</form>"
     )
 
 
 def result_html(text):
-    return (
-        "<!doctype html><html><head>"
-        '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        "<title>pico-panel setup</title></head><body><h1>"
-        + _html(text)
-        + "</h1></body></html>"
-    )
+    return _page("<h1>" + _html(text) + "</h1>")
 
 
 def _voltage_of(battery_v):
@@ -293,7 +453,10 @@ def _site_text(values):
         "bridge_ca_file",
         "bridge_ids",
     )
+    skip = {"panel_key": True, "ssid": True, "ssid_other": True, "password": True}
     for key in order:
+        if key in skip:
+            continue
         if key in values and values[key] != "":
             lines.append(key + "=" + str(values[key]))
             seen[key] = True
@@ -302,7 +465,7 @@ def _site_text(values):
             seen[key] = True
     extra = []
     for key in values:
-        if key not in seen:
+        if key not in seen and key not in skip:
             extra.append(key)
     extra.sort()
     for key in extra:
@@ -321,6 +484,16 @@ def _atomic_replace(tmp, path):
     os.rename(tmp, path)
 
 
+def _ensure_parent(path):
+    slash = path.rfind("/")
+    if slash > 0:
+        folder = path[:slash]
+        try:
+            os.mkdir(folder)
+        except OSError:
+            pass
+
+
 def save_site(path, values, battery_v=None):
     """Write site.local by replacing a temp file. Refuse below 3.4 V.
 
@@ -336,12 +509,65 @@ def save_site(path, values, battery_v=None):
             merged[key] = current[key]
     if isinstance(values, dict):
         for key in values:
+            if key in ("panel_key", "ssid", "ssid_other", "password"):
+                continue
             merged[key] = values[key]
     data = _site_text(merged)
     tmp = path + ".tmp"
     handle = open(tmp, "w")
     try:
         handle.write(data)
+        handle.flush()
+    finally:
+        handle.close()
+    _atomic_replace(tmp, path)
+    return True
+
+
+def key_path_for(site_path, key_path=None):
+    if key_path:
+        return key_path
+    path = str(site_path or "")
+    slash = path.rfind("/")
+    if slash >= 0:
+        return path[: slash + 1] + DEFAULT_KEY_PATH
+    return DEFAULT_KEY_PATH
+
+
+def key_file_exists(path):
+    try:
+        os.stat(path)
+        return True
+    except OSError:
+        return False
+
+
+def parse_panel_key(text):
+    """Return the trimmed key line, or None when it is not PHPK1.<id>.<64 hex>."""
+    from firmware.sources.keyfile import parse_key_line
+
+    line = str(text or "").strip()
+    if not line:
+        return None
+    try:
+        parse_key_line(line)
+    except ValueError:
+        return None
+    return line
+
+
+def save_panel_key(path, line, battery_v=None):
+    """Write local/panel.keys by replacing a temp file. Refuse below 3.4 V."""
+    if not _save_allowed(battery_v):
+        return False
+    parsed = parse_panel_key(line)
+    if parsed is None:
+        return False
+    _ensure_parent(path)
+    tmp = path + ".tmp"
+    handle = open(tmp, "w")
+    try:
+        handle.write(parsed + "\n")
         handle.flush()
     finally:
         handle.close()
@@ -378,21 +604,78 @@ def parse_request(data):
     return method, path, headers, body
 
 
-def handle_request(method, path, body, site_path="site.local", battery_v=None):
+def handle_request(
+    method,
+    path,
+    body,
+    site_path="site.local",
+    battery_v=None,
+    networks=None,
+    key_path=None,
+):
     """Return (status, html, saved). saved is True after a successful POST."""
     del path
     previous = load_site(site_path) or {}
+    keys = key_path_for(site_path, key_path)
+    have_key = key_file_exists(keys)
+    shown = list(networks or [])
     if method == "POST":
         fields = form_fields(parse_form(body))
         if not fields:
-            html = form_html("Check the Wi-Fi name, password, and port", previous)
+            html = form_html(
+                shown,
+                "Check the Wi-Fi name, password, and bridge host",
+                previous,
+                key_saved=have_key,
+            )
             return 400, html, False
-        saved = save_site(site_path, fields, battery_v=battery_v)
+        panel_key = fields.get("panel_key") or ""
+        site_values = {
+            "wifi_ssid": fields["wifi_ssid"],
+            "wifi_psk": fields["wifi_psk"],
+            "bridge_host": fields["bridge_host"],
+            "bridge_port": fields["bridge_port"],
+        }
+        if panel_key:
+            if parse_panel_key(panel_key) is None:
+                html = form_html(
+                    shown,
+                    "Check the panel key",
+                    previous,
+                    key_saved=have_key,
+                )
+                return 400, html, False
+        elif not have_key:
+            html = form_html(
+                shown,
+                "Enter the panel key",
+                previous,
+                key_saved=False,
+            )
+            return 400, html, False
+        if not _save_allowed(battery_v):
+            html = form_html(
+                shown, "Charge the panel before saving", previous, key_saved=have_key
+            )
+            return 503, html, False
+        if panel_key:
+            wrote = save_panel_key(keys, panel_key, battery_v=battery_v)
+            if not wrote:
+                html = form_html(
+                    shown,
+                    "Charge the panel before saving",
+                    previous,
+                    key_saved=have_key,
+                )
+                return 503, html, False
+        saved = save_site(site_path, site_values, battery_v=battery_v)
         if not saved:
-            html = form_html("Charge the panel before saving", previous)
+            html = form_html(
+                shown, "Charge the panel before saving", previous, key_saved=have_key
+            )
             return 503, html, False
         return 200, result_html("Saved. You can close this page."), True
-    return 200, form_html("", previous), False
+    return 200, form_html(shown, "", previous, key_saved=have_key), False
 
 
 def _http_response(status, body):
@@ -536,8 +819,11 @@ def run(
     battery_v=None,
     draw=None,
     bind_host="0.0.0.0",
+    scanner=None,
+    sta=None,
+    key_path=None,
 ):
-    """Start the setup AP and serve the form until saved or idle timeout."""
+    """Scan, start the setup AP, and serve the form until saved or idle timeout."""
     if random_bytes is None:
         try:
             random_bytes = os.urandom(8)
@@ -559,7 +845,14 @@ def run(
             )
     password = session_password(random_bytes)
     cfg = load_site(path) or {}
-    lines = panel_lines(password, cfg.get("bridge_host") or "")
+    if scanner is not None:
+        try:
+            networks = list(scanner() or [])
+        except Exception:
+            networks = []
+    else:
+        networks = scan_networks(sta=sta)
+    lines = panel_lines(password, cfg.get("bridge_host") or "", networks)
     if draw is not None:
         try:
             draw(lines)
@@ -568,6 +861,7 @@ def run(
     radio = start_ap(password, ap=ap)
     server = None
     saved = False
+    keys = key_path_for(path, key_path)
     try:
         server = _open_server(sock, bind_host)
         started = _now_s(clock)
@@ -588,7 +882,13 @@ def run(
             try:
                 method, req_path, body = _recv_request(conn)
                 status, html, did_save = handle_request(
-                    method, req_path, body, site_path=path, battery_v=battery_v
+                    method,
+                    req_path,
+                    body,
+                    site_path=path,
+                    battery_v=battery_v,
+                    networks=networks,
+                    key_path=keys,
                 )
                 conn.send(_http_response(status, html))
                 if did_save:

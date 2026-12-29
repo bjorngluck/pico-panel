@@ -1,7 +1,9 @@
 """Join Wi-Fi, set the clock from ntp_host, then TLS and one subscribe.
 
 Missing or failing config leaves the caller running. Keys and the Wi-Fi
-PSK are never logged. TLS starts only after NTP succeeds.
+PSK are never logged. TLS starts only after NTP succeeds. A blank
+ntp_host uses pool.ntp.org. A blank bridge_ca_file uses local/bench-ca.pem.
+A blank bridge_port uses 8443.
 """
 
 from firmware import config
@@ -12,13 +14,14 @@ from firmware.sources.keyfile import load_key_file
 SITE_PATH = "site.local"
 KEY_PATH = "local/panel.keys"
 COUNTER_PATH = "local/counter"
+DEFAULT_NTP_HOST = "pool.ntp.org"
+DEFAULT_BRIDGE_CA = "local/bench-ca.pem"
+DEFAULT_BRIDGE_PORT = "8443"
 
 REQUIRED = (
     "wifi_ssid",
     "wifi_psk",
-    "ntp_host",
     "bridge_host",
-    "bridge_ca_file",
 )
 
 
@@ -57,7 +60,27 @@ def parse_ids(text):
     return ids
 
 
+def with_defaults(cfg):
+    """Fill omitted or blank NTP, CA, and port values. Placeholders stay."""
+    if not cfg:
+        return cfg
+    out = {}
+    for key in cfg:
+        out[key] = cfg[key]
+    ntp_host = str(out.get("ntp_host") or "").strip()
+    if not ntp_host:
+        out["ntp_host"] = DEFAULT_NTP_HOST
+    ca_file = str(out.get("bridge_ca_file") or "").strip()
+    if not ca_file:
+        out["bridge_ca_file"] = DEFAULT_BRIDGE_CA
+    port_text = str(out.get("bridge_port") or "").strip()
+    if not port_text:
+        out["bridge_port"] = DEFAULT_BRIDGE_PORT
+    return out
+
+
 def site_ready(cfg):
+    cfg = with_defaults(cfg)
     if not cfg:
         return False
     for key in REQUIRED:
@@ -68,7 +91,10 @@ def site_ready(cfg):
     if "://" in host:
         return False
     ntp_host = cfg.get("ntp_host") or ""
-    if "://" in ntp_host:
+    if not ntp_host or ntp_host.startswith("<") or "://" in ntp_host:
+        return False
+    ca_file = cfg.get("bridge_ca_file") or ""
+    if not ca_file or ca_file.startswith("<"):
         return False
     return True
 
@@ -212,7 +238,7 @@ class Link:
         return self.ticks_diff(later, earlier)
 
     def _load(self):
-        cfg = load_site(self.site_path)
+        cfg = with_defaults(load_site(self.site_path))
         if not site_ready(cfg):
             self.state = "no cfg"
             self.cfg = None
@@ -311,7 +337,7 @@ class Link:
         self._wifi_started = False
         if not self._ntp_ok:
             self.state = "ntp"
-            host = self.cfg.get("ntp_host") or ""
+            host = self.cfg.get("ntp_host") or DEFAULT_NTP_HOST
             if not host:
                 self._fail(now)
                 return
@@ -334,7 +360,7 @@ class Link:
 
     def _open_and_subscribe(self):
         host = self.cfg["bridge_host"]
-        port_text = self.cfg.get("bridge_port") or "8443"
+        port_text = self.cfg.get("bridge_port") or DEFAULT_BRIDGE_PORT
         port = int(port_text)
         ca_file = self.cfg["bridge_ca_file"]
         if self.make_transport is not None:
