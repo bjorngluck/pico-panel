@@ -456,7 +456,7 @@ def _hw():
     cs = Pin(config.SPI_LCD_CS, Pin.OUT, value=1)
     rst = Pin(config.SPI_RST, Pin.OUT, value=1)
     touch_cs = Pin(config.TOUCH_CS, Pin.OUT, value=1)
-    del touch_cs
+    panel.hold_touch_cs(touch_cs)
     pwm = PWM(Pin(config.BL_PIN))
     pwm.freq(config.BL_FREQ_HZ)
     pwm.duty_u16(0)
@@ -465,7 +465,7 @@ def _hw():
     panel.init_display(spi, dc, cs, rst, time.sleep_ms)
     panel.fill_screen(spi, dc, cs)
     pwm.duty_u16(config.BL_MAX)
-    _held[0] = (spi, dc, cs, panel)
+    _held[0] = (spi, dc, cs, panel, touch_cs)
     return _held[0]
 
 
@@ -473,7 +473,8 @@ def _show(lines, kind="partial"):
     """Draw lines on the ILI9488. A draw error is printed and raised."""
     del kind
     try:
-        spi, dc, cs, panel = _hw()
+        held = _hw()
+        spi, dc, cs, panel = held[0], held[1], held[2], held[3]
         panel.draw_lines(spi, dc, cs, lines)
     except Exception as exc:
         try:

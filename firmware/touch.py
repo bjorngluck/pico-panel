@@ -134,3 +134,47 @@ def read_point(spi, cs):
     if x is None or y is None:
         return None
     return x, y, z
+
+
+def hit_update_button(x, y, screen_h=None):
+    """True when the tap is in the lower half of the 480x320 screen."""
+    if screen_h is None:
+        screen_h = config.SCREEN_H
+    try:
+        y = int(y)
+    except (TypeError, ValueError):
+        return False
+    return y >= (screen_h // 2)
+
+
+def _set_baud(spi, baud):
+    if spi is None or baud is None:
+        return
+    if hasattr(spi, "init"):
+        try:
+            spi.init(baudrate=baud)
+            return
+        except Exception:
+            pass
+    if hasattr(spi, "baudrate"):
+        try:
+            spi.baudrate = baud
+        except Exception:
+            pass
+
+
+def read_shared(spi, lcd_cs, touch_cs, lcd_baud=None, touch_baud=None):
+    """Read XPT2046 on the shared SPI1 bus. LCD CS stays high during the read."""
+    if lcd_baud is None:
+        lcd_baud = config.SPI_BAUD
+    if touch_baud is None:
+        touch_baud = config.TOUCH_BAUD
+    if lcd_cs is not None:
+        lcd_cs.value(1)
+    _set_baud(spi, touch_baud)
+    try:
+        return read_point(spi, touch_cs)
+    finally:
+        if touch_cs is not None:
+            touch_cs.value(1)
+        _set_baud(spi, lcd_baud)

@@ -87,7 +87,10 @@ class GatewayTests(unittest.TestCase):
                 self.assertEqual(status, 200)
                 manifest = json.loads(body.decode("utf-8"))
                 self.assertEqual(manifest["version"], "3")
-                status, body = self._open(port, "GET", "/files/main.py")
+                self.assertEqual(self._status(port, "GET", "/files/main.py"), 401)
+                status, body = self._open(
+                    port, "GET", "/files/main.py", b"",
+                    {"X-Device": "panel-1", "X-Signature": sign.sign_request(secret, "GET", "/files/main.py", b"")})
                 self.assertEqual(status, 200)
                 self.assertEqual(body, raw)
                 report = json.dumps({"device_id": "panel-1", "version": "3", "result": "installed"}).encode()

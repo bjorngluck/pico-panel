@@ -51,7 +51,7 @@ If something is unclear or wrong, open a [GitHub Issue](https://github.com/bjorn
 
 ## What is Pico Panel?
 
-Pico Panel is a desk dock with a lift-out handheld. The handheld is a Raspberry Pi Pico 2 W on a Waveshare Pico-Eval-Board. First boot starts the `pico-panel` access point. After join, the panel checks the gateway over TLS.
+Pico Panel is a desk dock with a lift-out handheld. The handheld is a Raspberry Pi Pico 2 W on a Waveshare Pico-Eval-Board. First boot starts the `pico-panel` access point. After join, the panel checks the gateway over TLS. A later firmware update starts only when the user taps `Check for update`.
 
 ### What it is for
 

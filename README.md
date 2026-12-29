@@ -25,6 +25,7 @@ A dedicated panel should sit on the desk and stay a small MicroPython image. The
 - Desk dock with a lift-out handheld and a 1S LiPo
 - Phone Wi-Fi setup on the `pico-panel` access point
 - TLS gateway check with `X-Code` on `GET /status`
+- On-screen `Check for update` tap. Boot does not install a release
 - USB flash that copies firmware and no credentials
 - Host tests for setup, flash, the gateway, and the bench scripts
 

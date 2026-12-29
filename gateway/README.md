@@ -8,7 +8,7 @@ USB flash (`./flash.sh`) is only for an open board, and it does not copy credent
 
 Name: `gateway.example.com`. Default listen port: `10443`.
 
-HMAC stays on top of TLS. `GET /manifest.json`, `GET /files/<name>`, and `POST /report` need `X-Device` and `X-Signature`. Unsigned calls get 401. `GET /health` carries no data. `GET /status` checks `X-Code` and returns `{"ok": true}`. `POST /pair` swaps a one-time code for a key.
+HMAC stays on top of TLS. `GET /manifest.json` and `GET /files/<name>` accept `X-Code` (the same user code as `GET /status`) or `X-Device` plus `X-Signature`. `POST /report` needs `X-Device` and `X-Signature`. Unsigned calls get 401. `GET /health` carries no data. `GET /status` checks `X-Code` and returns `{"ok": true}`. `POST /pair` swaps a one-time code for a key.
 
 ## Layout inside the container
 
