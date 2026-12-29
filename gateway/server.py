@@ -87,6 +87,8 @@ class Gateway:
 
 def make_handler(gateway):
     class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
         def log_message(self, fmt, *args):
             log.info("%s - %s", self.address_string(), fmt % args)
 
@@ -95,6 +97,12 @@ def make_handler(gateway):
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
+            version = self.request_version or ""
+            conn = (self.headers.get("Connection") or "").lower()
+            if version == "HTTP/1.1" and "close" not in conn:
+                self.send_header("Connection", "keep-alive")
+            elif version != "HTTP/1.1" and "keep-alive" not in conn:
+                self.send_header("Connection", "close")
             for key, value in headers:
                 self.send_header(key, value)
             self.end_headers()
@@ -188,8 +196,18 @@ def make_handler(gateway):
                 if not light_id or "/" in light_id:
                     self._send(404, b"", "text/plain")
                     return
+                want_on = None
+                if body:
+                    try:
+                        payload = json.loads(body.decode("utf-8"))
+                    except (ValueError, UnicodeError):
+                        payload = None
+                    if isinstance(payload, dict) and isinstance(payload.get("on"), bool):
+                        want_on = payload.get("on")
                 try:
-                    self._lights_json(200, ha.toggle_light(gateway.config_dir, light_id))
+                    self._lights_json(
+                        200, ha.toggle_light(
+                            gateway.config_dir, light_id, want_on=want_on))
                 except ha.LightsError as exc:
                     self._lights_error(exc)
                 return

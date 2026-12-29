@@ -169,8 +169,8 @@ def _find(lights, light_id):
     return None
 
 
-def toggle_light(folder, light_id):
-    """Toggle one allow-listed light. Unknown ids are 404."""
+def toggle_light(folder, light_id, want_on=None):
+    """Set or toggle one allow-listed light. Unknown ids are 404."""
     ha, lights = _configured(folder)
     item = _find(lights, light_id)
     if item is None:
@@ -178,6 +178,19 @@ def toggle_light(folder, light_id):
     domain = item["entity_id"].split(".", 1)[0]
     if domain not in ALLOWED_DOMAINS:
         raise LightsError(404, "unknown light")
+    if want_on is True or want_on is False:
+        service = "turn_on" if want_on else "turn_off"
+        posted = _request(
+            ha, "POST", "/api/services/" + domain + "/" + service,
+            {"entity_id": item["entity_id"]})
+        if posted is None:
+            raise LightsError(502, "lights unavailable")
+        return {
+            "id": item["id"],
+            "label": item["label"],
+            "on": want_on,
+            "available": True,
+        }
     posted = _request(
         ha, "POST", "/api/services/" + domain + "/toggle",
         {"entity_id": item["entity_id"]})

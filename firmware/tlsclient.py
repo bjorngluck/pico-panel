@@ -127,13 +127,148 @@ def _socket_save(ctx, gateway, path, headers, dest, progress=None):
 
 
 def _length(head):
+    found = _length_or_none(head)
+    if found is None:
+        return 0
+    return found
+
+
+def _length_or_none(head):
     for line in head.split(b"\r\n"):
         if line.lower().startswith(b"content-length:"):
             try:
                 return int(line.split(b":", 1)[1].strip())
             except ValueError:
-                return 0
-    return 0
+                return None
+    return None
+
+
+def _header_value(head, name):
+    want = name.lower().encode("ascii")
+    for line in head.split(b"\r\n"):
+        if line.lower().startswith(want + b":"):
+            return line.split(b":", 1)[1].strip()
+    return b""
+
+
+class TlsSession:
+    """One TLS socket to the gateway. Reused across Lights requests."""
+
+    def __init__(self, gateway, ssl_module=None, opener=None):
+        self.gateway = gateway
+        self._ssl_module = ssl_module
+        self._opener = opener
+        self._sock = None
+        self._secured = None
+
+    def close(self):
+        secured = self._secured
+        sock = self._sock
+        self._secured = None
+        self._sock = None
+        if secured is not None:
+            try:
+                secured.close()
+            except Exception:
+                pass
+        elif sock is not None:
+            try:
+                sock.close()
+            except Exception:
+                pass
+
+    def request(self, method, path, headers=None, body=None):
+        """Send one HTTP/1.1 request. Reconnect once if the socket dropped."""
+        try:
+            return self._once(method, path, headers, body)
+        except OSError:
+            self.close()
+            return self._once(method, path, headers, body)
+
+    def _connect(self):
+        if self._secured is not None:
+            return self._secured
+        if self._opener is not None:
+            self._secured = self._opener(self.gateway)
+            return self._secured
+        import socket
+        ssl_module = self._ssl_module
+        if ssl_module is None:
+            import ssl as ssl_module
+        ctx = context(ssl_module)
+        host, port = _split(self.gateway)
+        family, kind, proto, _canon, addr = socket.getaddrinfo(host, port)[0]
+        sock = socket.socket(family, kind, proto)
+        sock.settimeout(20)
+        self._sock = sock
+        sock.connect(addr)
+        self._secured = ctx.wrap_socket(sock, server_hostname=host)
+        return self._secured
+
+    def _once(self, method, path, headers, body):
+        secured = self._connect()
+        host, _port = _split(self.gateway)
+        extra = ""
+        for name in headers or {}:
+            extra += "%s: %s\r\n" % (name, headers[name])
+        raw = b""
+        if body is not None:
+            raw = body.encode("utf-8") if isinstance(body, str) else body
+        request = (
+            "%s %s HTTP/1.1\r\nHost: %s\r\n%sConnection: keep-alive\r\n"
+            % (method, _quote_path(path), host, extra)
+        )
+        if method == "POST" or raw:
+            request += "Content-Type: application/json\r\nContent-Length: %d\r\n" % len(raw)
+        request = request.encode("utf-8") + b"\r\n" + raw
+        secured.write(request)
+        status, payload, close = _read_keepalive(secured)
+        if close:
+            self.close()
+        return status, payload
+
+
+def _read_exact(secured, count, already):
+    payload = already
+    while len(payload) < count:
+        part = secured.read(count - len(payload))
+        if not part:
+            raise OSError("short")
+        payload += part
+    if len(payload) > count:
+        payload = payload[:count]
+    return payload
+
+
+def _read_keepalive(secured):
+    buf = b""
+    while b"\r\n\r\n" not in buf:
+        part = secured.read(256)
+        if not part:
+            raise OSError("empty")
+        buf += part
+        if len(buf) > 8192:
+            raise OSError("headers")
+    head, _, rest = buf.partition(b"\r\n\r\n")
+    line = head.split(b"\r\n", 1)[0]
+    if not line:
+        raise OSError("empty")
+    status = int(line.split(b" ")[1])
+    length = _length_or_none(head)
+    conn = _header_value(head, "connection").lower()
+    close = conn == b"close" or length is None
+    if length is None:
+        chunks = [rest]
+        while True:
+            part = secured.read(1024)
+            if not part:
+                break
+            chunks.append(part)
+        payload = b"".join(chunks)
+        close = True
+    else:
+        payload = _read_exact(secured, length, rest)
+    return status, payload, close
 
 
 def _save(ctx, host, port, request, dest, progress=None):

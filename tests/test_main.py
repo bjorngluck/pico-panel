@@ -556,15 +556,24 @@ class MainBootTests(unittest.TestCase):
             toggled = []
             drawn_before_toggle = []
 
-            def fake_toggle(gateway, code, light_id, poster=None):
+            def fake_toggle(gateway, code, light_id, want_on=None, poster=None,
+                            session=None):
                 del gateway, poster
                 drawn_before_toggle.append(list(drawn))
-                toggled.append((code, light_id))
+                toggled.append((code, light_id, want_on, session))
                 return {
                     "id": light_id, "label": "Kitchen",
                     "on": True, "available": True,
                 }
 
+            class _Session:
+                def __init__(self):
+                    self.closed = 0
+
+                def close(self):
+                    self.closed += 1
+
+            session = _Session()
             lights_mod = main._lights()
             with mock.patch.object(main, "wifi_status", return_value=(True, -60, "example")):
                 with mock.patch.object(main, "poll_tap", side_effect=fake_tap):
@@ -578,20 +587,24 @@ class MainBootTests(unittest.TestCase):
                                             ui, "draw_tiles",
                                             side_effect=capture_draw_tiles):
                                         with mock.patch.object(
-                                                lights_mod, "fetch_lights",
-                                                return_value=list(lights_payload)):
+                                                lights_mod, "open_session",
+                                                return_value=session):
                                             with mock.patch.object(
-                                                    lights_mod, "toggle_light",
-                                                    side_effect=fake_toggle):
-                                                main.hold_connected(
-                                                    tmp, GATEWAY, "panel-code",
-                                                    hw=_hw(panel), loops=3,
-                                                    sleeper=lambda _ms: None)
+                                                    lights_mod, "fetch_lights",
+                                                    return_value=list(lights_payload)):
+                                                with mock.patch.object(
+                                                        lights_mod, "toggle_light",
+                                                        side_effect=fake_toggle):
+                                                    main.hold_connected(
+                                                        tmp, GATEWAY, "panel-code",
+                                                        hw=_hw(panel), loops=3,
+                                                        sleeper=lambda _ms: None)
             self.assertEqual(home_holder[0][0].label, "Lights")
             self.assertTrue(any(
                 len(row) == 8 and row[0] == "Kitchen" and row[7] == "Back"
                 for row in views))
-            self.assertEqual(toggled, [("panel-code", "kitchen")])
+            self.assertEqual(toggled, [("panel-code", "kitchen", True, session)])
+            self.assertGreaterEqual(session.closed, 1)
             self.assertTrue(drawn_before_toggle)
             tap_draws = [
                 item for item in drawn_before_toggle[0]
@@ -655,12 +668,15 @@ class MainBootTests(unittest.TestCase):
                             with mock.patch.object(
                                     ui, "draw_grid", side_effect=capture_grid):
                                 with mock.patch.object(
-                                        lights_mod, "fetch_lights",
-                                        return_value=list(payload)):
-                                    main.hold_connected(
-                                        tmp, GATEWAY, "panel-code",
-                                        hw=_hw(panel), loops=1,
-                                        sleeper=lambda _ms: None)
+                                        lights_mod, "open_session",
+                                        return_value=mock.Mock()):
+                                    with mock.patch.object(
+                                            lights_mod, "fetch_lights",
+                                            return_value=list(payload)):
+                                        main.hold_connected(
+                                            tmp, GATEWAY, "panel-code",
+                                            hw=_hw(panel), loops=1,
+                                            sleeper=lambda _ms: None)
             self.assertEqual(
                 pages[-1],
                 ["Kitchen", "Hall", "Porch", "Desk", "Lamp", "Fan", "Spare", "Back"])
@@ -738,12 +754,15 @@ class MainBootTests(unittest.TestCase):
                                 with mock.patch.object(
                                         ui, "draw_grid", side_effect=capture_grid):
                                     with mock.patch.object(
-                                            lights_mod, "fetch_lights",
-                                            return_value=list(payload)):
-                                        main.hold_connected(
-                                            tmp, GATEWAY, "panel-code",
-                                            hw=_hw(panel), loops=3,
-                                            sleeper=lambda _ms: None)
+                                            lights_mod, "open_session",
+                                            return_value=mock.Mock()):
+                                        with mock.patch.object(
+                                                lights_mod, "fetch_lights",
+                                                return_value=list(payload)):
+                                            main.hold_connected(
+                                                tmp, GATEWAY, "panel-code",
+                                                hw=_hw(panel), loops=3,
+                                                sleeper=lambda _ms: None)
             self.assertIn(
                 ["Kitchen", "Hall", "Porch", "Desk", "Lamp", "Fan", "Next", "Back"],
                 pages)

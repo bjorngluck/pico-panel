@@ -354,6 +354,7 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
     light_items = []
     light_tiles = []
     light_page = 0
+    light_session = None
     view = ui.VIEW_GRID
     saved_ssid, saved_gateway = _saved_fields(root)
     if gateway:
@@ -448,8 +449,25 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
                 return item
         return None
 
+    def close_light_session():
+        nonlocal light_session
+        if light_session is None:
+            return
+        try:
+            light_session.close()
+        except Exception:
+            pass
+        light_session = None
+
+    def ensure_light_session():
+        nonlocal light_session
+        if light_session is None:
+            light_session = lights_mod.open_session(saved_gateway or gateway)
+        return light_session
+
     count = 0
-    while True:
+    try:
+      while True:
         now = _ticks_ms()
         tap = poll_tap(hw, pad, coeff, now)
         if tap is not None:
@@ -464,9 +482,11 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
                     hit.dirty = True
                     show_grid(full=False)
                     try:
+                        session = ensure_light_session()
                         light_items = lights_mod.fetch_lights(
-                            saved_gateway or gateway, code)
+                            saved_gateway or gateway, code, session=session)
                     except Exception:
+                        close_light_session()
                         paint(["Lights error"])
                         pause(1200)
                         hit.highlight = False
@@ -486,6 +506,7 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
                     hit.dirty = True
                     _ready_draw(hw)
                     ui.draw_tile(spi, dc, cs, hit, panel=panel)
+                    close_light_session()
                     view = ui.VIEW_GRID
                     ui.mark_all_dirty(tiles)
                     show_grid(full=True)
@@ -500,7 +521,8 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
                     show_lights(full=False)
                     try:
                         confirmed = lights_mod.toggle_light(
-                            saved_gateway or gateway, code, hit.light_id)
+                            saved_gateway or gateway, code, hit.light_id,
+                            want_on=hit.on, session=light_session)
                     except Exception:
                         hit.toggle()
                         if item is not None:
@@ -576,6 +598,8 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
         count += 1
         if loops is not None and count >= loops:
             return
+    finally:
+        close_light_session()
 
 
 def run(root=ROOT):

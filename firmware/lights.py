@@ -36,12 +36,21 @@ def _parse(body):
         return None
 
 
-def fetch_lights(gateway, code, getter=None):
+def open_session(gateway):
+    """Open a reusable TLS session to the gateway."""
+    return _tlsclient().TlsSession(gateway)
+
+
+def fetch_lights(gateway, code, getter=None, session=None):
     """GET /lights. Returns the list of light dicts, or raises OSError."""
-    get = getter
-    if get is None:
-        get = _tlsclient().tls_get
-    status, body = get(gateway, "/lights", _link().code_headers(code))
+    headers = _link().code_headers(code)
+    if getter is None and session is not None:
+        status, body = session.request("GET", "/lights", headers=headers)
+    else:
+        get = getter
+        if get is None:
+            get = _tlsclient().tls_get
+        status, body = get(gateway, "/lights", headers)
     if status != 200:
         raise OSError("lights")
     data = _parse(body)
@@ -50,14 +59,22 @@ def fetch_lights(gateway, code, getter=None):
     return data
 
 
-def toggle_light(gateway, code, light_id, poster=None):
+def toggle_light(gateway, code, light_id, want_on=None, poster=None, session=None):
     """POST /lights/<id>/toggle. Returns the confirmed light dict."""
-    post = poster
-    if post is None:
-        post = _tlsclient().tls_post
     path = "/lights/" + str(light_id) + "/toggle"
-    status, body = post(
-        gateway, path, b"{}", headers=_link().code_headers(code))
+    headers = _link().code_headers(code)
+    if want_on is True or want_on is False:
+        payload = json.dumps({"on": want_on}).encode("utf-8")
+    else:
+        payload = b"{}"
+    if poster is None and session is not None:
+        status, body = session.request(
+            "POST", path, headers=headers, body=payload)
+    else:
+        post = poster
+        if post is None:
+            post = _tlsclient().tls_post
+        status, body = post(gateway, path, payload, headers=headers)
     if status != 200:
         raise OSError("toggle")
     data = _parse(body)

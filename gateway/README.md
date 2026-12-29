@@ -8,7 +8,7 @@ USB flash (`./flash.sh`) is only for an open board, and it does not copy credent
 
 Name: `gateway.example.com`. Default listen port: `10443`.
 
-HMAC stays on top of TLS. `GET /manifest.json` and `GET /files/<name>` accept `X-Code` (the same user code as `GET /status`) or `X-Device` plus `X-Signature`. `POST /report` needs `X-Device` and `X-Signature`. Unsigned calls get 401. `GET /health` carries no data. `GET /status` checks `X-Code` and returns `{"ok": true}`. `POST /pair` swaps a one-time code for a key. `GET /lights` and `POST /lights/<id>/toggle` use the same `X-Code` check.
+HMAC stays on top of TLS. `GET /manifest.json` and `GET /files/<name>` accept `X-Code` (the same user code as `GET /status`) or `X-Device` plus `X-Signature`. `POST /report` needs `X-Device` and `X-Signature`. Unsigned calls get 401. `GET /health` carries no data. `GET /status` checks `X-Code` and returns `{"ok": true}`. `POST /pair` swaps a one-time code for a key. `GET /lights` and `POST /lights/<id>/toggle` use the same `X-Code` check. A toggle body with a bool `on` calls Home Assistant `turn_on` or `turn_off` and returns that state without a follow-up state read. HTTP/1.1 clients may keep the TLS connection open.
 
 ## Layout inside the container
 
@@ -103,7 +103,7 @@ Example `gateway/deploy/local/config/lights.json`:
 ]
 ```
 
-Keep the token off git. Toggle accepts `light`, `switch`, `input_boolean`, and `fan` entities from that list.
+Keep the token off git. Toggle accepts `light`, `switch`, `input_boolean`, and `fan` entities from that list. `POST /lights/<id>/toggle` with `{"on": true}` or `{"on": false}` sets that state. A body without a bool `on` still toggles.
 
 To reload after a cert rotation: replace the files in `gateway/deploy/local/certs` (the mount is the whole directory, so automation can rename into place), or `docker kill -s HUP <container>`.
 

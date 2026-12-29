@@ -2,6 +2,8 @@
 
 import json
 import os
+import socket
+import ssl
 import sys
 import tempfile
 import threading
@@ -84,7 +86,12 @@ class _FakeHA(BaseHTTPRequestHandler):
             self.end_headers()
             return
         current = self.states[entity_id]
-        self.states[entity_id] = "off" if current == "on" else "on"
+        if self.path.endswith("/turn_on"):
+            self.states[entity_id] = "on"
+        elif self.path.endswith("/turn_off"):
+            self.states[entity_id] = "off"
+        else:
+            self.states[entity_id] = "off" if current == "on" else "on"
         body = json.dumps([{
             "entity_id": entity_id,
             "state": self.states[entity_id],
@@ -239,6 +246,108 @@ class HaGatewayTests(unittest.TestCase):
                 result = ha.toggle_light(tmp, "kitchen")
         self.assertEqual(result["on"], True)
         self.assertEqual(calls, [("POST", "/api/services/light/toggle")])
+
+    def test_want_on_calls_turn_on_without_state_get(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ha_httpd, ha_port = self._start_ha({"light.kitchen": "off", "switch.fan": "off"})
+            gw, port, _data = self._start_gateway(tmp, ha_port, LIGHTS)
+            try:
+                status, body = self._open(
+                    port, "POST", "/lights/kitchen/toggle",
+                    b'{"on": true}', {"X-Code": "mine"})
+                self.assertEqual(status, 200)
+                payload = json.loads(body.decode("utf-8"))
+                self.assertEqual(payload["on"], True)
+                self.assertEqual(payload["id"], "kitchen")
+                self.assertTrue(any(path.endswith("/turn_on") for path in _FakeHA.posts))
+                self.assertFalse(any(path.endswith("/toggle") for path in _FakeHA.posts))
+                self.assertEqual(
+                    [path for path in _FakeHA.gets if path.startswith("/api/states/")],
+                    [],
+                )
+            finally:
+                gw.shutdown()
+                gw.server_close()
+                ha_httpd.shutdown()
+                ha_httpd.server_close()
+
+    def test_want_off_calls_turn_off(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ha_httpd, ha_port = self._start_ha({"light.kitchen": "on", "switch.fan": "off"})
+            gw, port, _data = self._start_gateway(tmp, ha_port, LIGHTS)
+            try:
+                status, body = self._open(
+                    port, "POST", "/lights/kitchen/toggle",
+                    b'{"on": false}', {"X-Code": "mine"})
+                self.assertEqual(status, 200)
+                payload = json.loads(body.decode("utf-8"))
+                self.assertEqual(payload["on"], False)
+                self.assertTrue(any(path.endswith("/turn_off") for path in _FakeHA.posts))
+                self.assertEqual(
+                    [path for path in _FakeHA.gets if path.startswith("/api/states/")],
+                    [],
+                )
+            finally:
+                gw.shutdown()
+                gw.server_close()
+                ha_httpd.shutdown()
+                ha_httpd.server_close()
+
+    def test_http11_keepalive_serves_two_requests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            gw, port, _data = self._start_gateway(tmp, None, None)
+            try:
+                ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                ctx.check_hostname = False
+                ctx.verify_mode = ssl.CERT_NONE
+                raw = socket.create_connection(("127.0.0.1", port), 5)
+                tls = ctx.wrap_socket(raw)
+                try:
+                    first = self._keepalive_get(tls, "/status")
+                    second = self._keepalive_get(tls, "/status")
+                finally:
+                    tls.close()
+                self.assertEqual(first[0], 200)
+                self.assertEqual(second[0], 200)
+                self.assertEqual(first[1], b'{"ok": true}')
+                self.assertEqual(second[1], b'{"ok": true}')
+                self.assertIn(b"keep-alive", first[2].lower())
+                self.assertEqual(first[3], len(first[1]))
+                self.assertEqual(second[3], len(second[1]))
+            finally:
+                gw.shutdown()
+                gw.server_close()
+
+    def _keepalive_get(self, tls, path):
+        req = (
+            "GET %s HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Code: mine\r\n"
+            "Connection: keep-alive\r\n\r\n" % path
+        ).encode("utf-8")
+        tls.sendall(req)
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            part = tls.recv(256)
+            if not part:
+                break
+            buf += part
+        head, _, rest = buf.partition(b"\r\n\r\n")
+        status = int(head.split(b"\r\n", 1)[0].split(b" ")[1])
+        length = None
+        conn = b""
+        for line in head.split(b"\r\n"):
+            low = line.lower()
+            if low.startswith(b"content-length:"):
+                length = int(line.split(b":", 1)[1].strip())
+            if low.startswith(b"connection:"):
+                conn = line.split(b":", 1)[1].strip()
+        self.assertIsNotNone(length)
+        body = rest
+        while len(body) < length:
+            part = tls.recv(length - len(body))
+            if not part:
+                break
+            body += part
+        return status, body[:length], conn, length
 
     def test_missing_config_is_503(self):
         with tempfile.TemporaryDirectory() as tmp:
