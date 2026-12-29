@@ -26,7 +26,7 @@ MONTHS = (
 VIEW_GRID = "grid"
 VIEW_SETTINGS = "settings"
 
-SET_LABEL = "SET"
+SET_LABEL = "Menu"
 BACK_LABEL = "Back"
 UPDATE_LABEL = "Check for update"
 SETTINGS_TITLE = "Settings"
@@ -170,11 +170,11 @@ def set_button_bounds(screen_w=None, status_h=None):
         screen_w = config.SCREEN_W
     if status_h is None:
         status_h = config.STATUS_BAR_H
-    width = 44
+    width = 72
     height = status_h - 8
     if height < 16:
         height = status_h
-    x = screen_w - 4 - width
+    x = screen_w - 6 - width
     y = (status_h - height) // 2
     return (x, y, width, height)
 
@@ -275,12 +275,10 @@ def rssi_bars(rssi):
 
 
 def format_wifi(connected, rssi=None):
+    del rssi
     if not connected:
-        return "No WiFi"
-    bars = rssi_bars(rssi)
-    if bars <= 0:
-        return "WiFi"
-    return "WiFi " + ("#" * bars)
+        return "NoWiFi"
+    return "WiFi"
 
 
 def format_gateway(ok):
@@ -410,13 +408,55 @@ def _panel_mod(panel):
         return panel_mod
 
 
+def _wifi_connected(label):
+    text = "" if label is None else str(label)
+    if not text or text.startswith("No"):
+        return False
+    return text.startswith("WiFi")
+
+
+def status_bar_layout(snapshot, screen_w=None, status_h=None):
+    """Clock, WiFi, battery, and Menu positions. All labels use scale 2."""
+    if snapshot is None:
+        snapshot = {}
+    if screen_w is None:
+        screen_w = config.SCREEN_W
+    if status_h is None:
+        status_h = config.STATUS_BAR_H
+    scale = 2
+    text_h = 7 * scale
+    text_y = (status_h - text_h) // 2
+    set_box = set_button_bounds(screen_w, status_h)
+    clock = snapshot.get("clock") or "--:--"
+    battery = snapshot.get("battery") or "--%"
+    connected = _wifi_connected(snapshot.get("wifi"))
+    if connected:
+        wifi = "WiFi"
+        wifi_color = ON_BORDER
+    else:
+        wifi = "NoWiFi"
+        wifi_color = MUTED_TEXT
+    gap = 14
+    batt_x = set_box[0] - gap - _text_width(battery, scale)
+    wifi_x = batt_x - gap - _text_width(wifi, scale)
+    return {
+        "clock": (clock, 8, text_y, WHITE, scale),
+        "wifi": (wifi, wifi_x, text_y, wifi_color, scale),
+        "battery": (battery, batt_x, text_y, WHITE, scale),
+        "menu": set_box,
+        "text_y": text_y,
+        "scale": scale,
+    }
+
+
 def draw_status_bar(spi, dc, cs, snapshot, panel=None):
     """Paint the top band. Uses TILE_BAND_H rows at a time."""
     panel = _panel_mod(panel)
     width = config.SCREEN_W
     height = config.STATUS_BAR_H
     band_h = config.TILE_BAND_H
-    set_box = set_button_bounds(width, height)
+    layout = status_bar_layout(snapshot, width, height)
+    set_box = layout["menu"]
     y = 0
     while y < height:
         rows = band_h
@@ -424,67 +464,15 @@ def draw_status_bar(spi, dc, cs, snapshot, panel=None):
             rows = height - y
         buf = bytearray(width * rows * 2)
         fill_buf(buf, width, rows, STATUS_BG)
-        clock = snapshot.get("clock") or "--:--"
-        paint_text(buf, width, rows, clock, 4, 10 - y, WHITE, scale=2)
-        wifi = snapshot.get("wifi") or "No WiFi"
-        gateway = snapshot.get("gateway") or "GW off"
-        battery = snapshot.get("battery") or "--%"
-        right = set_box[0] - 6
-        batt_x = right - _text_width(battery, 1) - 14
-        gw_x = batt_x - _text_width(gateway, 1) - 8
-        wifi_x = gw_x - _text_width(wifi, 1) - 8
-        paint_text(buf, width, rows, wifi, wifi_x, 14 - y, WHITE, scale=1)
-        paint_text(buf, width, rows, gateway, gw_x, 14 - y, WHITE, scale=1)
-        _paint_battery_icon(buf, width, rows, y, batt_x - 12, snapshot.get("soc"))
-        paint_text(buf, width, rows, battery, batt_x, 14 - y, WHITE, scale=1)
+        clock, clock_x, text_y, clock_color, scale = layout["clock"]
+        wifi, wifi_x, _wifi_y, wifi_color, _wifi_scale = layout["wifi"]
+        battery, batt_x, _batt_y, batt_color, _batt_scale = layout["battery"]
+        paint_text(buf, width, rows, clock, clock_x, text_y - y, clock_color, scale=scale)
+        paint_text(buf, width, rows, wifi, wifi_x, text_y - y, wifi_color, scale=scale)
+        paint_text(buf, width, rows, battery, batt_x, text_y - y, batt_color, scale=scale)
         _paint_set_button(buf, width, rows, y, set_box)
         _blit_band(panel, spi, dc, cs, 0, y, buf, width, rows)
         y += rows
-
-
-def _paint_battery_icon(buf, width, band_h, band_top, x, soc):
-    hi, lo = _rgb(WHITE)
-    top = 12
-    body_w = 10
-    body_h = 12
-    row = 0
-    while row < band_h:
-        y = band_top + row
-        col = 0
-        while col < body_w:
-            px = x + col
-            edge = (
-                y == top or y == top + body_h - 1
-                or col == 0 or col == body_w - 1
-            )
-            if top <= y < top + body_h and edge:
-                put_pixel(buf, width, band_h, px, row, hi, lo)
-            col += 1
-        if top + 3 <= y < top + body_h - 3:
-            put_pixel(buf, width, band_h, x + body_w, row, hi, lo)
-            put_pixel(buf, width, band_h, x + body_w + 1, row, hi, lo)
-        row += 1
-    if soc is None:
-        return
-    try:
-        pct = int(float(soc) + 0.5)
-    except (TypeError, ValueError):
-        return
-    if pct < 0:
-        pct = 0
-    if pct > 100:
-        pct = 100
-    fill_w = (body_w - 2) * pct // 100
-    fill_h = body_h - 4
-    row = 0
-    while row < band_h:
-        y = band_top + row
-        if top + 2 <= y < top + 2 + fill_h:
-            col = 0
-            while col < fill_w:
-                put_pixel(buf, width, band_h, x + 1 + col, row, hi, lo)
-                col += 1
-        row += 1
 
 
 def _paint_set_button(buf, width, band_h, band_top, box):
@@ -506,9 +494,9 @@ def _paint_set_button(buf, width, band_h, band_top, box):
                     put_pixel(buf, width, band_h, bx + col, row, hi, lo)
                 col += 1
         row += 1
-    label_x = bx + max(2, (bw - _text_width(SET_LABEL, 1)) // 2)
-    label_y = by + max(2, (bh - 7) // 2)
-    paint_text(buf, width, band_h, SET_LABEL, label_x, label_y - band_top, WHITE, scale=1)
+    label_x = bx + max(2, (bw - _text_width(SET_LABEL, 2)) // 2)
+    label_y = by + max(2, (bh - 14) // 2)
+    paint_text(buf, width, band_h, SET_LABEL, label_x, label_y - band_top, WHITE, scale=2)
 
 
 def draw_tile(spi, dc, cs, tile, panel=None):

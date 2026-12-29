@@ -9,42 +9,56 @@ except ImportError:
 
 
 def default_coeff():
-    """12-bit raw span onto the 480x320 panel."""
+    """Waveshare LCD_TEST.py landscape map onto the 480x320 panel."""
     return (
-        config.SCREEN_W / config.RAW_FULL,
         0.0,
+        config.SCREEN_W / 3270.0,
+        -430.0 * config.SCREEN_W / 3270.0,
+        -config.SCREEN_H / 3270.0,
         0.0,
-        0.0,
-        config.SCREEN_H / config.RAW_FULL,
-        0.0,
+        config.SCREEN_H + 430.0 * config.SCREEN_H / 3270.0,
     )
 
 
-def load_cal(path=None, opener=open):
-    """Read local/touch_cal. A missing or unusable file returns the default."""
-    if path is None:
-        path = config.TOUCH_CAL_PATH
-    try:
-        handle = opener(path, "r")
-    except OSError:
-        return default_coeff()
-    try:
-        text = handle.read()
-    finally:
-        handle.close()
+def _coeff_from_text(text):
     try:
         payload = json.loads(text)
     except (ValueError, TypeError):
-        return default_coeff()
+        return None
     coeff = None
     if isinstance(payload, dict):
         coeff = payload.get("coeff")
     if not isinstance(coeff, (list, tuple)) or len(coeff) != 6:
-        return default_coeff()
+        return None
     try:
         return tuple(float(item) for item in coeff)
     except (TypeError, ValueError):
+        return None
+
+
+def _read_coeff(path, opener):
+    try:
+        handle = opener(path, "r")
+    except OSError:
+        return None
+    try:
+        text = handle.read()
+    finally:
+        handle.close()
+    return _coeff_from_text(text)
+
+
+def load_cal(path=None, opener=open):
+    """Read calib.json, then local/touch_cal. A missing file returns the default."""
+    if path is None:
+        coeff = _read_coeff("calib.json", opener)
+        if coeff is not None:
+            return coeff
+        path = config.TOUCH_CAL_PATH
+    coeff = _read_coeff(path, opener)
+    if coeff is None:
         return default_coeff()
+    return coeff
 
 
 def map_point(coeff, raw_x, raw_y):

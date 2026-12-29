@@ -130,6 +130,11 @@ class UiTests(unittest.TestCase):
         self.assertTrue(ui.hit_set(cx, cy))
         self.assertFalse(ui.hit_set(4, cy))
         self.assertFalse(ui.hit_set(cx, config.STATUS_BAR_H + 4))
+        self.assertEqual(box[2], 72)
+        self.assertEqual(box[3], config.STATUS_BAR_H - 8)
+        self.assertEqual(box[0], config.SCREEN_W - 6 - 72)
+        self.assertEqual(box[1], (config.STATUS_BAR_H - box[3]) // 2)
+        self.assertEqual(ui.SET_LABEL, "Menu")
         self.assertGreaterEqual(box[0] + box[2], config.SCREEN_W - 8)
 
     def test_settings_update_and_back_hits(self):
@@ -161,23 +166,79 @@ class UiTests(unittest.TestCase):
     def test_status_battery_wifi_and_gateway(self):
         self.assertEqual(ui.format_battery(None), "--%")
         self.assertEqual(ui.format_battery(80.4), "80%")
-        self.assertEqual(ui.format_wifi(False), "No WiFi")
-        self.assertEqual(ui.format_wifi(True, -50), "WiFi ####")
+        self.assertEqual(ui.format_wifi(False), "NoWiFi")
+        self.assertEqual(ui.format_wifi(True, -50), "WiFi")
         self.assertEqual(ui.format_gateway(True), "GW")
         self.assertEqual(ui.format_gateway(False), "GW off")
         missing = ui.status_snapshot(
             stamp=(2026, 12, 29, 18, 19, 0, 1, 363),
             synced=True, wifi=False, gateway_ok=False, soc=None)
-        self.assertEqual(missing["wifi"], "No WiFi")
+        self.assertEqual(missing["wifi"], "NoWiFi")
         self.assertEqual(missing["battery"], "--%")
         self.assertEqual(missing["gateway"], "GW off")
         present = ui.status_snapshot(
             stamp=(2026, 12, 29, 18, 19, 0, 1, 363),
             synced=True, wifi=True, rssi=-60, gateway_ok=True, soc=91)
-        self.assertTrue(present["wifi"].startswith("WiFi"))
+        self.assertEqual(present["wifi"], "WiFi")
         self.assertEqual(present["battery"], "91%")
         self.assertEqual(present["gateway"], "GW")
-        self.assertEqual(present["set"], "SET")
+        self.assertEqual(present["set"], "Menu")
+
+    def test_status_bar_scale2_layout_does_not_overlap(self):
+        self.assertEqual(config.STATUS_BAR_H, 44)
+        self.assertEqual(config.TILE_STATUS_H, config.STATUS_BAR_H)
+        snapshot = ui.status_snapshot(
+            stamp=(2026, 12, 29, 18, 19, 0, 1, 363),
+            synced=True, wifi=True, rssi=-60, gateway_ok=True, soc=100)
+        layout = ui.status_bar_layout(snapshot)
+        self.assertEqual(layout["scale"], 2)
+        self.assertEqual(layout["text_y"], (config.STATUS_BAR_H - 14) // 2)
+        clock, clock_x, clock_y, clock_color, clock_scale = layout["clock"]
+        wifi, wifi_x, wifi_y, wifi_color, wifi_scale = layout["wifi"]
+        battery, batt_x, batt_y, batt_color, batt_scale = layout["battery"]
+        menu = layout["menu"]
+        self.assertEqual(clock, "29 Dec 18:19")
+        self.assertEqual(clock_x, 8)
+        self.assertEqual(wifi, "WiFi")
+        self.assertEqual(wifi_color, ui.ON_BORDER)
+        self.assertEqual(battery, "100%")
+        self.assertEqual(batt_color, ui.WHITE)
+        self.assertEqual(clock_scale, 2)
+        self.assertEqual(wifi_scale, 2)
+        self.assertEqual(batt_scale, 2)
+        self.assertEqual(clock_y, layout["text_y"])
+        self.assertEqual(wifi_y, layout["text_y"])
+        self.assertEqual(batt_y, layout["text_y"])
+        clock_box = (clock_x, clock_y, ui._text_width(clock, 2), 14)
+        wifi_box = (wifi_x, wifi_y, ui._text_width(wifi, 2), 14)
+        batt_box = (batt_x, batt_y, ui._text_width(battery, 2), 14)
+        self.assertFalse(_overlap(clock_box, wifi_box))
+        self.assertFalse(_overlap(wifi_box, batt_box))
+        self.assertFalse(_overlap(batt_box, menu))
+        self.assertEqual(wifi_x + wifi_box[2] + 14, batt_x)
+        self.assertEqual(batt_x + batt_box[2] + 14, menu[0])
+        self.assertLessEqual(clock_box[0] + clock_box[2], wifi_x)
+        down = ui.status_snapshot(
+            stamp=(2026, 12, 29, 18, 19, 0, 1, 363),
+            synced=False, wifi=False, soc=None)
+        down_layout = ui.status_bar_layout(down)
+        self.assertEqual(down_layout["clock"][0], "--:--")
+        self.assertEqual(down_layout["wifi"][0], "NoWiFi")
+        self.assertEqual(down_layout["wifi"][3], ui.MUTED_TEXT)
+        self.assertEqual(down_layout["battery"][0], "--%")
+        down_wifi = down_layout["wifi"]
+        down_batt = down_layout["battery"]
+        down_clock = down_layout["clock"]
+        down_clock_box = (
+            down_clock[1], down_clock[2], ui._text_width(down_clock[0], 2), 14)
+        down_wifi_box = (
+            down_wifi[1], down_wifi[2], ui._text_width(down_wifi[0], 2), 14)
+        down_batt_box = (
+            down_batt[1], down_batt[2], ui._text_width(down_batt[0], 2), 14)
+        self.assertFalse(_overlap(down_clock_box, down_wifi_box))
+        self.assertFalse(_overlap(down_wifi_box, down_batt_box))
+        self.assertFalse(_overlap(down_batt_box, down_layout["menu"]))
+        self.assertLessEqual(down_clock_box[0] + down_clock_box[2], down_wifi[1])
 
     def test_flash_dry_run_lists_ui(self):
         script = os.path.join(ROOT, "flash.sh")

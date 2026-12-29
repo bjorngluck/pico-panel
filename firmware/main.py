@@ -311,7 +311,7 @@ def _snapshot(gateway_ok, battery, wifi_ok, rssi):
 
 
 def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sleeper=None):
-    """Stay on the tile grid. SET opens Settings. Check for update runs OTA."""
+    """Stay on the tile grid. Menu opens Settings. Check for update runs OTA."""
     del code
     setup_ap = _setup_ap()
     update = _update()
