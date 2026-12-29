@@ -24,22 +24,35 @@ Logs go to stdout.
 
 ## Publish and pair
 
-On the host, from a checkout:
+On the host, from a checkout, publish with one command. It writes straight into `gateway/deploy/local/releases`. The running gateway reads that bind mount. A Docker rebuild is not needed.
 
 ```
-python3 tools/publish.py pair
+./publish.sh
+```
+
+`./publish.sh` runs `python3 tools/gate.py`, then `python3 tools/publish.py`. With no flags, publish uses `--src firmware`, `--dest gateway/deploy/local/releases`, `--key gateway/deploy/local/code`, and `--channel dev`. Explicit flags still override those defaults. Publish refuses a firmware tree that has no passing gate record. There is no skip flag.
+
+The same publish, spelled out:
+
+```
+python3 tools/gate.py
 python3 tools/publish.py --src firmware --dest gateway/deploy/local/releases --key gateway/deploy/local/code --channel dev
 ```
 
-Run `python3 tools/gate.py` before publish. Publish refuses a firmware tree that has no passing gate record. There is no skip flag.
+Release files are mode 0644 and directories are mode 0755, so the uid 10001 gateway process can read a release the host user wrote. The host user must be able to write `gateway/deploy/local/releases` and read `gateway/deploy/local/code`.
 
-Use `--src firmware`. Publish also ships `tests/bench/display_strip.py` and `tests/bench/gauge.py`. The panel posts a pairing code to `/pair` during phone setup, then stores the returned key on flash. `./flash.sh` copies the setup code and the public roots. It does not copy `wifi.json`, `ap.json`, or `panel.json`.
+Publish also ships `tests/bench/display_strip.py` and `tests/bench/gauge.py`. The panel posts a pairing code to `/pair` during phone setup, then stores the returned key on flash. `./flash.sh` copies the setup code and the public roots. It does not copy `wifi.json`, `ap.json`, or `panel.json`.
 
-In Compose, the same entrypoint:
+Pair on the host:
+
+```
+python3 tools/publish.py pair
+```
+
+In Compose, pair can still use the same entrypoint:
 
 ```
 docker compose run --rm gateway pair
-docker compose run --rm gateway publish --channel dev
 ```
 
 `pair` prints a one-time code that expires in 10 minutes. The panel posts that code to `/pair` and stores the returned key. A code that is expired or already used is rejected. Publish counts up from the last published manifest by itself, `--version` is an optional override, and the panel only installs a higher number. Every publish is a full release and includes `boot.py`, `update.py`, `setup_ap.py`, `tlsclient.py`, both root certs, `display_strip.py`, and `gauge.py`. The root certs land at the flash root. `--core` is accepted and changes nothing. `panel.json`, `wifi.json`, `ap.json`, and `*.key` are never published.

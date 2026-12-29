@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 import py_compile
+import shutil
 import subprocess
 import sys
 import time
@@ -42,8 +43,34 @@ def _run(argv, timeout):
     return proc.returncode == 0, detail
 
 
+def _pytest_available():
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-c", "import pytest"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return proc.returncode == 0
+
+
+def _pytest_argv():
+    if _pytest_available():
+        return [sys.executable, "-m", "pytest", "tests"]
+    venv_pytest = os.path.join(ROOT, ".venv", "bin", "pytest")
+    if os.path.isfile(venv_pytest) and os.access(venv_pytest, os.X_OK):
+        return [venv_pytest, "tests"]
+    found = shutil.which("pytest")
+    if found:
+        return [found, "tests"]
+    return [sys.executable, "-m", "pytest", "tests"]
+
+
 def _unit_tests():
-    ok, detail = _run([sys.executable, "-m", "pytest", "tests"], 180)
+    ok, detail = _run(_pytest_argv(), 180)
     return {"passed": ok, "detail": detail}
 
 

@@ -11,6 +11,11 @@ sys.path.insert(0, ROOT)
 
 import gateway.cli as cli
 
+DEFAULT_SRC = os.path.join(ROOT, "firmware")
+DEFAULT_DEST = os.path.join(ROOT, "gateway", "deploy", "local", "releases")
+DEFAULT_KEY = os.path.join(ROOT, "gateway", "deploy", "local", "code")
+DEFAULT_CHANNEL = "dev"
+
 
 def _tree_hash(src):
     path = os.path.join(os.path.dirname(__file__), "treehash.py")
@@ -25,7 +30,7 @@ def _src_of(argv):
         index = argv.index("--src")
         if index + 1 < len(argv):
             return argv[index + 1]
-    return os.path.join(ROOT, "firmware")
+    return DEFAULT_SRC
 
 
 def _gate_refusal(argv):
@@ -66,7 +71,7 @@ def main(argv):
     dest = None
     version = None
     key_path = None
-    channel = "dev"
+    channel = DEFAULT_CHANNEL
     i = 1
     while i < len(argv):
         arg = argv[i]
@@ -88,12 +93,15 @@ def main(argv):
         elif arg == "--core":
             i += 1
         else:
-            print("usage: publish.py --src DIR --dest DIR [--version V] --key FILE [--core]")
+            print("usage: publish.py [--src DIR] [--dest DIR] [--version V] [--key FILE] [--core]")
             print("       publish.py pair")
             return 2
-    if not src or not dest or not key_path:
-        print("usage: publish.py --src DIR --dest DIR [--version V] --key FILE [--core]")
-        return 2
+    src = src or DEFAULT_SRC
+    dest = dest or DEFAULT_DEST
+    key_path = key_path or DEFAULT_KEY
+    if not os.path.isfile(key_path):
+        print("publish refused: key file is missing")
+        return 1
     args = ["publish", "--src", src, "--dest", dest, "--key", key_path, "--channel", channel]
     if version is not None:
         args.extend(["--version", version])

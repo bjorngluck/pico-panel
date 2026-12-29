@@ -61,7 +61,7 @@ def collect(src_dir, core=True):
             with open(full, "rb") as handle:
                 found.append((rel, handle.read()))
     found.sort(key=lambda item: item[0])
-    return found
+    return add_bench_scripts(src_dir, found)
 
 
 def add_bench_scripts(src_dir, entries):
@@ -104,17 +104,41 @@ def build_manifest(entries, version, key, channel, core=False):
     return sign.sign_manifest(manifest, key)
 
 
+def _chmod_dir(path):
+    try:
+        os.chmod(path, 0o755)
+    except OSError:
+        pass
+
+
+def _chmod_file(path):
+    os.chmod(path, 0o644)
+
+
 def write_release(dest, entries, manifest):
+    os.makedirs(dest, exist_ok=True)
+    _chmod_dir(dest)
     files_dir = os.path.join(dest, "files")
     os.makedirs(files_dir, exist_ok=True)
+    _chmod_dir(files_dir)
     for path, data in entries:
         out = os.path.join(files_dir, path)
-        os.makedirs(os.path.dirname(out), exist_ok=True)
+        parent = os.path.dirname(out)
+        os.makedirs(parent, exist_ok=True)
+        walk = parent
+        while walk and walk.startswith(files_dir):
+            _chmod_dir(walk)
+            if walk == files_dir:
+                break
+            walk = os.path.dirname(walk)
         with open(out, "wb") as handle:
             handle.write(data)
+        _chmod_file(out)
+    manifest_path = os.path.join(dest, "manifest.json")
     text = json.dumps(manifest)
-    with open(os.path.join(dest, "manifest.json"), "w", encoding="utf-8") as handle:
+    with open(manifest_path, "w", encoding="utf-8") as handle:
         handle.write(text)
+    _chmod_file(manifest_path)
     return manifest
 
 
@@ -197,7 +221,6 @@ def cmd_publish(argv, cfg):
     else:
         key = store.reader_key(cfg["data"], device)
     entries = collect(src, core=core)
-    entries = add_bench_scripts(src, entries)
     entries = [e for e in entries if e[0] != "version.py"]
     entries.append(("version.py", ('VERSION = "%s"\n' % version).encode()))
     manifest = build_manifest(entries, version, key, channel, core=core)
