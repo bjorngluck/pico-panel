@@ -35,6 +35,18 @@ Subscribe checks `panel_id` and drops any id that is not on that panel's read al
 
 The panel key file and the HA token file must be mode 600, or the process will not start. The TLS key is held to the same rule.
 
+## Pairing
+
+Onboarding can mint the panel key from a short one-time secret. Set `pair_secret_file` in the local config (see `bridge/local.example.json`). Optional `pair_panel_id` names the policy panel that receives the key.
+
+Write the secret to that path, then `chmod 600`. If the file is set and present, the bridge refuses to start unless the mode is 600. The secret is never logged.
+
+When `pair_secret_file` is set, `panel_key_file` may be missing or empty at boot. Policy panels without a key stay unusable until pairing succeeds. Without `pair_secret_file`, a missing panel key still refuses start.
+
+The panel sends `{"op": "pair", "secret": "<text>"}` on the TLS line protocol. A match mints `PHPK1.<panel_id>.<64 hex>`, writes `panel_key_file` with mode 600, and clears the secret file so a second use returns `pairing_closed`. A wrong secret returns `invalid_secret`. Subscribe and call work with the new key immediately. The minted key is never logged.
+
+The host process must be able to write `panel_key_file` and `pair_secret_file`. Compose file secrets stay read-only, so pairing writes belong on a host run or another writable mount.
+
 ## Identity
 
 At start the bridge reads `/etc/machine-id` and refuses to start if that file is missing or empty. It writes `identity.json` next to the counter file. The record lists `fleet.patch_all` under `exclude`, so a future fleet patch skips this host. The Home Assistant host will also be excluded when fleet actions land (phase 2).
@@ -45,7 +57,7 @@ Only the owner is in the `docker` group. No other login user is in that group.
 
 1. On the bridge host, for each login user, record `id` and `sudo -l` (see the checklist below).
 2. Copy `bridge/local.example.json` to `local/bridge.json`. Set `ha_url` to the LAN `wss://` address of Home Assistant. Set `ha_ca` only when you pin a CA. Point the secret paths at the files below.
-3. Write `local/ha_token`, `local/panel.keys`, `local/tls.key` and `local/tls.pem`. Then `sudo chown 10001:10001` and `sudo chmod 600` those files. `local/panel.keys` is one `PHPK1.<panel_id>.<64 hex>` line per panel.
+3. Write `local/ha_token`, `local/panel.keys`, `local/tls.key` and `local/tls.pem`. Then `sudo chown 10001:10001` and `sudo chmod 600` those files. `local/panel.keys` is one `PHPK1.<panel_id>.<64 hex>` line per panel. For pairing, write `local/pair_secret` and `chmod 600` that file as well.
 4. Mint a bench certificate only for a test host: `scripts/make_bench_ca.sh bridge.example.invalid`. Do not use that CA for a real panel.
 5. On the bridge host, from a checkout of this repo:
 

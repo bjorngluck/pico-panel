@@ -37,7 +37,14 @@ def _write_key(path):
     _write(path, _key_line() + "\n")
 
 
-def _setup_body(name="example-net", password="secretpsk", host="bridge.example.invalid", key=None, extra=""):
+def _setup_body(
+    name="example-net",
+    password="secretpsk",
+    host="bridge.example.invalid",
+    key=None,
+    extra="",
+    pair_secret=None,
+):
     body = (
         "ssid"
         + "="
@@ -47,8 +54,9 @@ def _setup_body(name="example-net", password="secretpsk", host="bridge.example.i
         + "&bridge_host="
         + host
     )
-    if key is not None:
-        body = body + "&panel_key=" + key
+    secret = pair_secret if pair_secret is not None else key
+    if secret is not None:
+        body = body + "&pair_secret=" + secret
     if extra:
         body = body + extra
     return body
@@ -134,7 +142,9 @@ def test_get_form_and_post_save(tmp_path):
     assert "name=ssid" in html
     assert "name=password" in html
     assert "name=bridge_host" in html
-    assert "name=panel_key" in html
+    assert "name=pair_secret" in html
+    assert "Pairing secret" in html
+    assert "name=panel_key" not in html
     assert "Show password" in html
     assert "id=pw" in html
     assert "font-size:22px" in html
@@ -144,7 +154,7 @@ def test_get_form_and_post_save(tmp_path):
     assert "name=bridge_ids" not in html
     assert "bridge.example.invalid" in html
 
-    body = _setup_body(key=_key_line())
+    body = _setup_body(pair_secret="pair-once")
     status, html, saved = setup_ap.handle_request(
         "POST", "/", body.encode("utf-8"), site_path=path, key_path=key_path
     )
@@ -156,9 +166,10 @@ def test_get_form_and_post_save(tmp_path):
     assert ("wifi_psk" + "=" + "secretpsk") in text
     assert "bridge_host=bridge.example.invalid" in text
     assert "bridge_port=8443" in text
+    assert "pair_secret=pair-once" in text
     assert "ntp_host=" not in text
     assert "bridge_ca_file=" not in text
-    assert _key_line() in _read(key_path)
+    assert not os.path.exists(key_path)
     assert setup_ap.need_setup(path) is False
 
 
@@ -339,6 +350,7 @@ def test_setup_ap_source_stays_micropython_safe():
         if "print(" in line:
             assert "wifi_psk" not in line
             assert "panel_key" not in line
+            assert "pair_secret" not in line
 
 
 def test_unconfigured_boot_runs_setup(tmp_path):
@@ -536,7 +548,7 @@ def test_host_port_parsing_defaults_to_8443():
     assert fields["bridge_port"] == "9443"
 
 
-def test_panel_key_write_and_blank_keeps_existing(tmp_path):
+def test_pair_secret_save_and_blank_keeps_existing_key(tmp_path):
     path = str(tmp_path / "site.local")
     key_path = str(tmp_path / "local" / "panel.keys")
     status, html, saved = setup_ap.handle_request(
@@ -548,32 +560,22 @@ def test_panel_key_write_and_blank_keeps_existing(tmp_path):
     )
     assert saved is False
     assert status == 400
+    assert "pairing secret" in html.lower()
     assert not os.path.exists(key_path)
 
     status, html, saved = setup_ap.handle_request(
         "POST",
         "/",
-        _setup_body(key="not-a-panel-key").encode("utf-8"),
-        site_path=path,
-        key_path=key_path,
-    )
-    assert saved is False
-    assert status == 400
-    assert not os.path.exists(path)
-
-    status, html, saved = setup_ap.handle_request(
-        "POST",
-        "/",
-        _setup_body(key=_key_line()).encode("utf-8"),
+        _setup_body(pair_secret="pair-once").encode("utf-8"),
         site_path=path,
         key_path=key_path,
     )
     assert status == 200
     assert saved is True
-    assert _read(key_path).strip() == _key_line()
-    assert not os.path.exists(key_path + ".tmp")
+    assert "pair_secret=pair-once" in _read(path)
+    assert not os.path.exists(key_path)
 
-    replacement = "PHPK1.panel-example." + ("cd" * 32)
+    _write_key(key_path)
     _write(path, "wifi_ssid" + "=" + "old-net\n" + "wifi_psk" + "=" + "oldpsk12\n")
     status, html, saved = setup_ap.handle_request(
         "POST",
@@ -585,16 +587,16 @@ def test_panel_key_write_and_blank_keeps_existing(tmp_path):
     assert status == 200
     assert saved is True
     assert _read(key_path).strip() == _key_line()
-    assert replacement not in _read(key_path)
+    assert "pair_secret=" not in _read(path)
 
 
-def test_panel_key_save_refuses_below_3_4_v(tmp_path):
+def test_pair_secret_save_refuses_below_3_4_v(tmp_path):
     path = str(tmp_path / "site.local")
     key_path = str(tmp_path / "local" / "panel.keys")
     status, html, saved = setup_ap.handle_request(
         "POST",
         "/",
-        _setup_body(key=_key_line()).encode("utf-8"),
+        _setup_body(pair_secret="pair-once").encode("utf-8"),
         site_path=path,
         key_path=key_path,
         battery_v=lambda: 3.39,

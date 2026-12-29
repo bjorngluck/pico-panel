@@ -20,7 +20,7 @@ The CA file is either a public root or the throwaway bench CA. The bench CA is o
 
 ## Secret files
 
-`ha_token`, `panel.keys`, and `tls.key` are Compose file secrets, mounted read-only. The bridge refuses to start if a secret file is not mode 600.
+`ha_token`, `panel.keys`, and `tls.key` are Compose file secrets, mounted read-only. The bridge refuses to start if a secret file is not mode 600. When `pair_secret_file` is set and the file exists, that file must also be mode 600.
 
 Secrets are never image layers and never `environment:`. The bridge refuses to start if a secret-named variable is set. The error names the variable, never the value.
 

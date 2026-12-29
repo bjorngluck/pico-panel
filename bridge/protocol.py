@@ -11,8 +11,10 @@ import base64
 import hashlib
 import hmac
 import json
+import secrets
 
 from bridge.files import atomic_write
+from bridge.keys import clear_secret_file, format_key_line, write_key_file
 
 MAX_LINE = 1024
 
@@ -63,17 +65,34 @@ class CounterLog:
 
 
 class PanelProtocol:
-    def __init__(self, keys, policy, counters, source, ota=None):
+    def __init__(
+        self,
+        keys,
+        policy,
+        counters,
+        source,
+        ota=None,
+        pair_secret=None,
+        pair_secret_file=None,
+        panel_key_file=None,
+        pair_panel_id=None,
+    ):
         self.keys = keys
         self.policy = policy
         self.counters = counters
         self.source = source
         self.ota = ota
+        self.pair_secret = pair_secret or None
+        self.pair_secret_file = pair_secret_file
+        self.panel_key_file = panel_key_file
+        self.pair_panel_id = pair_panel_id
 
     def handle(self, msg):
         if not isinstance(msg, dict):
             return {"ok": False, "error": "bad_sig"}
         op = msg.get("op")
+        if op == "pair":
+            return self._pair(msg)
         if op == "subscribe":
             return self._subscribe(msg)
         if op == "ota_manifest":
@@ -81,6 +100,57 @@ class PanelProtocol:
         if op == "ota_chunk":
             return self._ota_chunk(msg)
         return self._call(msg)
+
+    def _secret_matches(self, given):
+        expect = self.pair_secret
+        if not expect or not isinstance(given, str):
+            return False
+        left = given.encode("utf-8")
+        right = expect.encode("utf-8")
+        if len(left) != len(right):
+            hmac.compare_digest(right, right)
+            return False
+        return hmac.compare_digest(left, right)
+
+    def _pick_panel_id(self, requested):
+        if isinstance(requested, str) and requested in self.policy:
+            return requested
+        configured = self.pair_panel_id
+        if isinstance(configured, str) and configured in self.policy:
+            return configured
+        unpaired = [panel_id for panel_id in self.policy if panel_id not in self.keys]
+        if unpaired:
+            return unpaired[0]
+        if len(self.policy) == 1:
+            return next(iter(self.policy))
+        return None
+
+    def _consume_pair_secret(self):
+        self.pair_secret = None
+        path = self.pair_secret_file
+        if not path:
+            return
+        clear_secret_file(path)
+
+    def _pair(self, msg):
+        if not self.pair_secret:
+            return {"ok": False, "error": "pairing_closed"}
+        if not self._secret_matches(msg.get("secret")):
+            return {"ok": False, "error": "invalid_secret"}
+        panel_id = self._pick_panel_id(msg.get("panel_id"))
+        if panel_id is None or not self.panel_key_file:
+            return {"ok": False, "error": "pairing_closed"}
+        minted = secrets.token_hex(32)
+        key = bytes.fromhex(minted)
+        line = format_key_line(panel_id, key)
+        updated = {}
+        for existing_id in self.keys:
+            updated[existing_id] = self.keys[existing_id]
+        updated[panel_id] = key
+        write_key_file(self.panel_key_file, updated)
+        self.keys[panel_id] = key
+        self._consume_pair_secret()
+        return {"ok": True, "op": "pair", "panel_id": panel_id, "key": line}
 
     def _ota_auth(self, msg, message):
         panel_id = msg.get("panel_id")

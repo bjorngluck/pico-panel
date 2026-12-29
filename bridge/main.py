@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 
 from bridge.config import load_local, load_public, refuse_secret_environment
 from bridge.files import ConfigError, atomic_write, read_secret, require_mode_600
@@ -38,10 +39,17 @@ def boot(local_path, public_path, machine_id_path="/etc/machine-id"):
     token = read_secret(local["ha_token_file"], "HA token file")
     if not token:
         raise ConfigError("HA token file is empty")
-    keys = load_key_file(local["panel_key_file"])
-    missing = [panel_id for panel_id in policy if panel_id not in keys]
-    if missing:
-        raise ConfigError("panel key missing")
+    pair_path = local.get("pair_secret_file")
+    pair_secret = None
+    pairing = bool(pair_path)
+    if pairing and os.path.exists(pair_path):
+        require_mode_600(pair_path, "pair secret file")
+        pair_secret = read_secret(pair_path, "pair secret file") or None
+    keys = load_key_file(local["panel_key_file"], allow_missing=pairing)
+    if not pairing:
+        missing = [panel_id for panel_id in policy if panel_id not in keys]
+        if missing:
+            raise ConfigError("panel key missing")
     extra = [panel_id for panel_id in keys if panel_id not in policy]
     if extra:
         raise ConfigError("panel key has no policy")
@@ -70,7 +78,17 @@ def boot(local_path, public_path, machine_id_path="/etc/machine-id"):
     ota_dir = local.get("ota_dir")
     if ota_dir:
         ota = OtaStore(ota_dir)
-    protocol = PanelProtocol(keys, policy, counters, ha, ota=ota)
+    protocol = PanelProtocol(
+        keys,
+        policy,
+        counters,
+        ha,
+        ota=ota,
+        pair_secret=pair_secret,
+        pair_secret_file=pair_path,
+        panel_key_file=local["panel_key_file"],
+        pair_panel_id=local.get("pair_panel_id"),
+    )
     return App(local, policy, keys, token, identity, protocol, ha)
 
 

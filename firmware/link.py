@@ -7,9 +7,10 @@ A blank bridge_port uses 8443.
 """
 
 from firmware import config
+from firmware.sources.atomic import atomic_write
 from firmware.sources.bridge import BridgeClient, TcpTransport
 from firmware.sources.counter import CounterStore
-from firmware.sources.keyfile import load_key_file
+from firmware.sources.keyfile import load_key_file, parse_key_line
 
 SITE_PATH = "site.local"
 KEY_PATH = "local/panel.keys"
@@ -168,6 +169,7 @@ class Link:
         self._wait_from = None
         self.states = {}
         self._refresh_from = None
+        self._need_pair = False
         self._load()
 
     def _say(self, line):
@@ -177,6 +179,9 @@ class Link:
         if self.cfg:
             secret = self.cfg.get("wifi_psk") or ""
             if secret and secret in text:
+                return
+            pair_secret = self.cfg.get("pair_secret") or ""
+            if pair_secret and pair_secret in text:
                 return
         if self._key is not None:
             return
@@ -247,9 +252,17 @@ class Link:
         try:
             panel_id, key = load_key_file(self.key_path)
         except (OSError, ValueError):
+            pair_secret = str(cfg.get("pair_secret") or "").strip()
+            if pair_secret and not pair_secret.startswith("<"):
+                self._need_pair = True
+                self._key = None
+                self.panel_id = None
+                self.state = "wifi"
+                return
             self.state = "no key"
             self._key = None
             return
+        self._need_pair = False
         self.panel_id = panel_id
         self._key = key
         self.counter = CounterStore(self.counter_path, battery_v=self.battery_v)
@@ -310,7 +323,8 @@ class Link:
             self.state = "fail"
             return
         if self._waiting(now):
-            self.state = "retry"
+            if self.state != "pair fail":
+                self.state = "retry"
             return
         if self.state == "ok" and self._subscribed:
             if self.wifi is not None and not self.wifi.connected():
@@ -353,7 +367,13 @@ class Link:
             self._backoff = config.LINK_RETRY_MS
             return
         self.state = "tls"
-        self._open_and_subscribe()
+        try:
+            self._open_and_subscribe()
+        except Exception:
+            if self._need_pair:
+                self._pair_fail(now)
+                return
+            raise
         self._subscribed = True
         self.state = "ok"
         self._backoff = config.LINK_RETRY_MS
@@ -374,10 +394,73 @@ class Link:
                 timeout=config.LINK_TLS_TIMEOUT_S,
             )
         self.transport = transport
+        if self._need_pair:
+            self._pair_now(transport)
         client = BridgeClient(self.panel_id, self._key, self.counter, transport)
         ids = parse_ids(self.cfg.get("bridge_ids") or "")
         client.subscribe(ids, self._on_state)
         self.client = client
+
+    def _pair_allowed(self):
+        volts = self._volts
+        if volts is None:
+            return True
+        try:
+            return float(volts) >= 3.4
+        except (TypeError, ValueError):
+            return True
+
+    def _pair_fail(self, now):
+        self._drop_tls()
+        self._wifi_started = False
+        self._wifi_t0 = None
+        self._subscribed = False
+        self._refresh_from = None
+        self.state = "pair fail"
+        self._wait_from = now
+        nxt = self._backoff * 2
+        if nxt > config.LINK_BACKOFF_MAX_MS:
+            nxt = config.LINK_BACKOFF_MAX_MS
+        self._backoff = nxt
+
+    def _pair_now(self, transport):
+        from firmware.setup_ap import drop_pair_secret
+
+        if not self._pair_allowed():
+            raise ValueError("pair fail")
+        try:
+            loaded_id, key = load_key_file(self.key_path)
+        except (OSError, ValueError):
+            loaded_id = None
+            key = None
+        if loaded_id is not None:
+            self.panel_id = loaded_id
+            self._key = key
+            self.counter = CounterStore(self.counter_path, battery_v=self.battery_v)
+            if self.counter.corrupt:
+                raise ValueError("pair fail")
+            self._need_pair = False
+            return
+        secret = str((self.cfg or {}).get("pair_secret") or "").strip()
+        if not secret:
+            raise ValueError("pair fail")
+        helper = BridgeClient(None, None, None, transport)
+        panel_id, key_line = helper.pair(secret)
+        parse_key_line(key_line)
+        atomic_write(self.key_path, (key_line + "\n").encode())
+        if not drop_pair_secret(self.site_path, battery_v=self.battery_v):
+            raise ValueError("pair fail")
+        loaded_id, key = load_key_file(self.key_path)
+        if loaded_id != panel_id:
+            raise ValueError("pair fail")
+        self.panel_id = loaded_id
+        self._key = key
+        self.counter = CounterStore(self.counter_path, battery_v=self.battery_v)
+        if self.counter.corrupt:
+            raise ValueError("pair fail")
+        if self.cfg is not None and "pair_secret" in self.cfg:
+            del self.cfg["pair_secret"]
+        self._need_pair = False
 
     def _on_state(self, entity_id, state):
         if not entity_id:

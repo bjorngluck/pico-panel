@@ -193,6 +193,28 @@ class BridgeClient(DataSource):
         message = ("%s|%s|%s" % (self.panel_id, action_id, counter)).encode()
         return to_hex(hmac_sha256(self._key, message))
 
+    def pair(self, secret):
+        """Send the one-time pairing secret. Returns (panel_id, key_line)."""
+        from firmware.sources.keyfile import parse_key_line
+
+        if self.transport is None:
+            raise ValueError("pair fail")
+        payload = {"op": "pair", "secret": secret}
+        reply = self.transport.request(payload)
+        if not isinstance(reply, dict) or reply.get("ok") is not True:
+            raise ValueError("pair fail")
+        panel_id = reply.get("panel_id")
+        key_line = reply.get("key")
+        if not isinstance(panel_id, str) or not isinstance(key_line, str):
+            raise ValueError("pair fail")
+        try:
+            got_id, _key = parse_key_line(key_line)
+        except ValueError:
+            raise ValueError("pair fail")
+        if got_id != panel_id:
+            raise ValueError("pair fail")
+        return panel_id, key_line.strip()
+
     def subscribe(self, ids, cb):
         clean = []
         for entity_id in ids:

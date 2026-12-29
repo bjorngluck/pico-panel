@@ -55,3 +55,7 @@ bridge_ids=light.example_1
 # Optional tile labels and action ids. entity_id:value pairs, comma separated.
 # tile_labels=light.example_1:Lamp
 # tile_actions=light.example_1:toggle_example_1
+# Optional one-time pairing secret from the phone form. The panel sends it
+# after TLS, writes local/panel.keys, then removes this line. Leave it blank
+# when local/panel.keys is already on the board. Never log this value.
+# pair_secret=<pair-secret>

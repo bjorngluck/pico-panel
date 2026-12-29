@@ -1,7 +1,7 @@
 """Phone Wi-Fi setup. The access point password is generated per session.
 
-Compatible with MicroPython 1.29 and CPython. The Wi-Fi PSK and the panel
-key are never logged.
+Compatible with MicroPython 1.29 and CPython. The Wi-Fi PSK, the pairing
+secret, and the panel key are never logged.
 """
 
 import os
@@ -236,7 +236,7 @@ def form_fields(form):
         "wifi_psk": password,
         "bridge_host": host,
         "bridge_port": port,
-        "panel_key": _field(form, "panel_key"),
+        "pair_secret": _field(form, "pair_secret"),
     }
 
 
@@ -392,9 +392,9 @@ def form_html(networks=None, notice="", previous=None, key_saved=False):
             + _html(wifi_name)
             + "\" autocapitalize=none autocorrect=off>"
         )
-    key_hint = "Panel key"
+    secret_hint = "Pairing secret"
     if key_saved:
-        key_hint = "Panel key (leave blank to keep the current key)"
+        secret_hint = "Pairing secret (leave blank to keep the current key)"
     return _page(
         banner
         + "<h1>pico-panel</h1>"
@@ -411,9 +411,9 @@ def form_html(networks=None, notice="", previous=None, key_saved=False):
         + _html(_bridge_display(earlier))
         + "\" autocapitalize=none autocorrect=off>"
         "<label>"
-        + _html(key_hint)
+        + _html(secret_hint)
         + "</label>"
-        "<input name=panel_key autocapitalize=none autocorrect=off>"
+        "<input name=pair_secret type=password autocapitalize=none autocorrect=off>"
         "<button type=submit>Save</button>"
         "</form>"
     )
@@ -452,8 +452,14 @@ def _site_text(values):
         "bridge_port",
         "bridge_ca_file",
         "bridge_ids",
+        "pair_secret",
     )
-    skip = {"panel_key": True, "ssid": True, "ssid_other": True, "password": True}
+    skip = {
+        "panel_key": True,
+        "ssid": True,
+        "ssid_other": True,
+        "password": True,
+    }
     for key in order:
         if key in skip:
             continue
@@ -511,6 +517,8 @@ def save_site(path, values, battery_v=None):
         for key in values:
             if key in ("panel_key", "ssid", "ssid_other", "password"):
                 continue
+            if key == "pair_secret" and not str(values[key] or "").strip():
+                continue
             merged[key] = values[key]
     data = _site_text(merged)
     tmp = path + ".tmp"
@@ -554,6 +562,30 @@ def parse_panel_key(text):
     except ValueError:
         return None
     return line
+
+
+def drop_pair_secret(path, battery_v=None):
+    """Rewrite site.local without pair_secret. Refuse below 3.4 V."""
+    if not _save_allowed(battery_v):
+        return False
+    current = load_site(path)
+    if not isinstance(current, dict):
+        return False
+    merged = {}
+    for key in current:
+        if key == "pair_secret":
+            continue
+        merged[key] = current[key]
+    data = _site_text(merged)
+    tmp = path + ".tmp"
+    handle = open(tmp, "w")
+    try:
+        handle.write(data)
+        handle.flush()
+    finally:
+        handle.close()
+    _atomic_replace(tmp, path)
+    return True
 
 
 def save_panel_key(path, line, battery_v=None):
@@ -629,26 +661,19 @@ def handle_request(
                 key_saved=have_key,
             )
             return 400, html, False
-        panel_key = fields.get("panel_key") or ""
+        pair_secret = fields.get("pair_secret") or ""
         site_values = {
             "wifi_ssid": fields["wifi_ssid"],
             "wifi_psk": fields["wifi_psk"],
             "bridge_host": fields["bridge_host"],
             "bridge_port": fields["bridge_port"],
         }
-        if panel_key:
-            if parse_panel_key(panel_key) is None:
-                html = form_html(
-                    shown,
-                    "Check the panel key",
-                    previous,
-                    key_saved=have_key,
-                )
-                return 400, html, False
+        if pair_secret:
+            site_values["pair_secret"] = pair_secret
         elif not have_key:
             html = form_html(
                 shown,
-                "Enter the panel key",
+                "Enter the pairing secret",
                 previous,
                 key_saved=False,
             )
@@ -658,16 +683,6 @@ def handle_request(
                 shown, "Charge the panel before saving", previous, key_saved=have_key
             )
             return 503, html, False
-        if panel_key:
-            wrote = save_panel_key(keys, panel_key, battery_v=battery_v)
-            if not wrote:
-                html = form_html(
-                    shown,
-                    "Charge the panel before saving",
-                    previous,
-                    key_saved=have_key,
-                )
-                return 503, html, False
         saved = save_site(site_path, site_values, battery_v=battery_v)
         if not saved:
             html = form_html(

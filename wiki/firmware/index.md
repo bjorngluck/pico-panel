@@ -15,7 +15,7 @@
 
 Missing or failing bridge config leaves the base loop running. The last status line shows the link state, and `charge me` still wins while the warn flag is set.
 
-When `site.local` has no real Wi-Fi name and password, boot scans nearby networks, then shows the setup network `pico-panel` and `192.168.4.1`. The phone form asks for Wi-Fi, the bridge host, and the panel key. A save writes `site.local` and `local/panel.keys`, then resets the panel. An idle timeout continues the base loop with no link.
+When `site.local` has no real Wi-Fi name and password, boot scans nearby networks, then shows the setup network `pico-panel` and `192.168.4.1`. The phone form asks for Wi-Fi, the bridge host, and a pairing secret. A save writes `site.local`, then resets the panel. After TLS the panel pairs, writes `local/panel.keys`, and drops the secret. Leave the pairing secret blank only when `local/panel.keys` is already on the board. An idle timeout continues the base loop with no link.
 
 ## Files on the board
 

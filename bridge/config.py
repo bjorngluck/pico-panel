@@ -254,6 +254,12 @@ def load_local_data(data):
     ota_dir = data.get("ota_dir") or None
     if ota_dir is not None and not isinstance(ota_dir, str):
         raise ConfigError("ota_dir must be a path")
+    pair_secret_file = data.get("pair_secret_file") or None
+    if pair_secret_file is not None and not isinstance(pair_secret_file, str):
+        raise ConfigError("pair_secret_file must be a path")
+    pair_panel_id = data.get("pair_panel_id") or None
+    if pair_panel_id is not None and not isinstance(pair_panel_id, str):
+        raise ConfigError("pair_panel_id must be a panel id")
     port = data["listen_port"]
     if isinstance(port, bool) or not isinstance(port, int) or port < 1 or port > 65535:
         raise ConfigError("listen_port")
@@ -271,6 +277,8 @@ def load_local_data(data):
         "listen_host": host,
         "listen_port": port,
         "ota_dir": ota_dir,
+        "pair_secret_file": pair_secret_file,
+        "pair_panel_id": pair_panel_id,
     }
 
 
