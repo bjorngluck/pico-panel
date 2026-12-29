@@ -27,11 +27,13 @@ Logs go to stdout.
 On the host, from a checkout:
 
 ```
-python3 -m gateway pair
-python3 -m gateway publish --src firmware --dest gateway/deploy/local/releases --key gateway/deploy/local/code --channel dev
+python3 tools/publish.py pair
+python3 tools/publish.py --src firmware --dest gateway/deploy/local/releases --key gateway/deploy/local/code --channel dev
 ```
 
-`./flash.sh` copies the setup code and the public roots. It does not copy `wifi.json`, `ap.json`, or `panel.json`.
+Run `python3 tools/gate.py` before publish. Publish refuses a firmware tree that has no passing gate record. There is no skip flag.
+
+Use `--src firmware`. Publish also ships `tests/bench/display_strip.py` and `tests/bench/gauge.py`. The panel posts a pairing code to `/pair` during phone setup, then stores the returned key on flash. `./flash.sh` copies the setup code and the public roots. It does not copy `wifi.json`, `ap.json`, or `panel.json`.
 
 In Compose, the same entrypoint:
 
@@ -40,7 +42,7 @@ docker compose run --rm gateway pair
 docker compose run --rm gateway publish --channel dev
 ```
 
-Publish counts up from the last published manifest by itself, `--version` is an optional override, and the panel only installs a higher number. Every publish is a full release and includes `boot.py`, `update.py`, `setup_ap.py`, `tlsclient.py`, and both root certs. The root certs land at the flash root. `--core` is accepted and changes nothing. `panel.json`, `wifi.json`, `ap.json`, and `*.key` are never published.
+`pair` prints a one-time code that expires in 10 minutes. The panel posts that code to `/pair` and stores the returned key. A code that is expired or already used is rejected. Publish counts up from the last published manifest by itself, `--version` is an optional override, and the panel only installs a higher number. Every publish is a full release and includes `boot.py`, `update.py`, `setup_ap.py`, `tlsclient.py`, both root certs, `display_strip.py`, and `gauge.py`. The root certs land at the flash root. `--core` is accepted and changes nothing. `panel.json`, `wifi.json`, `ap.json`, and `*.key` are never published.
 
 ## Run
 
@@ -50,7 +52,7 @@ cp gateway/deploy/.env.example gateway/deploy/.env
 # Drop fullchain.pem and tls.key into gateway/deploy/local/certs.
 # Write the user secret into gateway/deploy/local/code.
 # chmod 600 the key and the code. chmod 644 the certificate. chown 10001:10001 both cert files.
-chown 10001:10001 gateway/deploy/local/logs
+chown 10001:10001 gateway/deploy/local/logs gateway/deploy/local/releases gateway/deploy/local/certs
 cd gateway/deploy
 docker compose config
 docker compose up -d --build
