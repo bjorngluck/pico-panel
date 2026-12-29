@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from bridge.files import ConfigError, read_secret
+import os
+
+from bridge.files import ConfigError, atomic_write, read_secret
 
 PREFIX = "PHPK1."
 
@@ -34,7 +36,16 @@ def parse_key_line(text):
     return panel_id, key
 
 
-def load_key_file(path):
+def format_key_line(panel_id, key):
+    return "%s%s.%s" % (PREFIX, panel_id, key.hex())
+
+
+def load_key_file(path, allow_missing=False):
+    if allow_missing:
+        try:
+            os.stat(path)
+        except OSError:
+            return {}
     raw = read_secret(path, "panel key file")
     keys = {}
     for line in raw.splitlines():
@@ -46,5 +57,25 @@ def load_key_file(path):
             raise ConfigError("duplicate panel key")
         keys[panel_id] = key
     if not keys:
+        if allow_missing:
+            return {}
         raise ConfigError("panel key file is empty")
     return keys
+
+
+def write_key_file(path, keys):
+    """Replace the panel key file. Mode 600. Other panel keys stay."""
+    lines = []
+    for panel_id in keys:
+        lines.append(format_key_line(panel_id, keys[panel_id]))
+    body = ""
+    if lines:
+        body = "\n".join(lines) + "\n"
+    atomic_write(path, body.encode("utf-8"))
+    os.chmod(path, 0o600)
+
+
+def clear_secret_file(path):
+    """Write empty content so a consumed pairing secret cannot be reused."""
+    atomic_write(path, b"")
+    os.chmod(path, 0o600)

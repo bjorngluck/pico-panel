@@ -24,7 +24,7 @@ When `site.local` on the board has no real Wi-Fi name and password, the panel bo
 
 1. Join the `pico-panel` network with the password on the screen.
 2. Open `http://192.168.4.1` in a browser.
-3. Pick a scanned Wi-Fi name or type one, enter the Wi-Fi password, the bridge host (or host:port), and the panel key. Leave the panel key blank only when `local/panel.keys` is already on the board. The panel resets and starts the base loop.
+3. Pick a scanned Wi-Fi name or type one, enter the Wi-Fi password, the bridge host (or host:port), and the pairing secret. Leave the pairing secret blank only when `local/panel.keys` is already on the board. The panel resets and starts the base loop.
 
 NTP host, bridge port, CA file, and bridge ids are not on that form. A blank `ntp_host` uses `pool.ntp.org`. A blank `bridge_ca_file` uses `local/bench-ca.pem`. A host with no port uses `8443`.
 

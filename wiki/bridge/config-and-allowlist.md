@@ -8,6 +8,7 @@
 - optional `ha_ca`
 - `tls_cert`, `tls_key`
 - `ha_token_file`, `panel_key_file`
+- optional `pair_secret_file`, optional `pair_panel_id`
 - `counter_path`
 - `listen_host`, `listen_port`
 - optional `ota_dir` (dev-image OTA bundle directory)

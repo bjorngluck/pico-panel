@@ -45,6 +45,12 @@ The manifest is a version and a list of `{path, size, sha256}`. Pages keep each 
 
 ## Pairing
 
-Pairing is not merged. Keys are provisioned by hand: `local/panel.keys` holds one `PHPK1.<panel_id>.<64 hex>` line per panel. The panel client lives in `firmware/sources/` and `firmware/link.py`.
+The phone form asks for a short pairing secret. The panel stores it in `site.local` as `pair_secret`, then after TLS sends:
 
-The target pairing flow is in `docs/ARCHITECTURE.md` section 3. It is not live on `main`.
+```
+{"op": "pair", "secret": "<text>"}
+```
+
+The bridge checks the secret with `hmac.compare_digest`. A match returns `panel_id` and a minted `PHPK1.<panel_id>.<64 hex>` line. The panel writes `local/panel.keys` and removes `pair_secret` from `site.local`. A missing secret returns `pairing_closed`. A wrong secret returns `invalid_secret`. Keys can still be provisioned by hand in `local/panel.keys`.
+
+The later enrollment-code flow is in `docs/ARCHITECTURE.md` section 3.

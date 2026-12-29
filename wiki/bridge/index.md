@@ -19,6 +19,6 @@ Placeholders only: `bridge.example.invalid`, `ha.example.invalid`, `light.exampl
 - Sensitive domains refused at config load
 - Docker Compose with file secrets, uid 10001, read-only root
 
-Pairing with an enrollment code is not merged. Keys are provisioned by hand in `local/panel.keys`.
+A one-time pairing secret can mint the panel key. Set `pair_secret_file` in the local config. Keys can still be provisioned by hand in `local/panel.keys`.
 
 Source notes: [bridge/README.md](https://github.com/bjorngluck/pico-panel/blob/main/bridge/README.md).
