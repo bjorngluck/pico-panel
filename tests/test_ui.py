@@ -141,6 +141,8 @@ class UiTests(unittest.TestCase):
     def test_settings_update_and_back_hits(self):
         update = ui.settings_update_bounds()
         back = ui.settings_back_bounds()
+        self.assertEqual(update, (20, 156, config.SCREEN_W - 40, 84))
+        self.assertEqual(back, (20, config.SCREEN_H - 60, 180, 48))
         self.assertTrue(ui.hit_settings_update(
             update[0] + 8, update[1] + 8))
         self.assertTrue(ui.hit_settings_back(back[0] + 8, back[1] + 8))
@@ -149,7 +151,46 @@ class UiTests(unittest.TestCase):
         self.assertFalse(ui.hit_settings_back(4, 4))
         self.assertGreaterEqual(update[1], config.STATUS_BAR_H)
         self.assertGreaterEqual(update[3], 36)
-        self.assertGreaterEqual(back[3], 36)
+        self.assertGreaterEqual(back[3], 48)
+        self.assertLessEqual(update[1] + update[3], back[1])
+        self.assertLessEqual(back[1] + back[3], config.SCREEN_H)
+
+    def test_highlight_settings_button_redraws_one_button(self):
+        class _Capture:
+            def __init__(self):
+                self.blits = []
+
+            def blit(self, spi, dc, cs, x, y, buf, width, height):
+                del spi, dc, cs
+                self.blits.append((x, y, width, height, bytes(buf[:2])))
+
+        spi = dc = cs = None
+        hi = (ui.ON_BORDER >> 8) & 0xFF
+        lo = ui.ON_BORDER & 0xFF
+        panel = _Capture()
+        ui.highlight_settings_button(
+            spi, dc, cs, "update", label="Checking...", panel=panel)
+        box = ui.settings_update_bounds()
+        self.assertTrue(panel.blits)
+        for x, y, width, height, pixel in panel.blits:
+            self.assertGreaterEqual(x, box[0])
+            self.assertGreaterEqual(y, box[1])
+            self.assertLessEqual(x + width, box[0] + box[2])
+            self.assertLessEqual(y + height, box[1] + box[3])
+            self.assertEqual(pixel, bytes((hi, lo)))
+        panel.blits[:] = []
+        ui.highlight_settings_button(spi, dc, cs, "back", panel=panel)
+        box = ui.settings_back_bounds()
+        self.assertTrue(panel.blits)
+        for x, y, width, height, pixel in panel.blits:
+            self.assertGreaterEqual(x, box[0])
+            self.assertGreaterEqual(y, box[1])
+            self.assertLessEqual(x + width, box[0] + box[2])
+            self.assertLessEqual(y + height, box[1] + box[3])
+            self.assertEqual(pixel, bytes((hi, lo)))
+        panel.blits[:] = []
+        ui.highlight_settings_button(spi, dc, cs, "other", panel=panel)
+        self.assertEqual(panel.blits, [])
         lines = ui.settings_lines("3", "example", True, GATEWAY, 3.84, 80)
         self.assertEqual(lines[0], "Settings")
         self.assertIn("version 3", lines)

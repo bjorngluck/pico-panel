@@ -362,6 +362,119 @@ class MainBootTests(unittest.TestCase):
                                     hw=_hw(panel), loops=3, sleeper=lambda _ms: None)
             self.assertEqual(settings_draws, [True])
 
+    def test_update_tap_highlights_checking_before_runner(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_wifi(tmp, WIFI)
+            panel = _Panel()
+            tiles_holder = []
+            real_make = ui.make_tiles
+            taps = {"n": 0}
+            order = []
+            real_highlight = ui.highlight_settings_button
+
+            def capture_tiles(*args, **kwargs):
+                tiles = real_make(*args, **kwargs)
+                tiles_holder.append(tiles)
+                return tiles
+
+            def fake_tap(hw, pad, coeff, now_ms=None):
+                del hw, pad, coeff, now_ms
+                taps["n"] += 1
+                if not tiles_holder:
+                    return None
+                if taps["n"] == 1:
+                    tile = tiles_holder[0][-1]
+                    return (
+                        tile.bounds[0] + tile.bounds[2] // 2,
+                        tile.bounds[1] + tile.bounds[3] // 2,
+                    )
+                if taps["n"] == 2:
+                    box = ui.settings_update_bounds()
+                    return (box[0] + 8, box[1] + 8)
+                return None
+
+            def capture_highlight(spi, dc, cs, which, label=None, panel=None):
+                order.append(("highlight", which, label))
+                return real_highlight(
+                    spi, dc, cs, which, label=label, panel=panel)
+
+            def fake_update(root, paint=None):
+                del root, paint
+                order.append(("update",))
+                return ["Up to date"]
+
+            with mock.patch.object(main, "wifi_status", return_value=(True, -60, "example")):
+                with mock.patch.object(main, "poll_tap", side_effect=fake_tap):
+                    with mock.patch.object(main, "clock_synced", return_value=True):
+                        with mock.patch.object(ui, "make_tiles", side_effect=capture_tiles):
+                            with mock.patch.object(
+                                    ui, "highlight_settings_button",
+                                    side_effect=capture_highlight):
+                                main.hold_connected(
+                                    tmp, GATEWAY, "panel-code",
+                                    hw=_hw(panel), loops=2, sleeper=lambda _ms: None,
+                                    on_update=fake_update)
+            self.assertEqual(order[0], ("highlight", "update", "Checking..."))
+            self.assertEqual(order[1], ("update",))
+
+    def test_back_tap_highlights_before_show_grid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_wifi(tmp, WIFI)
+            panel = _Panel()
+            tiles_holder = []
+            real_make = ui.make_tiles
+            taps = {"n": 0}
+            order = []
+            real_highlight = ui.highlight_settings_button
+            real_grid = ui.draw_grid
+
+            def capture_tiles(*args, **kwargs):
+                tiles = real_make(*args, **kwargs)
+                tiles_holder.append(tiles)
+                return tiles
+
+            def fake_tap(hw, pad, coeff, now_ms=None):
+                del hw, pad, coeff, now_ms
+                taps["n"] += 1
+                if not tiles_holder:
+                    return None
+                if taps["n"] == 1:
+                    tile = tiles_holder[0][-1]
+                    return (
+                        tile.bounds[0] + tile.bounds[2] // 2,
+                        tile.bounds[1] + tile.bounds[3] // 2,
+                    )
+                if taps["n"] == 2:
+                    box = ui.settings_back_bounds()
+                    return (box[0] + 8, box[1] + 8)
+                return None
+
+            def capture_highlight(spi, dc, cs, which, label=None, panel=None):
+                order.append(("highlight", which, label))
+                return real_highlight(
+                    spi, dc, cs, which, label=label, panel=panel)
+
+            def capture_grid(spi, dc, cs, tiles, snapshot, panel=None, full=True):
+                if taps["n"] >= 2:
+                    order.append(("grid", full))
+                return real_grid(
+                    spi, dc, cs, tiles, snapshot, panel=panel, full=full)
+
+            with mock.patch.object(main, "wifi_status", return_value=(True, -60, "example")):
+                with mock.patch.object(main, "poll_tap", side_effect=fake_tap):
+                    with mock.patch.object(main, "clock_synced", return_value=True):
+                        with mock.patch.object(ui, "make_tiles", side_effect=capture_tiles):
+                            with mock.patch.object(
+                                    ui, "highlight_settings_button",
+                                    side_effect=capture_highlight):
+                                with mock.patch.object(
+                                        ui, "draw_grid", side_effect=capture_grid):
+                                    main.hold_connected(
+                                        tmp, GATEWAY, "panel-code",
+                                        hw=_hw(panel), loops=2, sleeper=lambda _ms: None)
+            self.assertEqual(order[0], ("highlight", "back", None))
+            self.assertEqual(order[1], ("grid", True))
+
     def test_wifi_status_is_not_polled_every_loop(self):
         with tempfile.TemporaryDirectory() as tmp:
             _write_wifi(tmp, WIFI)

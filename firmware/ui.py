@@ -187,7 +187,7 @@ def settings_update_bounds(screen_w=None, screen_h=None):
     if screen_h is None:
         screen_h = config.SCREEN_H
     del screen_h
-    return (20, 168, screen_w - 40, 88)
+    return (20, 156, screen_w - 40, 84)
 
 
 def settings_back_bounds(screen_w=None, screen_h=None):
@@ -196,7 +196,7 @@ def settings_back_bounds(screen_w=None, screen_h=None):
     if screen_h is None:
         screen_h = config.SCREEN_H
     del screen_w
-    return (20, screen_h - 48, 140, 36)
+    return (20, screen_h - 60, 180, 48)
 
 
 def hit_settings_update(x, y, screen_w=None, screen_h=None):
@@ -647,6 +647,22 @@ def _draw_button(spi, dc, cs, panel, box, label, fill, border):
             paint_text(chunk, width, rows, label, text_x, text_y - row, WHITE, scale=scale)
             panel.blit(spi, dc, cs, x, y + row, chunk, width, rows)
         row += rows
+
+
+def highlight_settings_button(spi, dc, cs, which, label=None, panel=None):
+    """Redraw one Settings button in active green. Optional label replaces the default."""
+    panel = _panel_mod(panel)
+    if which == "update":
+        box = settings_update_bounds()
+        if label is None:
+            label = UPDATE_LABEL
+    elif which == "back":
+        box = settings_back_bounds()
+        if label is None:
+            label = BACK_LABEL
+    else:
+        return
+    _draw_button(spi, dc, cs, panel, box, label, ON_FILL, ON_BORDER)
 
 
 def draw_settings(spi, dc, cs, lines, panel=None):

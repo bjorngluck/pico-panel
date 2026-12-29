@@ -429,10 +429,15 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
                     show_grid(full=False)
             elif view == ui.VIEW_SETTINGS:
                 if ui.hit_settings_back(x, y):
+                    _ready_draw(hw)
+                    ui.highlight_settings_button(spi, dc, cs, "back", panel=panel)
                     view = ui.VIEW_GRID
                     ui.mark_all_dirty(tiles)
                     show_grid(full=True)
                 elif ui.hit_settings_update(x, y):
+                    _ready_draw(hw)
+                    ui.highlight_settings_button(
+                        spi, dc, cs, "update", label="Checking...", panel=panel)
                     runner = on_update if on_update is not None else update.run_button_update
                     result = runner(root, paint=paint)
                     version = update.installed_version(root)
