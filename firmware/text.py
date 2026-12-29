@@ -1,9 +1,9 @@
 """5x7 status text. One line buffer, drawn only when that line changes."""
 
 try:
-    from firmware import config
-except ImportError:
     import config
+except ImportError:
+    from firmware import config
 
 
 def _rows(*text):

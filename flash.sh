@@ -27,6 +27,7 @@ done
 cd "$ROOT"
 
 if [ "$DRY" -eq 1 ]; then
+    echo "remove :firmware"
     while read -r src dest; do
         echo "$src -> $dest"
     done <<'EOF'
@@ -79,6 +80,32 @@ if [ -n "$PORT" ]; then
 else
     set -- mpremote resume
 fi
+# A leftover :firmware directory shadows the root modules flash.sh copies.
+# Missing :firmware is fine.
+set -- "$@" exec "import os
+def _wipe(path):
+    try:
+        names = os.listdir(path)
+    except OSError:
+        return
+    for name in names:
+        child = path + '/' + name
+        try:
+            os.listdir(child)
+        except OSError:
+            try:
+                os.remove(child)
+            except OSError:
+                pass
+        else:
+            _wipe(child)
+    try:
+        os.rmdir(path)
+    except OSError:
+        pass
+_wipe('/firmware')"
+set -- "$@" +
+echo "removed :firmware if it was present"
 while read -r src dest; do
     set -- "$@" cp "$ROOT/$src" ":$dest"
     set -- "$@" +

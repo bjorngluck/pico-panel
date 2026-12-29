@@ -56,6 +56,9 @@ def revert(root="/"):
 
 def line(text):
     """One line of text on the ILI9488. A draw error is raised."""
-    import setup_ap
+    try:
+        import setup_ap
+    except ImportError:
+        from firmware import setup_ap
     setup_ap._show([text if isinstance(text, str) else ""])
     return True

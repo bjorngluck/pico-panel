@@ -1,11 +1,11 @@
 """ILI9488 window blits for the 480x320 panel."""
 
 try:
-    from firmware import config
-    from firmware.text import paint_line
-except ImportError:
     import config
     from text import paint_line
+except ImportError:
+    from firmware import config
+    from firmware.text import paint_line
 
 
 def write_cmd(spi, dc, cs, cmd):
@@ -53,7 +53,10 @@ def blit(spi, dc, cs, x, y, buf, width, height):
 
 def init_display(spi, dc, cs, rst, sleep_ms):
     """Same init sequence as the bench strip. Touch CS stays high."""
-    import display_strip
+    try:
+        import display_strip
+    except ImportError:
+        from firmware import display_strip
 
     display_strip.init_display(spi, dc, cs, rst, sleep_ms)
 

@@ -35,6 +35,7 @@ class FlashTests(unittest.TestCase):
             cwd=ROOT, text=True)
         arrows = [line for line in out.splitlines() if "->" in line]
         self.assertEqual(tuple(arrows), LINES)
+        self.assertIn("remove :firmware", out)
         self.assertNotIn("wifi.json", out)
         self.assertNotIn("ap.json", out)
         self.assertNotIn("panel.json", out)
@@ -57,6 +58,7 @@ class FlashTests(unittest.TestCase):
             subprocess.check_call([SCRIPT], cwd=ROOT, env=env)
             with open(log, encoding="utf-8") as handle:
                 text = handle.read()
+        self.assertIn("_wipe('/firmware')", text)
         self.assertIn("cp %s :boot.py" % os.path.join(ROOT, "firmware", "boot.py"), text)
         self.assertIn("cp %s :guard.py" % os.path.join(ROOT, "firmware", "guard.py"), text)
         self.assertIn("cp %s :main.py" % os.path.join(ROOT, "firmware", "main.py"), text)

@@ -3,9 +3,9 @@
 import json
 
 try:
-    from firmware import config
-except ImportError:
     import config
+except ImportError:
+    from firmware import config
 
 
 def default_coeff():

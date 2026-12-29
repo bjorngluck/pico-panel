@@ -444,11 +444,11 @@ def _hw():
         return _held[0]
     from machine import Pin, SPI, PWM
     try:
-        from firmware import config
-        from firmware import panel
-    except ImportError:
         import config
         import panel
+    except ImportError:
+        from firmware import config
+        from firmware import panel
     spi = SPI(
         1, baudrate=config.SPI_BAUD, polarity=0, phase=0,
         sck=Pin(config.SPI_SCK), mosi=Pin(config.SPI_MOSI), miso=Pin(config.SPI_MISO))
@@ -459,10 +459,12 @@ def _hw():
     del touch_cs
     pwm = PWM(Pin(config.BL_PIN))
     pwm.freq(config.BL_FREQ_HZ)
-    pwm.duty_u16(config.BL_MAX)
+    pwm.duty_u16(0)
     _bl[0] = pwm
     import time
     panel.init_display(spi, dc, cs, rst, time.sleep_ms)
+    panel.fill_screen(spi, dc, cs)
+    pwm.duty_u16(config.BL_MAX)
     _held[0] = (spi, dc, cs, panel)
     return _held[0]
 
@@ -780,7 +782,10 @@ def check_gateway(gateway, code):
         _ntp()
     except Exception:
         pass
-    import tlsclient
+    try:
+        import tlsclient
+    except ImportError:
+        from firmware import tlsclient
     headers = {"X-Code": code}
     try:
         status, body = tlsclient.tls_get(gateway, "/status", headers)

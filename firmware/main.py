@@ -26,8 +26,26 @@ def _read_json(path):
         handle.close()
 
 
+def _setup_ap():
+    try:
+        import setup_ap
+        return setup_ap
+    except ImportError:
+        from firmware import setup_ap
+        return setup_ap
+
+
+def _log():
+    try:
+        import log
+        return log
+    except ImportError:
+        from firmware import log
+        return log
+
+
 def run(root=ROOT):
-    import setup_ap
+    setup_ap = _setup_ap()
     wifi = _read_json(_join(root, "wifi.json"))
     creds = setup_ap.wifi_credentials(wifi)
     if creds is None:
@@ -50,8 +68,7 @@ def run(root=ROOT):
     if ok:
         setup_ap._show(["Connected", "gateway ok", gateway])
         try:
-            import log
-            log.started()
+            _log().started()
         except Exception:
             pass
         return

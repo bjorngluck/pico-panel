@@ -2,6 +2,25 @@
 
 import json
 
+
+def _setup_ap():
+    try:
+        import setup_ap
+        return setup_ap
+    except ImportError:
+        from firmware import setup_ap
+        return setup_ap
+
+
+def _tlsclient():
+    try:
+        import tlsclient
+        return tlsclient
+    except ImportError:
+        from firmware import tlsclient
+        return tlsclient
+
+
 PATH = "/manifest.json"
 SCRIPTS = (
     "boot.py",
@@ -29,12 +48,11 @@ def run(root="/", flash="/"):
     try:
         return _copy_files(root, flash)
     finally:
-        import setup_ap
-        setup_ap.radio_off()
+        _setup_ap().radio_off()
 
 
 def _copy_files(root, flash):
-    import setup_ap
+    setup_ap = _setup_ap()
 
     reason = _wait_joined(root, setup_ap)
     if reason:
@@ -87,8 +105,7 @@ def _set_clock():
 
 
 def _fetch(url, name):
-    import tlsclient
-    return tlsclient.tls_get(url, "/files/" + name, {})
+    return _tlsclient().tls_get(url, "/files/" + name, {})
 
 
 def _wait_joined(root, setup_ap):
@@ -191,8 +208,7 @@ def _verdict(body, key, version):
 
 
 def _creds(root):
-    import setup_ap
-    return setup_ap.wifi_credentials(_read(root, "wifi.json"), _read(root, "panel.json"))
+    return _setup_ap().wifi_credentials(_read(root, "wifi.json"), _read(root, "panel.json"))
 
 
 def _gateway(root):
@@ -355,8 +371,8 @@ def boot(sd, flash):
             _remove(new + ".tmp")
             needed.append(item)
         if needed:
-            import setup_ap
-            import tlsclient
+            setup_ap = _setup_ap()
+            tlsclient = _tlsclient()
             gc.collect()
             if _wait_joined(sd, setup_ap) != "":
                 reason = "wifi"
@@ -401,8 +417,7 @@ def boot(sd, flash):
             os.rename(new, target)
             _remove(new + ".tmp")
         _remove(_path(flash, "update.json"))
-        import setup_ap
-        setup_ap.radio_off()
+        _setup_ap().radio_off()
         import machine
         machine.reset()
     except Exception:
@@ -425,13 +440,11 @@ def _abort_update(flash, flag, reason):
             _remove(_path(flash, rel) + ".new.tmp")
     _remove(_path(flash, "update.json"))
     try:
-        import setup_ap
-        setup_ap.radio_off()
+        _setup_ap().radio_off()
     except Exception:
         pass
     try:
-        import setup_ap
-        setup_ap._show(["Update failed: " + reason])
+        _setup_ap()._show(["Update failed: " + reason])
     except Exception:
         pass
     import time
