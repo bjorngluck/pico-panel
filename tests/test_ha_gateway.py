@@ -9,6 +9,7 @@ import unittest
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
@@ -29,6 +30,8 @@ LIGHTS = [
 class _FakeHA(BaseHTTPRequestHandler):
     states = {}
     token = "ha-token"
+    gets = []
+    posts = []
 
     def log_message(self, fmt, *args):
         del fmt, args
@@ -38,6 +41,7 @@ class _FakeHA(BaseHTTPRequestHandler):
         return got == "Bearer " + self.token
 
     def do_GET(self):
+        _FakeHA.gets.append(self.path)
         if not self._auth():
             self.send_response(401)
             self.end_headers()
@@ -61,6 +65,7 @@ class _FakeHA(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
+        _FakeHA.posts.append(self.path)
         if not self._auth():
             self.send_response(401)
             self.end_headers()
@@ -171,11 +176,69 @@ class HaGatewayTests(unittest.TestCase):
                 fan = json.loads(body.decode("utf-8"))
                 self.assertEqual(fan["id"], "fan")
                 self.assertTrue(fan["on"])
+                state_gets = [
+                    path for path in _FakeHA.gets
+                    if path.startswith("/api/states/")
+                ]
+                # list_lights is not called here. Each toggle should use the
+                # POST body and skip a follow-up GET /api/states.
+                self.assertEqual(state_gets, [])
             finally:
                 gw.shutdown()
                 gw.server_close()
                 ha_httpd.shutdown()
                 ha_httpd.server_close()
+
+    def test_toggle_falls_back_to_get_when_post_has_no_state(self):
+        calls = []
+
+        def fake_request(ha_cfg, method, path, body=None):
+            del ha_cfg, body
+            calls.append((method, path))
+            if method == "POST":
+                return []
+            if path == "/api/states/light.kitchen":
+                return {"entity_id": "light.kitchen", "state": "on"}
+            return None
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "ha.json"), "w", encoding="utf-8") as handle:
+                json.dump({
+                    "url": "https://ha.example.invalid:8123",
+                    "token": "ha-token",
+                    "verify_tls": True,
+                }, handle)
+            with open(os.path.join(tmp, "lights.json"), "w", encoding="utf-8") as handle:
+                json.dump(LIGHTS, handle)
+            with mock.patch.object(ha, "_request", side_effect=fake_request):
+                result = ha.toggle_light(tmp, "kitchen")
+        self.assertTrue(result["on"])
+        self.assertEqual(calls[0][0], "POST")
+        self.assertIn(("GET", "/api/states/light.kitchen"), calls)
+
+    def test_toggle_skips_get_when_post_includes_state(self):
+        calls = []
+
+        def fake_request(ha_cfg, method, path, body=None):
+            del ha_cfg, body
+            calls.append((method, path))
+            if method == "POST":
+                return [{"entity_id": "light.kitchen", "state": "on"}]
+            raise AssertionError("toggle should not GET state")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "ha.json"), "w", encoding="utf-8") as handle:
+                json.dump({
+                    "url": "https://ha.example.invalid:8123",
+                    "token": "ha-token",
+                    "verify_tls": True,
+                }, handle)
+            with open(os.path.join(tmp, "lights.json"), "w", encoding="utf-8") as handle:
+                json.dump(LIGHTS, handle)
+            with mock.patch.object(ha, "_request", side_effect=fake_request):
+                result = ha.toggle_light(tmp, "kitchen")
+        self.assertEqual(result["on"], True)
+        self.assertEqual(calls, [("POST", "/api/services/light/toggle")])
 
     def test_missing_config_is_503(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -222,6 +285,8 @@ class HaGatewayTests(unittest.TestCase):
 
     def _start_ha(self, states):
         _FakeHA.states = dict(states)
+        _FakeHA.gets = []
+        _FakeHA.posts = []
         httpd = ThreadingHTTPServer(("127.0.0.1", 0), _FakeHA)
         thread = threading.Thread(target=httpd.serve_forever, daemon=True)
         thread.start()

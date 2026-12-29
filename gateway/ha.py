@@ -6,6 +6,7 @@ import os
 import ssl
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 TIMEOUT_S = 4
 ALLOWED_DOMAINS = ("light", "switch", "input_boolean", "fan")
@@ -147,10 +148,15 @@ def _view(item, state):
 def list_lights(folder):
     """Live state for every configured light. Missing config is 503."""
     ha, lights = _configured(folder)
-    out = []
-    for item in lights:
-        out.append(_view(item, _state_of(ha, item["entity_id"])))
-    return out
+    workers = min(8, len(lights))
+    if workers < 1:
+        return []
+
+    def fetch(item):
+        return _view(item, _state_of(ha, item["entity_id"]))
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(fetch, lights))
 
 
 def _find(lights, light_id):
@@ -177,10 +183,19 @@ def toggle_light(folder, light_id):
         {"entity_id": item["entity_id"]})
     if posted is None:
         raise LightsError(502, "lights unavailable")
-    state = _state_of(ha, item["entity_id"])
-    if state is None and isinstance(posted, list):
+    state = None
+    if isinstance(posted, list):
         for changed in posted:
-            if isinstance(changed, dict) and changed.get("entity_id") == item["entity_id"]:
+            if (
+                isinstance(changed, dict)
+                and changed.get("entity_id") == item["entity_id"]
+                and "state" in changed
+            ):
                 state = changed.get("state")
                 break
+    elif isinstance(posted, dict) and posted.get("entity_id") == item["entity_id"]:
+        if "state" in posted:
+            state = posted.get("state")
+    if state is None:
+        state = _state_of(ha, item["entity_id"])
     return _view(item, state)

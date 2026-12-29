@@ -428,7 +428,8 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
 
     def show_lights(full=True):
         nonlocal light_tiles
-        light_tiles = ui.make_light_tiles(light_items, page=light_page)
+        if full or not light_tiles:
+            light_tiles = ui.make_light_tiles(light_items, page=light_page)
         _ready_draw(hw)
         if full:
             ui.draw_grid(spi, dc, cs, light_tiles, snap, panel=panel, full=True)
@@ -493,8 +494,10 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
                         light_page, len(light_items), hit.action)
                     show_lights(full=True)
                 elif hit is not None and ui.is_light_tile(hit):
-                    show_lights(full=False)
                     item = find_light(hit.light_id)
+                    if item is not None:
+                        item["on"] = hit.on
+                    show_lights(full=False)
                     try:
                         confirmed = lights_mod.toggle_light(
                             saved_gateway or gateway, code, hit.light_id)

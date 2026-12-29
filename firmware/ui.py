@@ -39,8 +39,10 @@ PREV_LABEL = "Prev"
 PREV_ACTION = "prev"
 BLANK_ACTION = "blank"
 LIGHT_ACTION = "light"
-LIGHTS_SIMPLE_MAX = 5
-LIGHTS_PAGE_SIZE = 4
+LIGHTS_SIMPLE_MAX = 7
+LIGHTS_PAGE_SIZE = 6
+LIGHTS_COLS = 4
+LIGHTS_ROWS = 2
 
 
 def _int(value, fallback=0):
@@ -262,11 +264,11 @@ def _light_item(item):
 
 def make_light_tiles(lights, page=0, cols=None, rows=None, screen_w=None,
                      screen_h=None, top_y=None, pad=None, gap=None):
-    """Lights 3x2 grid. Up to 5 lights, or 4 per page with Next or Prev."""
+    """Lights 4x2 grid. Up to 7 lights inline, or 6 per page with Next or Prev."""
     if cols is None:
-        cols = config.GRID_COLS
+        cols = LIGHTS_COLS
     if rows is None:
-        rows = config.GRID_ROWS
+        rows = LIGHTS_ROWS
     if screen_w is None:
         screen_w = config.SCREEN_W
     if screen_h is None:

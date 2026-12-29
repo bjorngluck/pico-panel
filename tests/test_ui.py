@@ -152,50 +152,70 @@ class UiTests(unittest.TestCase):
             {"id": "hall", "label": "Hall", "on": False, "available": False},
         ]
         tiles = ui.make_light_tiles(two)
-        self.assertEqual(len(tiles), 6)
+        self.assertEqual(len(tiles), 8)
         self.assertEqual(tiles[0].label, "Kitchen")
         self.assertTrue(tiles[0].on)
         self.assertEqual(tiles[1].label, "Hall")
         self.assertFalse(tiles[1].available)
         self.assertEqual(tiles[2].label, "")
         self.assertTrue(ui.is_blank_tile(tiles[2]))
-        self.assertEqual(tiles[5].label, "Back")
-        self.assertTrue(ui.is_back_tile(tiles[5]))
-        seven = []
-        names = (
-            "Kitchen", "Hall", "Porch", "Desk", "Lamp", "Fan", "Spare",
-        )
+        self.assertEqual(tiles[7].label, "Back")
+        self.assertTrue(ui.is_back_tile(tiles[7]))
+        self.assertFalse(any(ui.is_page_tile(tile) for tile in tiles))
+        six = []
+        names6 = ("Kitchen", "Hall", "Porch", "Desk", "Lamp", "Fan")
         index = 0
-        while index < 7:
-            seven.append({
+        while index < 6:
+            six.append({
                 "id": "light-%d" % (index + 1),
-                "label": names[index],
-                "on": index % 2 == 0,
+                "label": names6[index],
+                "on": False,
                 "available": True,
             })
             index += 1
-        page0 = ui.make_light_tiles(seven, page=0)
+        six_tiles = ui.make_light_tiles(six)
+        self.assertEqual(
+            [tile.label for tile in six_tiles],
+            ["Kitchen", "Hall", "Porch", "Desk", "Lamp", "Fan", "", "Back"])
+        self.assertFalse(any(ui.is_page_tile(tile) for tile in six_tiles))
+        seven = list(six) + [{
+            "id": "light-7", "label": "Spare", "on": True, "available": True,
+        }]
+        seven_tiles = ui.make_light_tiles(seven)
+        self.assertEqual(
+            [tile.label for tile in seven_tiles],
+            ["Kitchen", "Hall", "Porch", "Desk", "Lamp", "Fan", "Spare", "Back"])
+        self.assertFalse(any(ui.is_page_tile(tile) for tile in seven_tiles))
+        self.assertEqual(ui.lights_page_count(7), 1)
+        eight = list(seven) + [{
+            "id": "light-8", "label": "Eight", "on": False, "available": True,
+        }]
+        page0 = ui.make_light_tiles(eight, page=0)
         self.assertEqual(
             [tile.label for tile in page0],
-            ["Kitchen", "Hall", "Porch", "Desk", "Next", "Back"])
-        self.assertTrue(ui.is_page_tile(page0[4]))
-        self.assertEqual(page0[4].action, "next")
-        page1 = ui.make_light_tiles(seven, page=1)
+            ["Kitchen", "Hall", "Porch", "Desk", "Lamp", "Fan", "Next", "Back"])
+        self.assertEqual(page0[6].action, "next")
+        page1 = ui.make_light_tiles(eight, page=1)
         self.assertEqual(
             [tile.label for tile in page1],
-            ["Lamp", "Fan", "Spare", "", "Prev", "Back"])
-        self.assertEqual(page1[4].action, "prev")
-        self.assertTrue(ui.is_blank_tile(page1[3]))
-        self.assertEqual(ui.next_lights_page(0, 7, "next"), 1)
-        self.assertEqual(ui.next_lights_page(1, 7, "prev"), 0)
-        nine = list(seven) + [
-            {"id": "light-8", "label": "Eight", "on": False, "available": True},
-            {"id": "light-9", "label": "Nine", "on": True, "available": True},
-        ]
-        self.assertEqual(ui.lights_page_count(9), 3)
-        last = ui.make_light_tiles(nine, page=2)
-        self.assertEqual(last[4].label, "Next")
-        self.assertEqual(ui.next_lights_page(2, 9, "next"), 0)
+            ["Spare", "Eight", "", "", "", "", "Prev", "Back"])
+        self.assertEqual(page1[6].action, "prev")
+        self.assertEqual(ui.next_lights_page(0, 8, "next"), 1)
+        self.assertEqual(ui.next_lights_page(1, 8, "prev"), 0)
+        thirteen = list(eight)
+        index = 9
+        while index <= 13:
+            thirteen.append({
+                "id": "light-%d" % index,
+                "label": "L%d" % index,
+                "on": False,
+                "available": True,
+            })
+            index += 1
+        self.assertEqual(ui.lights_page_count(13), 3)
+        last = ui.make_light_tiles(thirteen, page=2)
+        self.assertEqual(last[6].label, "Next")
+        self.assertEqual(ui.next_lights_page(2, 13, "next"), 0)
 
     def test_settings_update_and_back_hits(self):
         update = ui.settings_update_bounds()
