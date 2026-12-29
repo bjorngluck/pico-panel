@@ -544,3 +544,282 @@ def _remove(path):
         os.remove(path)
     except OSError:
         pass
+
+
+def _link():
+    try:
+        import link
+        return link
+    except ImportError:
+        from firmware import link
+        return link
+
+
+def installed_version(root="/"):
+    """Installed marker from version.py. Missing or unreadable files count as 0."""
+    path = _path(root, "version.py")
+    try:
+        handle = open(path, "rb")
+    except OSError:
+        return "0"
+    try:
+        text = handle.read().decode("utf-8")
+    except UnicodeError:
+        return "0"
+    finally:
+        handle.close()
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("VERSION"):
+            continue
+        if "=" not in stripped:
+            continue
+        raw = stripped.split("=", 1)[1].strip().strip("\"'")
+        if raw:
+            return raw
+    return "0"
+
+
+def parse_manifest(body):
+    """Manifest dict, or None when the body is not a usable update list."""
+    try:
+        if isinstance(body, bytes):
+            body = body.decode("utf-8")
+        manifest = json.loads(body)
+    except (ValueError, UnicodeError, TypeError):
+        return None
+    if not isinstance(manifest, dict):
+        return None
+    return manifest
+
+
+def version_number(value):
+    """Integer version, or None when the value is not a plain number."""
+    try:
+        if isinstance(value, bool) or not isinstance(value, (int, str)):
+            return None
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def is_newer(found, have):
+    """True when found is a higher integer than have."""
+    found_n = version_number(found)
+    have_n = version_number(have)
+    if found_n is None or have_n is None:
+        return False
+    return found_n > have_n
+
+
+def sha256_hex(data):
+    import binascii
+    import hashlib
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    return binascii.hexlify(hashlib.sha256(data).digest()).decode()
+
+
+def hashes_match(data, digest, size=None):
+    """True when SHA-256 and optional size match the manifest."""
+    if not isinstance(digest, str) or not digest:
+        return False
+    if size is not None:
+        if isinstance(size, bool) or not isinstance(size, int):
+            return False
+        if len(data) != size:
+            return False
+    return sha256_hex(data) == digest.lower()
+
+
+def _protected(rel):
+    if not isinstance(rel, str) or not rel:
+        return True
+    base = rel.replace("\\", "/").rsplit("/", 1)[-1]
+    return rel in NEVER or base in NEVER
+
+
+def stage_and_swap(root, planned, blobs):
+    """Write verified files, then rename. wifi.json, ap.json, and panel.json stay."""
+    import os
+    staged = []
+    try:
+        for item in planned:
+            rel = item["path"]
+            if _protected(rel):
+                continue
+            data = blobs.get(rel)
+            if data is None:
+                _drop_staged(root, staged)
+                return False, "missing file"
+            if not hashes_match(data, item["sha256"], item.get("size")):
+                _drop_staged(root, staged)
+                return False, "hash mismatch"
+            target = _path(root, rel)
+            folder = target.rsplit("/", 1)[0] if "/" in target.replace("\\", "/") else ""
+            if folder and folder not in (root, root.rstrip("/")):
+                try:
+                    os.makedirs(folder)
+                except OSError:
+                    pass
+            new = target + ".new"
+            _write_bytes(new, data)
+            staged.append((target, new, rel))
+        ordered = []
+        tail = []
+        for target, new, rel in staged:
+            base = rel.replace("\\", "/").rsplit("/", 1)[-1]
+            if base == "version.py":
+                tail.append((target, new))
+            else:
+                ordered.append((target, new))
+        for target, new in ordered + tail:
+            os.rename(new, target)
+        return True, ""
+    except Exception:
+        _drop_staged(root, staged)
+        return False, "swap failed"
+
+
+def _drop_staged(root, staged):
+    for item in staged:
+        if len(item) >= 2:
+            _remove(item[1])
+            _remove(item[1] + ".tmp")
+    del root
+
+
+def record_version(root, version):
+    """Write version.py after a successful swap."""
+    text = 'VERSION = "%s"\n' % str(version)
+    _write_bytes(_path(root, "version.py"), text.encode("utf-8"))
+
+
+def _code(root):
+    wifi = _read(root, "wifi.json")
+    if not isinstance(wifi, dict):
+        return ""
+    return str(wifi.get("code") or "").strip()
+
+
+def _paint(paint, lines):
+    if paint is None:
+        return
+    try:
+        paint(lines)
+    except Exception:
+        pass
+
+
+def run_button_update(root="/", paint=None, fetch_manifest=None, save_file=None, reset=None):
+    """One tap: fetch, compare, download, verify, swap, reboot. Never runs on boot."""
+    have = installed_version(root)
+    gateway = _gateway(root)
+    code = _code(root)
+    if not gateway.startswith("https://"):
+        _paint(paint, ["Update failed", "No gateway saved"])
+        return ["Update failed", "No gateway saved"]
+    if not code:
+        _paint(paint, ["Update failed", "No code saved"])
+        return ["Update failed", "No code saved"]
+    try:
+        if _set_clock() is not True:
+            _paint(paint, ["Update failed", "Clock not set"])
+            return ["Update failed", "Clock not set"]
+    except Exception:
+        _paint(paint, ["Update failed", "Clock not set"])
+        return ["Update failed", "Clock not set"]
+    getter = fetch_manifest
+    if getter is None:
+        getter = _link().fetch_manifest
+    try:
+        status, body = getter(gateway, code)
+    except Exception:
+        _paint(paint, ["Update failed", "Gateway not reached"])
+        return ["Update failed", "Gateway not reached"]
+    if status == 401:
+        _paint(paint, ["Update failed", "Gateway refused"])
+        return ["Update failed", "Gateway refused"]
+    if status != 200 or not body:
+        _paint(paint, ["Update failed", "Gateway not reached"])
+        return ["Update failed", "Gateway not reached"]
+    manifest = parse_manifest(body)
+    if manifest is None:
+        _paint(paint, ["Update failed", "Bad update"])
+        return ["Update failed", "Bad update"]
+    found = manifest.get("version")
+    if version_number(found) is None:
+        _paint(paint, ["Update failed", "Bad update"])
+        return ["Update failed", "Bad update"]
+    if not is_newer(found, have):
+        _paint(paint, ["Up to date", "version " + str(have)])
+        return ["Up to date", str(have)]
+    planned, reason = _plan(manifest)
+    if reason:
+        _paint(paint, ["Update failed", reason])
+        return ["Update failed", reason]
+    files = []
+    for item in planned:
+        if not _protected(item["path"]):
+            files.append(item)
+    if not files:
+        _paint(paint, ["Update failed", "No files"])
+        return ["Update failed", "No files"]
+    _paint(paint, ["Updating v" + str(found)])
+    saver = save_file
+    blobs = {}
+    total = len(files)
+    index = 0
+    for item in files:
+        index += 1
+        _paint(paint, ["Updating v" + str(found), "Downloading %d/%d" % (index, total)])
+        rel = item["path"]
+        dest = _path(root, rel) + ".new"
+        try:
+            if saver is None:
+                status = _link().save_file(gateway, code, rel, dest)
+                if status != 200:
+                    _drop_named(root, files)
+                    _paint(paint, ["Update failed", "Download failed"])
+                    return ["Update failed", "Download failed"]
+                handle = open(dest, "rb")
+                try:
+                    data = handle.read()
+                finally:
+                    handle.close()
+            else:
+                status, data = saver(gateway, code, rel)
+                if status != 200 or data is None:
+                    _drop_named(root, files)
+                    _paint(paint, ["Update failed", "Download failed"])
+                    return ["Update failed", "Download failed"]
+        except Exception:
+            _drop_named(root, files)
+            _paint(paint, ["Update failed", "Download failed"])
+            return ["Update failed", "Download failed"]
+        if not hashes_match(data, item["sha256"], item.get("size")):
+            _drop_named(root, files)
+            _paint(paint, ["Update failed", "hash mismatch"])
+            return ["Update failed", "hash mismatch"]
+        blobs[rel] = data
+    ok, why = stage_and_swap(root, files, blobs)
+    _drop_named(root, files)
+    if not ok:
+        _paint(paint, ["Update failed", why or "swap failed"])
+        return ["Update failed", why or "swap failed"]
+    record_version(root, found)
+    _paint(paint, ["Rebooting..."])
+    if reset is None:
+        import machine
+        machine.reset()
+    else:
+        reset()
+    return ["Rebooting..."]
+
+
+def _drop_named(root, files):
+    for item in files:
+        rel = item.get("path") if isinstance(item, dict) else None
+        if isinstance(rel, str) and rel:
+            _remove(_path(root, rel) + ".new")
+            _remove(_path(root, rel) + ".new.tmp")

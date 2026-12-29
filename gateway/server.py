@@ -113,6 +113,14 @@ def make_handler(gateway):
                 return False
             return True
 
+        def _ota_ok(self, method, body):
+            """X-Code from phone setup, or the existing HMAC headers."""
+            if gateway.accepts_code(self.headers.get("X-Code")):
+                return True
+            device = self.headers.get("X-Device", "")
+            signature = self.headers.get("X-Signature", "")
+            return gateway.authorized(device, method, self._path(), body, signature)
+
         def do_GET(self):
             if hasattr(self.server, "maybe_reload"):
                 self.server.maybe_reload()
@@ -126,7 +134,18 @@ def make_handler(gateway):
                     return
                 self._send(200, b'{"ok": true}', "application/json")
                 return
-            if path.startswith("/files/") and (path.endswith(".py") or path.endswith(".pem")):
+            if path == "/manifest.json" or path.startswith("/files/"):
+                if not self._ota_ok("GET", b""):
+                    self._send(401, b"", "text/plain")
+                    return
+                if path == "/manifest.json":
+                    try:
+                        body = gateway.manifest()
+                    except OSError:
+                        self._send(404, b"", "text/plain")
+                        return
+                    self._send(200, body, "application/json")
+                    return
                 body = gateway.file(path[len("/files/"):])
                 if body is None:
                     self._send(404, b"", "text/plain")
@@ -134,22 +153,6 @@ def make_handler(gateway):
                 self._send(200, body, "application/octet-stream")
                 return
             if not self._guard("GET", b""):
-                return
-            if path == "/manifest.json":
-                try:
-                    body = gateway.manifest()
-                except OSError:
-                    self._send(404, b"", "text/plain")
-                    return
-                self._send(200, body, "application/json")
-                return
-            prefix = "/files/"
-            if path.startswith(prefix):
-                body = gateway.file(path[len(prefix):])
-                if body is None:
-                    self._send(404, b"", "text/plain")
-                    return
-                self._send(200, body, "application/octet-stream")
                 return
             self._send(404, b"", "text/plain")
 

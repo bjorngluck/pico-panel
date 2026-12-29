@@ -1,12 +1,6 @@
 # The radio stays off. A saved network is joined only for setup check or an update.
 
 try:
-    import update
-    update.boot("/", "/")
-except Exception:
-    pass
-
-try:
     import guard
     guard.boot("/")
 except Exception:
