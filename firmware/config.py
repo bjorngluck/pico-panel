@@ -39,6 +39,15 @@ SCREEN_W = 480
 SCREEN_H = 320
 RAW_FULL = 4096.0
 
+# Tile grid. Defaults are 3x2. Raise GRID_COLS or GRID_ROWS to grow the grid.
+GRID_COLS = 3
+GRID_ROWS = 2
+TZ_OFFSET_MIN = 120
+STATUS_BAR_H = 36
+TILE_PAD = 8
+STATUS_REFRESH_MS = 60000
+NTP_TIMEOUT_S = 3
+
 # ICM-20948 accel. Sum of absolute axis deltas, about a quarter g at +/-2 g.
 IMU_ADDR = 0x68
 IMU_WAKE_DELTA = 4000
@@ -82,12 +91,12 @@ OTA_GOOD_MS = 15000
 OTA_ROOT = "/ota"
 
 # Tile grid. 3x2 under the status line. No full framebuffer.
-TILE_COLS = 3
-TILE_ROWS = 2
-TILE_STATUS_H = 16
+TILE_COLS = GRID_COLS
+TILE_ROWS = GRID_ROWS
+TILE_STATUS_H = STATUS_BAR_H
 TILE_DOTS_H = 12
-TILE_MARGIN = 6
-TILE_GAP = 6
+TILE_MARGIN = TILE_PAD
+TILE_GAP = 8
 TILE_EDGE = 28
 TILE_SWIPE_MIN = 60
 TILE_BAND_H = 16

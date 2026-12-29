@@ -46,6 +46,7 @@ firmware/panel.py panel.py
 firmware/text.py text.py
 firmware/backlight.py backlight.py
 firmware/touch.py touch.py
+firmware/ui.py ui.py
 tests/bench/display_strip.py display_strip.py
 tests/bench/gauge.py gauge.py
 EOF
@@ -126,6 +127,7 @@ firmware/panel.py panel.py
 firmware/text.py text.py
 firmware/backlight.py backlight.py
 firmware/touch.py touch.py
+firmware/ui.py ui.py
 tests/bench/display_strip.py display_strip.py
 tests/bench/gauge.py gauge.py
 EOF

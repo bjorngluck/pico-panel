@@ -138,6 +138,19 @@ def draw_button(spi, dc, cs, x=None, y=None, width=None, height=None, label=None
     blit(spi, dc, cs, x, text_y, buf, width, config.LINE_H)
 
 
+def ready_lcd(spi, lcd_cs, touch_cs):
+    """Touch CS high, LCD CS idle, LCD baud restored. Call before a blit."""
+    if touch_cs is not None:
+        touch_cs.value(1)
+    if lcd_cs is not None:
+        lcd_cs.value(1)
+    if hasattr(spi, "init"):
+        try:
+            spi.init(baudrate=config.SPI_BAUD)
+        except Exception:
+            pass
+
+
 def draw_connected(spi, dc, cs, gateway, version):
     """Connected status plus the Check for update button."""
     fill_screen(spi, dc, cs)
