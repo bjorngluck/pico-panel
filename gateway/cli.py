@@ -1,0 +1,214 @@
+# serve and publish. Secrets stay in /data and /certs, not in the environment.
+
+import hashlib
+import json
+import logging
+import os
+import sys
+
+import gateway.config as config
+import gateway.server as server
+import gateway.sign as sign
+import gateway.store as store
+
+PROTECTED = {
+    "boot.py",
+    "update.py",
+    "setup_ap.py",
+    "tlsclient.py",
+    "isrgrootx1.pem",
+    "isrgrootx2.pem",
+    "ca/isrg-root-x1.pem",
+    "ca/isrg-root-x2.pem",
+    "wifi.json",
+    "ap.json",
+    "panel.json",
+}
+
+
+def _skip_secret(rel):
+    base = rel.replace("\\", "/").rsplit("/", 1)[-1]
+    if base in ("panel.json", "wifi.json", "ap.json") or base.endswith(".key"):
+        return True
+    return False
+
+
+def _protected(rel):
+    norm = rel.replace("\\", "/").lstrip("/")
+    if norm.startswith("app/"):
+        norm = norm[4:]
+    base = norm.rsplit("/", 1)[-1]
+    return norm in PROTECTED or ("app/" + norm) in PROTECTED or base in PROTECTED
+
+
+def collect(src_dir, core=True):
+    found = []
+    src_dir = os.path.abspath(src_dir)
+    for dirpath, _dirs, names in os.walk(src_dir):
+        for name in sorted(names):
+            full = os.path.join(dirpath, name)
+            rel = os.path.relpath(full, src_dir).replace("\\", "/")
+            if _skip_secret(rel):
+                continue
+            if not (name.endswith(".py") or name.endswith(".pem")):
+                continue
+            if _protected(rel) and not core:
+                continue
+            parent = rel.rsplit("/", 1)[0] if "/" in rel else ""
+            if parent == "certs" or parent.endswith("/certs"):
+                rel = name
+            with open(full, "rb") as handle:
+                found.append((rel, handle.read()))
+    found.sort(key=lambda item: item[0])
+    return found
+
+
+def build_manifest(entries, version, key, channel, core=False):
+    files = []
+    for path, data in entries:
+        if _protected(path) and not core:
+            raise SystemExit("protected")
+        files.append({
+            "path": path,
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "size": len(data),
+        })
+    manifest = {
+        "version": str(version),
+        "channel": channel,
+        "core": bool(core),
+        "files": files,
+    }
+    return sign.sign_manifest(manifest, key)
+
+
+def write_release(dest, entries, manifest):
+    files_dir = os.path.join(dest, "files")
+    os.makedirs(files_dir, exist_ok=True)
+    for path, data in entries:
+        out = os.path.join(files_dir, path)
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        with open(out, "wb") as handle:
+            handle.write(data)
+    text = json.dumps(manifest)
+    with open(os.path.join(dest, "manifest.json"), "w", encoding="utf-8") as handle:
+        handle.write(text)
+    return manifest
+
+
+def default_src(cfg):
+    if cfg.get("src"):
+        return cfg["src"]
+    payload = "/opt/gateway/payload"
+    if os.path.isdir(payload):
+        return payload
+    here = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(os.path.dirname(here), "firmware")
+
+
+def _setup_log(level):
+    logging.basicConfig(
+        level=getattr(logging, str(level).upper(), logging.INFO),
+        stream=sys.stdout,
+        format="%(asctime)s %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+    )
+
+
+def _key_bytes(path):
+    with open(path, "rb") as handle:
+        data = handle.read().strip()
+    try:
+        text = data.decode("ascii")
+        if len(text) >= 32 and len(text) % 2 == 0:
+            return bytes.fromhex(text)
+    except ValueError:
+        pass
+    return data
+
+
+def cmd_publish(argv, cfg):
+    channel = "dev"
+    version = None
+    src = None
+    dest = None
+    key_path = None
+    device = None
+    core = True
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--channel":
+            channel = argv[i + 1]
+            i += 2
+        elif arg == "--version":
+            version = argv[i + 1]
+            i += 2
+        elif arg == "--src":
+            src = argv[i + 1]
+            i += 2
+        elif arg == "--dest":
+            dest = argv[i + 1]
+            i += 2
+        elif arg == "--key":
+            key_path = argv[i + 1]
+            i += 2
+        elif arg == "--device":
+            device = argv[i + 1]
+            i += 2
+        elif arg == "--core":
+            i += 1
+        else:
+            print("usage: publish --channel dev [--core]")
+            return 2
+    src = src or default_src(cfg)
+    dest = dest or cfg["publish"]
+    if version is None:
+        previous = os.path.join(dest, "manifest.json")
+        if os.path.isfile(previous):
+            with open(previous, encoding="utf-8") as handle:
+                version = str(int(json.load(handle)["version"]) + 1)
+        else:
+            version = "1"
+    if key_path:
+        key = _key_bytes(key_path)
+    else:
+        key = store.reader_key(cfg["data"], device)
+    entries = collect(src, core=core)
+    entries = [e for e in entries if e[0] != "version.py"]
+    entries.append(("version.py", ('VERSION = "%s"\n' % version).encode()))
+    manifest = build_manifest(entries, version, key, channel, core=core)
+    write_release(dest, entries, manifest)
+    print(dest)
+    return 0
+
+
+def cmd_pair(cfg):
+    code, expires = store.mint(cfg["data"])
+    print(code)
+    print(expires)
+    return 0
+
+
+def cmd_serve(cfg):
+    _setup_log(cfg["log_level"])
+    httpd = server.serve(
+        cfg["publish"], cfg["data"], cfg["cert_file"], cfg["key_file"],
+        host=cfg["host"], port=cfg["port"])
+    server.install_sighup(httpd)
+    logging.getLogger("gateway").info("listening %s:%s", cfg["host"], cfg["port"])
+    httpd.serve_forever()
+    return 0
+
+
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    cfg = config.load_config()
+    if not args or args[0] == "serve":
+        return cmd_serve(cfg)
+    if args[0] == "publish":
+        return cmd_publish(args[1:], cfg)
+    if args[0] == "pair":
+        return cmd_pair(cfg)
+    print("usage: python -m gateway [serve|publish|pair]")
+    return 2

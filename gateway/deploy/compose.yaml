@@ -1,0 +1,71 @@
+services:
+  gateway:
+    image: pico-panel-gateway:dev
+    build:
+      context: ../..
+      dockerfile: gateway/Dockerfile
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    ports:
+      - "${GATEWAY_BIND:?set GATEWAY_BIND in .env}:${GATEWAY_PORT:-10443}:${GATEWAY_PORT:-10443}"
+    environment:
+      GATEWAY_PORT: "${GATEWAY_PORT:-10443}"
+      GATEWAY_CERT_FILE: /certs/fullchain.pem
+      GATEWAY_KEY_FILE: /certs/tls.key
+      GATEWAY_PUBLISH: /releases
+      GATEWAY_DATA: /data
+      GATEWAY_LOG_LEVEL: info
+    volumes:
+      - type: bind
+        source: ./local/certs
+        target: /certs
+        read_only: true
+      - type: bind
+        source: ./local/releases
+        target: /releases
+      - gateway_data:/data
+      - type: bind
+        source: ./local/code
+        target: /data/code
+        read_only: true
+      - type: bind
+        source: ./local/logs
+        target: /data/logs
+    tmpfs:
+      - /tmp
+    command:
+      - serve
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import os, socket, ssl
+          port = int(os.environ.get("GATEWAY_PORT", "10443"))
+          ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+          ctx.check_hostname = False
+          ctx.verify_mode = ssl.CERT_NONE
+          raw = socket.create_connection(("127.0.0.1", port), 3)
+          tls = ctx.wrap_socket(raw)
+          tls.sendall(b"GET /health HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n")
+          data = b""
+          while len(data) < 64:
+              block = tls.recv(64)
+              if not block:
+                  break
+              data += block
+          tls.close()
+          raise SystemExit(0 if b" 200 " in data.split(b"\r\n", 1)[0] else 1)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  gateway_data:

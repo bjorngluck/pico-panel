@@ -1,6 +1,9 @@
 """Map the light sensor to a backlight duty and smooth it."""
 
-from firmware import config
+try:
+    import config
+except ImportError:
+    from firmware import config
 
 
 def clamp(value, lo, hi):

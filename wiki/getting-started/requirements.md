@@ -13,8 +13,8 @@ Parts list: [Bill of materials](../hardware/bom.md). Safety: [Safety](../hardwar
 
 | Tool | Why |
 |------|-----|
-| Python 3.12 | Host tests and the bridge image |
-| Docker | Run the bridge |
+| Python 3.12 | Host tests and the gateway image |
+| Docker | Run the gateway |
 | OpenSCAD | Export the case STLs |
 | `mpremote` | Copy bench scripts to the board |
 | `gitleaks` and `pre-commit` | Local secret checks |

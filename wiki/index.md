@@ -1,6 +1,6 @@
 # Pico Panel documentation
 
-**DIY smart-home touch panel.** The Pico talks only to a local bridge. The Home Assistant token stays on that bridge.
+**DIY touch panel.** The Pico joins Wi-Fi through a phone form, then checks a local HTTPS gateway.
 
 <div class="ph-home-cta" markdown="1">
 <div class="ph-home-cta__demo" markdown="1">
@@ -39,8 +39,8 @@ Star the project, join the discussion, or open an issue.
 
 | | |
 |---|---|
-| **Tree** | Hardware, dock and case source, bridge MVP, and architecture contracts are in place. |
-| **Firmware** | Base panel loop is in `firmware/`: tile grid, idle dim, cell-voltage guard, and the signed bridge client. Pairing is next. |
+| **Tree** | Hardware, dock and case source, firmware onboarding, and the HTTPS gateway are in place. |
+| **Firmware** | `firmware/` holds phone Wi-Fi setup, TLS, and the ILI9488 drivers. `./flash.sh` copies those files to flash root. |
 | **Source** | [github.com/bjorngluck/pico-panel](https://github.com/bjorngluck/pico-panel) |
 | **Docs (this site)** | [pico-panel-docs.hacknow.info](https://pico-panel-docs.hacknow.info/) |
 | **Support** | [GitHub Issues](https://github.com/bjorngluck/pico-panel/issues) |
@@ -51,33 +51,33 @@ If something is unclear or wrong, open a [GitHub Issue](https://github.com/bjorn
 
 ## What is Pico Panel?
 
-Pico Panel is a desk dock with a lift-out handheld. The handheld is a Raspberry Pi Pico 2 W on a Waveshare Pico-Eval-Board. Home Assistant stays on a LAN bridge. The panel holds only its own revocable key.
+Pico Panel is a desk dock with a lift-out handheld. The handheld is a Raspberry Pi Pico 2 W on a Waveshare Pico-Eval-Board. First boot starts the `pico-panel` access point. After join, the panel checks the gateway over TLS.
 
 ### What it is for
 
 | Pico Panel is for | Later work |
 |-------------------|------------|
-| A small LAN panel that talks only to the bridge | Tile UI and pairing on the handheld |
-| Allow-listed light actions | PIN-gated locks, alarms, and covers |
-| Host tests and bench bring-up | A tagged firmware release |
+| A small panel with phone Wi-Fi setup | A tagged firmware release |
+| TLS gateway check with a user code | Panel pages after the gateway check |
+| Host tests and bench bring-up | Signed production updates |
 
 ## Start here
 
 <div class="grid cards" markdown>
 
--   :material-server:{ .lg .middle } **Run the bridge**
+-   :material-server:{ .lg .middle } **Run the gateway**
 
     ---
 
-    Local config, secrets, and Docker Compose.
+    Certs, the user code, and Docker Compose.
 
-    [:octicons-arrow-right-24: Bridge setup](getting-started/bridge-setup.md)
+    [:octicons-arrow-right-24: Gateway setup](getting-started/gateway-setup.md)
 
 -   :material-chip:{ .lg .middle } **Bench bring-up**
 
     ---
 
-    Official MicroPython, then the phase 0 scripts.
+    Official MicroPython, then `./flash.sh` and the phase 0 scripts.
 
     [:octicons-arrow-right-24: Bench](getting-started/bench-bringup.md)
 
@@ -85,7 +85,7 @@ Pico Panel is a desk dock with a lift-out handheld. The handheld is a Raspberry 
 
     ---
 
-    LAN-only bridge, TLS, HMAC, and allow-lists.
+    TLS, hostname checks, and files that stay off git.
 
     [:octicons-arrow-right-24: Security](security/index.md)
 
@@ -103,27 +103,26 @@ Pico Panel is a desk dock with a lift-out handheld. The handheld is a Raspberry 
 
 ```mermaid
 flowchart LR
-  HA[Home Assistant] --> Bridge[LAN bridge]
-  Bridge --> Panel[Pico 2 W panel]
-  Panel --> Tiles[Status page today]
+  Phone[Phone form] --> Panel[Pico 2 W panel]
+  Panel --> Gateway[HTTPS gateway]
 ```
 
 | Capability | What it does | Why it matters |
 |------------|--------------|----------------|
-| Bridge | Holds the HA token and allow-lists | The panel never stores an upstream credential |
-| Protocol | HMAC-SHA256, counters, default deny | A stolen panel key is limited to that panel's list |
-| Firmware loop | Status page, idle, voltage guard | The handheld can run on the bench today |
+| Setup AP | Shows `pico-panel` and `192.168.4.1` | First boot needs no USB Wi-Fi file |
+| Gateway | Checks `X-Code` on `GET /status` | The panel confirms the saved code over TLS |
+| Firmware | ILI9488 drawing and flash-root copy | The 480x320 panel can show setup text |
 | Case and dock | OpenSCAD handheld and desk dock | Charge through the pogo dock |
 
 ## Documentation map
 
 | Section | What you will learn |
 |---------|---------------------|
-| [Getting started](getting-started/index.md) | Requirements, bridge, bench |
+| [Getting started](getting-started/index.md) | Requirements, gateway, bench |
 | [Hardware](hardware/index.md) | Parts, pins, case, safety |
-| [Bridge](bridge/index.md) | Config, TLS, Docker |
-| [Firmware](firmware/index.md) | Current loop, roadmap, protocol |
+| [Gateway](gateway/index.md) | TLS, Docker, user code |
+| [Firmware](firmware/index.md) | Setup, flash, protocol |
 | [Security](security/index.md) | Threat model and hardening |
-| [Troubleshooting](troubleshooting/index.md) | Bridge and bench failures |
+| [Troubleshooting](troubleshooting/index.md) | Gateway and bench failures |
 | [Developers](developers/index.md) | Architecture, tests, wiki edits |
 | [Support the project](support.md) | Sponsors and Buy Me a Coffee |

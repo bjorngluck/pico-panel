@@ -4,12 +4,11 @@ The panel is untrusted. Anyone who can hold the handheld can reach USB, BOOTSEL,
 
 ## Model
 
-- The bridge stays on the LAN.
-- The Home Assistant token stays on the bridge.
-- The panel holds only its own revocable panel key.
-- TLS on the panel-to-bridge link and on the bridge-to-HA link.
-- HMAC-SHA256, monotonic counters, and default-deny allow-lists.
-- MVP actions are lights only.
+- The gateway stays on the LAN.
+- The user code stays in `gateway/deploy/local/code` on the host and in `wifi.json` on the board.
+- TLS verifies ISRG Root X1 and ISRG Root X2. Hostname checks stay on.
+- `GET /status` requires `X-Code`.
+- `./flash.sh` does not copy credentials.
 
 ## Pages
 

@@ -23,9 +23,8 @@ mkdocs serve
 
 - Short pages, one job each.
 - Numbered steps, tables, and code blocks for commands.
-- Example hosts: `bridge.example.invalid`, `ha.example.invalid`.
+- Example hosts: `gateway.example.com`.
 - Example addresses: `192.0.2.x`.
-- Example entities: `light.example_1`.
 - No live hostnames, addresses, tokens, or real entity names.
 - No em dashes.
 - Do not invent firmware features that are not in the tree. Mark upcoming phases clearly.

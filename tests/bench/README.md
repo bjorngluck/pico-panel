@@ -1,6 +1,6 @@
 # Phase 0 bench scripts
 
-Scripts: `gauge.py`, `dock_sense.py`, `backlight.py`, `battery_run.py`, `smoke.py`, `display_strip.py`, `touch_raw.py`, `mem_spike.py`. Wi-Fi, the bench endpoint, NTP host, RSSI label and throwaway CA path come from the gitignored `site.local`. Copy `site.local.example` from the repo root and replace every value that still starts with `<`. Do not put an HA token in that file or on the board.
+Scripts: `gauge.py`, `dock_sense.py`, `backlight.py`, `battery_run.py`, `smoke.py`, `display_strip.py`, `touch_raw.py`, `mem_spike.py`. Wi-Fi for the scripts that join a network still comes from a gitignored `site.local` on the board. Do not put a user code in that file.
 
 ## First boot after flash.sh
 
@@ -10,23 +10,19 @@ Flash the official Pico 2 W UF2, then copy the panel firmware from the repo root
 ./flash.sh
 ```
 
-`flash.sh` copies `main.py`, `firmware/`, and the bench gauge helpers. It never copies `site.local`, `local/`, or key files.
+`flash.sh` copies the panel files, `display_strip.py`, and `gauge.py` to flash root. It never copies `wifi.json`, `ap.json`, `panel.json`, or key files.
 
-If the board has no real Wi-Fi name and password in `site.local`, the panel shows the setup network, a session password, and `192.168.4.1`. Join `pico-panel` with that password, open `http://192.168.4.1`, and save the form. The panel resets after a save. If setup sits idle, the access point turns off and the base loop continues with no link.
+If `wifi.json` is missing, the panel shows the setup network, a session password, and `192.168.4.1`. Join `pico-panel` with that password, open `http://192.168.4.1`, and save the form.
 
 Bench scripts that join Wi-Fi still need `site.local` on the board. Copy that file with `mpremote` after the form save, or keep using the phase 0 copy steps below.
 
-`smoke.py`, `display_strip.py` and `touch_raw.py` do not read `site.local` and do not join Wi-Fi. `mem_spike.py` does. `battery_run.py` reads `site.local` for the Wi-Fi name and passphrase only. It does not open a CA file or an HA token.
-
-The throwaway bench CA is `local/bench-ca.pem` (gitignored). `ca_file` in `site.local` points at that path. TLS uses that CA only.
+`smoke.py`, `display_strip.py` and `touch_raw.py` do not read `site.local` and do not join Wi-Fi. `mem_spike.py` does. `battery_run.py` reads `site.local` for the Wi-Fi name and passphrase only.
 
 `rssi_label` is `cell_out`, `cell_in` or `cased`. The `cell_out` run saves `rssi_cell_out.json`. A later `cell_in` run warns if the mean RSSI is more than 6 dB worse.
 
 NTP over 3 s prints `WARN` and `RTC returns for display only`. TLS still runs when the NTP set succeeded.
 
 The production build disables the UART REPL console. Only bench_build keeps it. These scripts run on the bench image.
-
-`scripts/make_bench_ca.sh` writes a throwaway bench CA and server cert under `local/` (ECDSA P-256). That CA is not the production CA. `scripts/bench_stub.sh` runs `openssl s_server -www` with `local/bench-server.pem` and `local/bench-server.key` on `<port>`. It refuses to start when either file is missing, and it prints `<port>` before it listens. `tests/bench/host/tls_echo_server.py` serves a TLS echo with that cert. Host and port come from its arguments. The default bind is `0.0.0.0`.
 
 ## Run sheet
 
@@ -42,14 +38,11 @@ The on-board LED blinks once at each backlight step. On Pico 2 W that is `Pin("L
 `place.txt` is one word, `docked` or `undocked`, copied before unplugging so the log lines name the run. Logs open in append mode, so remove the flash log after each copy. Otherwise the next run keeps the previous lines. Delete `main.py` after copying the log so the next boot does not start the bench again. The backlight meter run is docked only. Undocked, the dock meter reads 0. Run that pass after charging finishes (the board charge LED is off) so the meter shows load only, not charge current.
 
 ```sh
-cp site.local.example site.local
-# Edit site.local. Replace placeholders. Keep ca_file=local/bench-ca.pem.
-# Put the throwaway bench CA at local/bench-ca.pem. No HA token.
-# scripts/make_bench_ca.sh '<bench-host>'
+# Write a gitignored site.local with wifi_ssid, wifi_psk, endpoint, and related bench keys.
+# Replace every value that still starts with <.
 
 mpremote mkdir :local
 mpremote cp site.local :site.local
-mpremote cp local/bench-ca.pem :local/bench-ca.pem
 mpremote cp tests/bench/site_config.py :
 mpremote cp tests/bench/smoke.py :
 mpremote cp tests/bench/display_strip.py :
@@ -141,7 +134,7 @@ One docked backlight run, after the board charge LED is off. Fill V, A, and W fr
 
 ### Closed-case UART check
 
-On a production image (UART console not attached), at 115200 through the CP2102, send Enter, Ctrl-C, Ctrl-A, Ctrl-E, and Ctrl-D. Expect no `>>>` and no raw REPL banner. The UI keeps running. `firmware/uart_app.py` accepts only a fixed 4-byte frame and drops bytes 0x01 through 0x05. This check is not the official UF2 bench. The official UF2 still has a REPL.
+On a production image (UART console not attached), at 115200 through the CP2102, send Enter, Ctrl-C, Ctrl-A, Ctrl-E, and Ctrl-D. Expect no `>>>` and no raw REPL banner. This check is not the official UF2 bench. The official UF2 still has a REPL.
 
 `mpremote` runs the file from the host, so copy `site_config.py` before `mem_spike.py` (it imports that module on the board). `display_strip.py` and `touch_raw.py` are also copied because `mem_spike.py` imports them for the heap checkpoints.
 

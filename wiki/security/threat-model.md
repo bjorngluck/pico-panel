@@ -4,25 +4,23 @@ The full draft is [docs/THREAT_MODEL_v0.md](https://github.com/bjorngluck/pico-p
 
 ## Assets
 
-- Home Assistant token on the bridge
-- Per-panel keys
+- User code on the gateway host
 - TLS private key
-- Allow-lists and layout policy
+- Wi-Fi password in `wifi.json` on the board
 
 ## Trust
 
 | Actor | Trust |
 | --- | --- |
-| Bridge host | Holds upstream credentials |
+| Gateway host | Holds the user code and TLS key |
 | Panel | Untrusted. Physical access is assumed |
-| LAN clients | Untrusted until HMAC and TLS checks pass |
+| LAN clients | Untrusted until TLS and `X-Code` checks pass |
 | Public git tree | Placeholders only |
 
 ## Decisions that still shape the design
 
-- The bridge is mandatory for every build except a bench build.
-- PIN digits are collected on the panel. The bridge checks them. That stack is not built yet.
-- NTP fails closed. Certificate verification is never skipped.
+- Certificate verification is never skipped.
 - Vendor MicroPython images are not used.
+- USB flash does not copy credentials.
 
 Physical USB flash extraction of an unlocked Pico 2 W is out of scope for the security policy. See [SECURITY.md](https://github.com/bjorngluck/pico-panel/blob/main/SECURITY.md).

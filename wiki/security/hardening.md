@@ -1,27 +1,25 @@
 # Hardening
 
-## Bridge host
+## Gateway host
 
 - Only the owner is in the `docker` group.
-- The Home Assistant user for this bridge is not an administrator.
-- That user can log in from the local network only.
-- A token for that user is refused from outside the LAN.
-- Load `bridge/deploy/egress.nft` after replacing the documentation addresses.
+- Secret files mode 600.
+- No secrets in Compose `environment:` or in `.env`.
+- `gitleaks` before commit. CI scans full history.
 
 ## Secrets
 
-- Secret files mode 600, owner 10001.
-- No secrets in Compose `environment:` or in `.env`.
-- No Home Assistant token on the Pico.
-- `gitleaks` before commit. CI scans full history.
+- `gateway/deploy/.env`
+- `gateway/deploy/local/`
+- `wifi.json`, `ap.json`, and `panel.json` on the board
 
 ## Panel
 
 - Flash only the official Pico 2 W MicroPython UF2, or a later pinned build.
 - Record the SHA-256 of every UF2 flashed.
-- Keep `site.local` and panel keys off git.
-- Production images keep the UART REPL off. Bench images keep it.
+- Keep `wifi.json` and the user code off git.
+- Certificate verification is never skipped.
 
 ## Repo
 
-Placeholders only: `192.0.2.x`, `*.example.invalid`, `light.example_1`. No real hostnames, LAN IPs, tokens, or entity names from a real home.
+Placeholders only: `192.0.2.x`, `gateway.example.com`. No real hostnames, LAN IPs, tokens, or entity names from a real home.

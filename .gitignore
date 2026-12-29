@@ -5,11 +5,16 @@ __pycache__/
 *.uf2
 build.local.*
 *.env
-bridge/deploy/.env
+gateway/deploy/.env
+gateway/deploy/local/
 *.pem
+!firmware/certs/*.pem
 *.key
 *.der
 secrets*.json
+wifi.json
+ap.json
+panel.json
 # third-party downloads (fetch from vendor, see research/SOURCES.md)
 research/code.zip
 research/code/
@@ -22,14 +27,10 @@ hardware/src/*.txt
 *.md.bak
 site.local
 site.local.*
-!site.local.example
 # local gitleaks extension (real home suffix); see CONTRIBUTING.md
 .gitleaks.local.toml
 # RS1 and other flash dumps
 *.bin
-# Panel spike. The per-panel bridge key and counter state stay off git.
-spikes/local/
-spikes/local/panel.key
 dumps/
 hardware/case/stl/
 hardware/case/png/*
