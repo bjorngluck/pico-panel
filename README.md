@@ -1,6 +1,6 @@
 # Pico Panel
 
-**DIY smart-home touch panel. The Pico talks only to a local bridge, and the Home Assistant token stays on that bridge.**
+**DIY touch panel. First boot starts a phone Wi-Fi form, then the Pico checks a local HTTPS gateway.**
 
 ![Pico Panel handheld seated in the desk dock, front three-quarter view](hardware/case/png/dock_with_handheld.png)
 
@@ -17,33 +17,31 @@
 
 ### Why Pico Panel?
 
-A wall tablet or a phone can show Home Assistant. A dedicated panel should sit on the desk, show a few tiles, and stay a small MicroPython image. Layout policy, allow-lists, and every upstream credential belong on a computer you control. The handheld stays a Raspberry Pi Pico 2 W on a Waveshare Pico-Eval-Board.
+A dedicated panel should sit on the desk and stay a small MicroPython image. The handheld is a Raspberry Pi Pico 2 W on a Waveshare Pico-Eval-Board. Wi-Fi, the gateway URL, and the user code are entered from a phone. The gateway stays on a computer you control.
 
 ### Key features
 
 - 3.5 inch 480x320 touch panel on a Pico 2 W
 - Desk dock with a lift-out handheld and a 1S LiPo
-- Bridge service in Docker Compose: Home Assistant first, PiHerder later
-- TLS on the panel-to-bridge link and on the bridge-to-HA link
-- Per-panel HMAC keys, counters, and allow-lists
-- MVP actions limited to lights
-- Host tests for the bridge, protocol, and current firmware loop
+- Phone Wi-Fi setup on the `pico-panel` access point
+- TLS gateway check with `X-Code` on `GET /status`
+- USB flash that copies firmware and no credentials
+- Host tests for setup, flash, the gateway, and the bench scripts
 
 ### Current status
 
-Hardware, dock and case source, the bridge MVP, and the architecture contracts are in place. The base panel loop in `firmware/` shows a status page, idle dim, and a cell-voltage guard. Tile UI, pairing, and the signed panel-to-bridge client are next. Early UI and protocol work lives under `spikes/`. Design history lives in `docs/*_v0.md`.
+Hardware, dock and case source, firmware onboarding, and the HTTPS gateway are in place. `./flash.sh` copies the panel files to flash root. Design history lives in `docs/*_v0.md`.
 
 ### Security model
 
 The panel is untrusted. Anyone who can hold it can reach USB, BOOTSEL, and flash.
 
-- The bridge stays on the LAN.
-- Panel-to-bridge TLS pins the CA and checks the hostname.
-- Calls use HMAC-SHA256 and a default-deny allow-list.
-- The Home Assistant token stays on the bridge, never on the Pico.
-- Real Wi-Fi, host, token, and entity values stay in gitignored local files.
+- The gateway stays on the LAN.
+- The panel verifies ISRG Root X1 and ISRG Root X2 and checks the hostname.
+- `GET /status` requires the user code.
+- Real Wi-Fi, host, and code values stay in gitignored local files.
 
-See [SECURITY.md](SECURITY.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+See [SECURITY.md](SECURITY.md).
 
 ### Hardware
 
@@ -72,44 +70,44 @@ python -m pytest tests
 sh scripts/check_no_dupterm.sh
 ```
 
-Start the bridge from a checkout. Details are in [bridge/README.md](bridge/README.md):
+Start the gateway from a checkout. Details are in [gateway/README.md](gateway/README.md):
 
 ```
-mkdir -p local
-cp bridge/local.example.json local/bridge.json
-# Write the HA token, panel keys, TLS key, and certificate into
-# local/ha_token, local/panel.keys, local/tls.key, and local/tls.pem.
-cp bridge/deploy/.env.example bridge/deploy/.env
-# edit bridge/deploy/.env
-cd bridge/deploy
+mkdir -p gateway/deploy/local/certs gateway/deploy/local/releases gateway/deploy/local/logs
+cp gateway/deploy/.env.example gateway/deploy/.env
+# Drop fullchain.pem and tls.key into gateway/deploy/local/certs.
+# Write the user secret into gateway/deploy/local/code.
+cd gateway/deploy
 docker compose up -d --build
 ```
 
-Placeholders only in this tree: `bridge.example.invalid`, `ha.example.invalid`, `192.0.2.x`, `light.example_1`. Copy `site.local.example` to `site.local` for bench values. Keep `site.local`, `local/`, tokens, and keys out of git.
+Placeholders only in this tree: `gateway.example.com`, `192.0.2.10`. Keep `wifi.json`, `gateway/deploy/.env`, `gateway/deploy/local/`, tokens, and keys out of git.
+
+Copy firmware to the board:
+
+```
+./flash.sh
+```
+
+When `wifi.json` is missing, join `pico-panel` and open `http://192.168.4.1`.
 
 ### Layout
 
 Current tree:
 
-- `bridge/`: bridge service and Docker Compose deploy
-- `firmware/`: base panel loop (status page, idle, voltage guard)
+- `gateway/`: HTTPS gateway and Docker Compose deploy
+- `firmware/`: boot, phone setup, TLS, and ILI9488 drivers
 - `hardware/case/` and `hardware/dock/`: OpenSCAD case and dock source
-- `docs/ARCHITECTURE.md`: current panel, bridge, and protocol contracts
 - `docs/HW_NOTES.md`: pin map to build to
 - `tests/`: host tests and bench scripts
 - `wiki/`: public docs, published at [pico-panel-docs.hacknow.info](https://pico-panel-docs.hacknow.info/)
-
-Early design notes and spikes:
-
-- `spikes/`: throwaway panel UI and protocol spikes
-- `docs/REQUIREMENTS_v0.md`, `docs/REQUIREMENTS_v1.md`, `docs/THREAT_MODEL_v0.md`, `docs/HW_NOTES_v0.md`, `firmware/PLAN_v0.md`
 
 Vendor wiki pages, drawings, and demo code are downloaded from the vendor. See [research/SOURCES.md](research/SOURCES.md).
 
 ### Prerequisites
 
 - Python 3.12
-- Docker, to run the bridge
+- Docker, to run the gateway
 - OpenSCAD, to export the case STLs
 - MicroPython on a Raspberry Pi Pico 2 W, for bench bring-up
 - `gitleaks` and `pre-commit`, for local secret checks
@@ -118,8 +116,7 @@ Vendor wiki pages, drawings, and demo code are downloaded from the vendor. See [
 
 Full docs and wiki: [pico-panel-docs.hacknow.info](https://pico-panel-docs.hacknow.info/)
 
-- Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- Bridge: [bridge/README.md](bridge/README.md)
+- Gateway: [gateway/README.md](gateway/README.md)
 - Case: [hardware/case/README.md](hardware/case/README.md)
 - Pin map: [docs/HW_NOTES.md](docs/HW_NOTES.md)
 - Security policy: [SECURITY.md](SECURITY.md)

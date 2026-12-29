@@ -146,7 +146,7 @@ nav:
   - Getting started:
       - Overview: getting-started/index.md
       - Requirements: getting-started/requirements.md
-      - Bridge setup: getting-started/bridge-setup.md
+      - Gateway setup: getting-started/gateway-setup.md
       - Bench bring-up: getting-started/bench-bringup.md
   - Hardware:
       - Overview: hardware/index.md
@@ -154,24 +154,21 @@ nav:
       - Pins: hardware/pins.md
       - Case and dock: hardware/case-and-dock.md
       - Safety: hardware/safety.md
-  - Bridge:
-      - Overview: bridge/index.md
-      - Config and allow-list: bridge/config-and-allowlist.md
-      - TLS and secrets: bridge/tls-and-secrets.md
-      - Docker deploy: bridge/docker-deploy.md
+  - Gateway:
+      - Overview: gateway/index.md
+      - TLS and secrets: gateway/tls-and-secrets.md
+      - Docker deploy: gateway/docker-deploy.md
   - Firmware:
       - Overview: firmware/index.md
       - Status and roadmap: firmware/status-and-roadmap.md
       - Protocol: firmware/protocol.md
-      - Tile UI bench: firmware/tiles.md
-      - Dev OTA bench: firmware/ota-dev.md
   - Security:
       - Overview: security/index.md
       - Threat model: security/threat-model.md
       - Hardening: security/hardening.md
   - Troubleshooting:
       - Overview: troubleshooting/index.md
-      - Bridge: troubleshooting/bridge.md
+      - Gateway: troubleshooting/gateway.md
       - Hardware and bench: troubleshooting/hardware-and-bench.md
   - Developers:
       - Overview: developers/index.md

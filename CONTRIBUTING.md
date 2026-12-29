@@ -20,7 +20,7 @@ All contributions are offered under the **[MIT License](LICENSE)**. By submittin
 ## Getting started
 
 - Read the [README](README.md), the [wiki](https://pico-panel-docs.hacknow.info/), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and [SECURITY.md](SECURITY.md).
-- Bridge setup lives in [bridge/README.md](bridge/README.md). Case source lives in [hardware/case/README.md](hardware/case/README.md).
+- Gateway setup lives in [gateway/README.md](gateway/README.md). Case source lives in [hardware/case/README.md](hardware/case/README.md).
 - Look for issues tagged `good first issue` or `help wanted`.
 
 ## Branch and pull request workflow
@@ -43,7 +43,7 @@ sh scripts/check_no_dupterm.sh
 gitleaks detect --config .gitleaks.toml
 ```
 
-Host tests check bridge behavior, protocol rules, and the current firmware loop on the host. They cannot see whether the glass painted a tile.
+Host tests check setup, flash, the gateway, and the bench scripts on the host. They cannot see whether the glass painted a line.
 
 Install the pre-commit hook so gitleaks runs before each commit:
 
@@ -62,17 +62,17 @@ mkdocs build --strict
 
 ## Placeholders only
 
-Committed examples use RFC 5737 addresses (`192.0.2.x`) and RFC 2606 names (`*.example.invalid`). Do not commit real hostnames, LAN IPs, tokens, or Home Assistant entity names from a real home.
+Committed examples use RFC 5737 addresses (`192.0.2.x`) and `gateway.example.com`. Do not commit real hostnames, LAN IPs, tokens, or Wi-Fi passwords from a real home.
 
 | Do | Don't |
 |----|--------|
 | Update the matching wiki page when a user-visible contract changes | Leave a public behavior change undocumented |
 | Prefer the same PR as the code | Put live hostnames, addresses, or secrets in docs |
-| Keep example hosts as `bridge.example.invalid` and addresses as `192.0.2.x` | Commit `site.local`, tokens, panel keys, or TLS keys |
+| Keep example hosts as `gateway.example.com` and addresses as `192.0.2.x` | Commit `wifi.json`, tokens, user codes, or TLS keys |
 
 ## Documentation
 
-Operator docs live in **`wiki/`** (MkDocs, published at [pico-panel-docs.hacknow.info](https://pico-panel-docs.hacknow.info/)). Engineering notes live in **`docs/`**. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) is the current contract. Files named `*_v0.md` and the trees under `spikes/` are early design notes and throwaway spikes.
+Operator docs live in **`wiki/`** (MkDocs, published at [pico-panel-docs.hacknow.info](https://pico-panel-docs.hacknow.info/)). Engineering notes live in **`docs/`**. Files named `*_v0.md` are early design notes.
 
 Full wiki edit flow: [wiki/developers/contributing-docs.md](wiki/developers/contributing-docs.md).
 
@@ -85,11 +85,11 @@ Support goes through [GitHub Issues](https://github.com/bjorngluck/pico-panel/is
 - Expected vs actual behavior
 - Commit or branch
 - Steps to reproduce
-- Relevant logs with secrets removed (Wi-Fi password, HA token, panel keys, TLS key, real IPs, hostnames, and real entity names)
+- Relevant logs with secrets removed (Wi-Fi password, user code, TLS key, real IPs, and hostnames)
 
 Security issues: see [SECURITY.md](SECURITY.md). Do not open a public issue for a vulnerability.
 
-Feature requests are welcome and will be considered against the current panel and bridge.
+Feature requests are welcome and will be considered against the current panel and gateway.
 
 Questions can also go to [GitHub Discussions](https://github.com/bjorngluck/pico-panel/discussions).
 
@@ -97,7 +97,7 @@ Questions can also go to [GitHub Discussions](https://github.com/bjorngluck/pico
 
 ### What we look for
 
-- Fits the panel: untrusted device, Home Assistant token on the bridge, TLS, allow-lists
+- Fits the panel: untrusted device, TLS, and the user code on the gateway
 - Clean code, updated docs, and no secrets
 - No real LAN IPs, hostnames, tokens, entity names, or personal paths in the diff
 

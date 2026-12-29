@@ -22,8 +22,8 @@ Include:
 ## In scope
 
 - Pico firmware under `firmware/`
-- LAN bridge under `bridge/`
-- Docker Compose deploy and the example egress rules in `bridge/deploy/`
+- HTTPS gateway under `gateway/`
+- Docker Compose deploy in `gateway/deploy/`
 
 ## Out of scope
 
@@ -35,16 +35,12 @@ Do not put secrets in issues, pull requests, logs, or the public tree.
 
 Files that stay off git:
 
-- `site.local`
-- `bridge/deploy/.env`
-- `local/bridge.json`
-- `local/ha_token`
-- `local/panel.keys`
-- `local/tls.key`
-- `local/tls.pem`
+- `wifi.json`, `ap.json`, and `panel.json`
+- `gateway/deploy/.env`
+- `gateway/deploy/local/`
 - `.bin` and `.uf2` flash dumps
-- Real LAN IPs, hostnames, and Home Assistant entity names from a real home
+- Real LAN IPs and hostnames from a real home
 
-The Home Assistant token stays on the bridge, never on the Pico. The panel holds only its own revocable panel key.
+The user code stays in `gateway/deploy/local/code` on the host and in `wifi.json` on the board.
 
 Support for ordinary bugs and setup problems is [GitHub Issues](https://github.com/bjorngluck/pico-panel/issues).

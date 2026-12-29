@@ -9,7 +9,6 @@ import time
 from contextlib import redirect_stdout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
 import mem_spike
@@ -47,14 +46,19 @@ class _Spi:
 
 
 def test_example_placeholders_rejected():
-    src = os.path.join(ROOT, "site.local.example")
     fd, path = tempfile.mkstemp()
     os.close(fd)
     try:
-        with open(src, "r") as fh:
-            text = fh.read()
         with open(path, "w") as fh:
-            fh.write(text)
+            fh.write(
+                "wifi_ssid=<wifi-ssid>\n"
+                "wifi_psk=<wifi-psk>\n"
+                "endpoint=<bench-host>\n"
+                "endpoint_port=443\n"
+                "ntp_host=<ntp-host>\n"
+                "ca_file=local/bench-ca.pem\n"
+                "rssi_label=cell_out\n"
+            )
         cfg, err = site_config.require_site(path)
         assert cfg is None
         assert err
