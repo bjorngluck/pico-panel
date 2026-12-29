@@ -7,8 +7,9 @@
 - Boot counts boots, then starts setup when `wifi.json` is missing
 - Setup scans Wi-Fi, starts the `pico-panel` access point, and draws the session password on the 480x320 panel
 - The phone form saves `wifi.json`, joins Wi-Fi, and checks `GET /status` with `X-Code`
-- After `gateway ok`, the panel stays on Connected and waits for a tap on `Check for update`
-- That tap fetches `/manifest.json` and `/files/<name>` with `X-Code`. Boot does not install a release
+- After `gateway ok`, the panel shows a status bar and a 3x2 tile grid. `GRID_COLS` and `GRID_ROWS` in `firmware/config.py` can grow the grid
+- Tapping a tile toggles it locally. Home Assistant actions are not wired yet
+- `SET` opens Settings. `Check for update` fetches `/manifest.json` and `/files/<name>` with `X-Code`. Boot does not install a release
 - The backlight is driven to `BL_MAX` during setup
 - ISRG Root X1 and ISRG Root X2 verify the gateway certificate
 

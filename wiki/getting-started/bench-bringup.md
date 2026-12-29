@@ -24,7 +24,7 @@ When `wifi.json` is missing, the panel boots into setup. It scans nearby network
 
 1. Join the `pico-panel` network with the password on the screen.
 2. Open `http://192.168.4.1` in a browser.
-3. Pick a scanned Wi-Fi name or type one, enter the Wi-Fi password, the gateway URL, and the code. After join the panel checks the gateway over TLS and shows Connected or an error.
+3. Pick a scanned Wi-Fi name or type one, enter the Wi-Fi password, the gateway URL, and the code. After join the panel checks the gateway over TLS and shows the tile grid, or an error.
 
 If setup sits idle for 3 minutes, the access point turns off.
 

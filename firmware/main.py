@@ -1,10 +1,12 @@
-# After setup, join the saved network and check the gateway.
+# After setup, join the saved network and run the tile UI shell.
 # Firmware updates start only when the user taps Check for update.
 
 import json
 
 
 ROOT = "/"
+_clock_synced = False
+_i2c = None
 
 
 def _join(root, name):
@@ -72,6 +74,15 @@ def _panel():
         return panel
 
 
+def _ui():
+    try:
+        import ui
+        return ui
+    except ImportError:
+        from firmware import ui
+        return ui
+
+
 def _config():
     try:
         import config
@@ -79,6 +90,18 @@ def _config():
     except ImportError:
         from firmware import config
         return config
+
+
+def _gauge():
+    try:
+        import gauge
+        return gauge
+    except ImportError:
+        try:
+            from tests.bench import gauge
+            return gauge
+        except ImportError:
+            return None
 
 
 def _ticks_ms():
@@ -90,6 +113,17 @@ def _ticks_ms():
         return int(time.time() * 1000)
     except Exception:
         return 0
+
+
+def _ticks_diff(now, then):
+    try:
+        import time
+        diff = getattr(time, "ticks_diff", None)
+        if diff is not None:
+            return diff(now, then)
+    except Exception:
+        pass
+    return now - then
 
 
 def _sleep_ms(ms):
@@ -108,9 +142,107 @@ def connected_version(root=ROOT):
     return _update().installed_version(root)
 
 
-def draw_connected(hw, gateway, version):
+def sync_clock(timeout_s=None):
+    """Best-effort NTP. A miss leaves the clock unsynced and boot continues."""
+    global _clock_synced
+    if timeout_s is None:
+        timeout_s = _config().NTP_TIMEOUT_S
+    old = None
+    try:
+        import socket
+        getter = getattr(socket, "getdefaulttimeout", None)
+        if getter is not None:
+            old = getter()
+        setter = getattr(socket, "setdefaulttimeout", None)
+        if setter is not None:
+            setter(timeout_s)
+        import ntptime
+        ntptime.settime()
+        _clock_synced = True
+        return True
+    except Exception:
+        _clock_synced = _ui().clock_is_synced()
+        return False
+    finally:
+        try:
+            import socket
+            setter = getattr(socket, "setdefaulttimeout", None)
+            if setter is not None:
+                setter(old)
+        except Exception:
+            pass
+
+
+def clock_synced():
+    if _clock_synced:
+        return True
+    return _ui().clock_is_synced()
+
+
+def read_battery():
+    """SOC percent and cell volts from the gauge. None when no cell is attached."""
+    global _i2c
+    gauge = _gauge()
+    if gauge is None:
+        return None
+    try:
+        if _i2c is None:
+            from machine import I2C, Pin
+            cfg = _config()
+            _i2c = I2C(
+                1, sda=Pin(cfg.I2C_SDA), scl=Pin(cfg.I2C_SCL), freq=cfg.I2C_FREQ)
+        found = _i2c.scan()
+        if gauge.ADDR not in found:
+            return None
+        volts = gauge.read_vcell(_i2c)
+        hi, lo = gauge.read_pair(_i2c, gauge.REG_SOC)
+        soc = gauge.decode_soc_pct(hi, lo)
+        if volts is None or volts < 2.0:
+            return None
+        return {"v": volts, "soc": soc}
+    except Exception:
+        return None
+
+
+def wifi_status():
+    """Connected flag, RSSI, and SSID. Missing radio is treated as down."""
+    try:
+        import network
+        sta = network.WLAN(network.STA_IF)
+        connected = bool(sta.active() and sta.isconnected())
+        rssi = None
+        name = ""
+        if connected:
+            try:
+                rssi = sta.status("rssi")
+            except Exception:
+                try:
+                    rssi = sta.rssi()
+                except Exception:
+                    rssi = None
+            try:
+                name = sta.config("essid")
+            except Exception:
+                try:
+                    name = sta.config("ssid")
+                except Exception:
+                    name = ""
+        return connected, rssi, name
+    except Exception:
+        return False, None, ""
+
+
+def _hw_parts(hw):
     spi, dc, cs, panel = hw[0], hw[1], hw[2], hw[3]
     touch_cs = hw[4] if len(hw) > 4 else None
+    return spi, dc, cs, panel, touch_cs
+
+
+def _ready_draw(hw):
+    spi, _dc, cs, panel, touch_cs = _hw_parts(hw)
+    if hasattr(panel, "ready_lcd"):
+        panel.ready_lcd(spi, cs, touch_cs)
+        return
     if touch_cs is not None:
         touch_cs.value(1)
     if hasattr(spi, "init"):
@@ -118,33 +250,74 @@ def draw_connected(hw, gateway, version):
             spi.init(baudrate=_config().SPI_BAUD)
         except Exception:
             pass
-    panel.draw_connected(spi, dc, cs, gateway, version)
 
 
-def poll_update_tap(hw, pad, coeff, now_ms=None):
-    """One shared-bus sample. True once when a debounced tap hits the button."""
+def draw_connected(hw, gateway, version):
+    """Kept for older callers. The live screen is the tile grid."""
+    del gateway, version
+    ui = _ui()
+    spi, dc, cs, panel, _touch_cs = _hw_parts(hw)
+    _ready_draw(hw)
+    tiles = ui.make_tiles()
+    snap = ui.status_snapshot(synced=clock_synced(), gateway_ok=True)
+    ui.draw_grid(spi, dc, cs, tiles, snap, panel=panel, full=True)
+
+
+def poll_tap(hw, pad, coeff, now_ms=None):
+    """One shared-bus sample. Returns (x, y) once for a debounced tap."""
     touch = _touch()
-    spi, lcd_cs = hw[0], hw[2]
-    touch_cs = hw[4] if len(hw) > 4 else None
+    spi, _dc, lcd_cs, _panel, touch_cs = _hw_parts(hw)
     if now_ms is None:
         now_ms = _ticks_ms()
     point = touch.read_shared(spi, lcd_cs, touch_cs)
     if point is None:
         pad.feed(None, now_ms)
-        return False
+        return None
     raw_x, raw_y, z = point
     x, y = touch.map_point(coeff, raw_x, raw_y)
     if not pad.feed(z, now_ms):
+        return None
+    return x, y
+
+
+def poll_update_tap(hw, pad, coeff, now_ms=None):
+    """True once when a debounced tap hits the old lower-half update zone."""
+    point = poll_tap(hw, pad, coeff, now_ms)
+    if point is None:
         return False
-    return touch.hit_update_button(x, y)
+    return _touch().hit_update_button(point[0], point[1])
+
+
+def _saved_fields(root):
+    wifi = _read_json(_join(root, "wifi.json"))
+    name = ""
+    gateway = ""
+    if isinstance(wifi, dict):
+        name = str(wifi.get("ssid") or "").strip()
+        gateway = str(wifi.get("gateway") or "").strip()
+    return name, gateway
+
+
+def _snapshot(gateway_ok, battery, wifi_ok, rssi):
+    ui = _ui()
+    soc = None if battery is None else battery.get("soc")
+    return ui.status_snapshot(
+        synced=clock_synced(),
+        wifi=wifi_ok,
+        rssi=rssi,
+        gateway_ok=gateway_ok,
+        soc=soc,
+    )
 
 
 def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sleeper=None):
-    """Stay on the Connected screen and wait for Check for update."""
+    """Stay on the tile grid. SET opens Settings. Check for update runs OTA."""
     del code
     setup_ap = _setup_ap()
     update = _update()
     touch = _touch()
+    ui = _ui()
+    cfg = _config()
     if hw is None:
         try:
             hw = setup_ap._hw()
@@ -153,37 +326,105 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
     version = update.installed_version(root)
     pad = touch.TouchPad()
     coeff = touch.load_cal()
-    draw_connected(hw, gateway, version)
+    tiles = ui.make_tiles()
+    view = ui.VIEW_GRID
+    saved_ssid, saved_gateway = _saved_fields(root)
+    if gateway:
+        saved_gateway = gateway
+    battery = read_battery()
+    wifi_ok, rssi, live_ssid = wifi_status()
+    if live_ssid:
+        saved_ssid = live_ssid
+    gateway_ok = True
+    snap = _snapshot(gateway_ok, battery, wifi_ok, rssi)
+    spi, dc, cs, panel, _touch_cs = _hw_parts(hw)
+    _ready_draw(hw)
+    ui.draw_grid(spi, dc, cs, tiles, snap, panel=panel, full=True)
+    last_status = _ticks_ms()
+    last_wifi = (wifi_ok, rssi)
+    last_batt = None if battery is None else (battery.get("soc"), battery.get("v"))
 
     def paint(lines):
-        spi, dc, cs, panel = hw[0], hw[1], hw[2], hw[3]
-        touch_cs = hw[4] if len(hw) > 4 else None
-        if touch_cs is not None:
-            touch_cs.value(1)
+        _ready_draw(hw)
         panel.draw_lines(spi, dc, cs, lines)
+
+    def show_settings():
+        _ready_draw(hw)
+        soc = None if battery is None else battery.get("soc")
+        volts = None if battery is None else battery.get("v")
+        lines = ui.settings_lines(
+            version, saved_ssid, wifi_ok, saved_gateway, volts, soc)
+        ui.draw_status_bar(spi, dc, cs, snap, panel=panel)
+        ui.draw_settings(spi, dc, cs, lines, panel=panel)
+
+    def show_grid(full=False):
+        _ready_draw(hw)
+        if full:
+            ui.draw_grid(spi, dc, cs, tiles, snap, panel=panel, full=True)
+        else:
+            ui.draw_tiles(spi, dc, cs, tiles, panel=panel, only_dirty=True)
 
     count = 0
     while True:
-        if poll_update_tap(hw, pad, coeff):
-            runner = on_update if on_update is not None else update.run_button_update
-            result = runner(root, paint=paint)
-            version = update.installed_version(root)
-            if result and result[0] == "Up to date":
-                paint(["Up to date", "version " + str(version)])
-                if sleeper is None:
-                    _sleep_ms(1200)
+        now = _ticks_ms()
+        tap = poll_tap(hw, pad, coeff, now)
+        if tap is not None:
+            x, y = tap
+            if view == ui.VIEW_GRID:
+                if ui.hit_set(x, y):
+                    view = ui.VIEW_SETTINGS
+                    show_settings()
                 else:
-                    sleeper(1200)
-            elif result and result[0] == "Update failed":
-                if sleeper is None:
-                    _sleep_ms(1600)
-                else:
-                    sleeper(1600)
-            draw_connected(hw, gateway, version)
+                    hit = ui.tap_tile(tiles, x, y)
+                    if hit is not None:
+                        show_grid(full=False)
+            elif view == ui.VIEW_SETTINGS:
+                if ui.hit_settings_back(x, y):
+                    view = ui.VIEW_GRID
+                    ui.mark_all_dirty(tiles)
+                    show_grid(full=True)
+                elif ui.hit_settings_update(x, y):
+                    runner = on_update if on_update is not None else update.run_button_update
+                    result = runner(root, paint=paint)
+                    version = update.installed_version(root)
+                    if result and result[0] == "Up to date":
+                        paint(["Up to date", "version " + str(version)])
+                        if sleeper is None:
+                            _sleep_ms(1200)
+                        else:
+                            sleeper(1200)
+                    elif result and result[0] == "Update failed":
+                        if sleeper is None:
+                            _sleep_ms(1600)
+                        else:
+                            sleeper(1600)
+                    show_settings()
+        wifi_ok, rssi, live_ssid = wifi_status()
+        if live_ssid:
+            saved_ssid = live_ssid
+        battery_now = battery
+        due = _ticks_diff(now, last_status) >= cfg.STATUS_REFRESH_MS
+        wifi_changed = (wifi_ok, rssi) != last_wifi
+        if due:
+            battery_now = read_battery()
+            last_status = now
+        batt_key = None if battery_now is None else (
+            battery_now.get("soc"), battery_now.get("v"))
+        batt_changed = batt_key != last_batt
+        if due or wifi_changed or batt_changed:
+            battery = battery_now
+            last_wifi = (wifi_ok, rssi)
+            last_batt = batt_key
+            snap = _snapshot(gateway_ok, battery, wifi_ok, rssi)
+            if view == ui.VIEW_GRID:
+                _ready_draw(hw)
+                ui.draw_status_bar(spi, dc, cs, snap, panel=panel)
+            elif view == ui.VIEW_SETTINGS:
+                show_settings()
         if sleeper is None:
-            _sleep_ms(_config().LOOP_MS)
+            _sleep_ms(cfg.LOOP_MS)
         else:
-            sleeper(_config().LOOP_MS)
+            sleeper(cfg.LOOP_MS)
         count += 1
         if loops is not None and count >= loops:
             return
@@ -204,6 +445,10 @@ def run(root=ROOT):
     if reason:
         setup_ap._show(["Could not join Wi-Fi", reason, "Reset to retry"])
         return
+    try:
+        sync_clock()
+    except Exception:
+        pass
     gateway = ""
     code = ""
     if isinstance(wifi, dict):

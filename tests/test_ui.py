@@ -1,0 +1,191 @@
+"""Tile grid layout, hit tests, status text, and flash listing for ui.py."""
+
+import os
+import subprocess
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, ".."))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "firmware"))
+
+import ui
+from firmware import config
+
+
+GATEWAY = "https://gateway.example.com:10443"
+
+
+def _overlap(a, b):
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    return ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah
+
+
+def _fits(bounds, screen_w, screen_h):
+    x, y, w, h = bounds
+    if w <= 0 or h <= 0:
+        return False
+    if x < 0 or y < 0:
+        return False
+    return x + w <= screen_w and y + h <= screen_h
+
+
+class _Pin:
+    def __init__(self):
+        self._value = 1
+
+    def value(self, new=None):
+        if new is None:
+            return self._value
+        self._value = new
+        return None
+
+
+class _Panel:
+    def __init__(self):
+        self.blits = []
+
+    def blit(self, spi, dc, cs, x, y, buf, width, height):
+        del spi, dc, cs, buf
+        self.blits.append((x, y, width, height))
+
+    def fill_screen(self, spi, dc, cs):
+        del spi, dc, cs
+        self.blits.append((0, 0, config.SCREEN_W, config.SCREEN_H))
+
+    def fill_rect(self, spi, dc, cs, x, y, width, height, color=0):
+        del spi, dc, cs, color
+        self.blits.append((x, y, width, height))
+
+
+def _assert_grid(test, cols, rows):
+    bounds = ui.grid_bounds(
+        cols, rows, config.SCREEN_W, config.SCREEN_H,
+        config.STATUS_BAR_H, config.TILE_PAD, config.TILE_GAP)
+    test.assertEqual(len(bounds), cols * rows)
+    for item in bounds:
+        test.assertTrue(_fits(item, config.SCREEN_W, config.SCREEN_H), item)
+        test.assertGreaterEqual(item[1], config.STATUS_BAR_H)
+    i = 0
+    while i < len(bounds):
+        j = i + 1
+        while j < len(bounds):
+            test.assertFalse(_overlap(bounds[i], bounds[j]), (bounds[i], bounds[j]))
+            j += 1
+        i += 1
+    return bounds
+
+
+class UiTests(unittest.TestCase):
+    def test_grid_3x2_fits_without_overlap(self):
+        bounds = _assert_grid(self, 3, 2)
+        self.assertEqual(len(bounds), 6)
+        tiles = ui.make_tiles(3, 2)
+        self.assertEqual(len(tiles), 6)
+        self.assertEqual(tiles[0].label, "Tile 1")
+        self.assertEqual(tiles[5].label, "Tile 6")
+        self.assertFalse(tiles[0].on)
+        self.assertTrue(tiles[0].dirty)
+
+    def test_grid_4x2_and_4x3_fit_without_overlap(self):
+        _assert_grid(self, 4, 2)
+        _assert_grid(self, 4, 3)
+
+    def test_tile_tap_toggles_and_redraws_only_dirty(self):
+        tiles = ui.make_tiles(3, 2)
+        panel = _Panel()
+        spi = dc = cs = None
+        for tile in tiles:
+            tile.dirty = False
+        target = tiles[2]
+        x = target.bounds[0] + target.bounds[2] // 2
+        y = target.bounds[1] + target.bounds[3] // 2
+        hit = ui.tap_tile(tiles, x, y)
+        self.assertIs(hit, target)
+        self.assertTrue(target.on)
+        self.assertTrue(target.dirty)
+        dirty = [tile.index for tile in tiles if tile.dirty]
+        self.assertEqual(dirty, [2])
+        drawn = ui.draw_tiles(spi, dc, cs, tiles, panel=panel, only_dirty=True)
+        self.assertEqual(drawn, [2])
+        self.assertFalse(target.dirty)
+        self.assertTrue(panel.blits)
+        tx, ty, tw, th = target.bounds
+        for bx, by, bw, bh in panel.blits:
+            self.assertGreaterEqual(bx, tx)
+            self.assertGreaterEqual(by, ty)
+            self.assertLessEqual(bx + bw, tx + tw)
+            self.assertLessEqual(by + bh, ty + th)
+        miss = ui.tap_tile(tiles, 0, 0)
+        self.assertIsNone(miss)
+        hit = ui.tap_tile(tiles, x, y)
+        self.assertFalse(hit.on)
+
+    def test_status_set_hit(self):
+        box = ui.set_button_bounds()
+        cx = box[0] + box[2] // 2
+        cy = box[1] + box[3] // 2
+        self.assertTrue(ui.hit_set(cx, cy))
+        self.assertFalse(ui.hit_set(4, cy))
+        self.assertFalse(ui.hit_set(cx, config.STATUS_BAR_H + 4))
+        self.assertGreaterEqual(box[0] + box[2], config.SCREEN_W - 8)
+
+    def test_settings_update_and_back_hits(self):
+        update = ui.settings_update_bounds()
+        back = ui.settings_back_bounds()
+        self.assertTrue(ui.hit_settings_update(
+            update[0] + 8, update[1] + 8))
+        self.assertTrue(ui.hit_settings_back(back[0] + 8, back[1] + 8))
+        self.assertFalse(ui.hit_settings_update(back[0] + 8, back[1] + 8))
+        self.assertFalse(ui.hit_settings_back(update[0] + 8, update[1] + 8))
+        self.assertFalse(ui.hit_settings_back(4, 4))
+        lines = ui.settings_lines("3", "example", True, GATEWAY, 3.84, 80)
+        self.assertEqual(lines[0], "Settings")
+        self.assertIn("version 3", lines)
+        self.assertIn(GATEWAY, lines)
+        self.assertIn("192.0.2.10", ui.settings_lines(
+            "3", "example", True, "https://192.0.2.10:10443", 3.84, 80)[3])
+
+    def test_status_clock_with_and_without_ntp(self):
+        stamp = (2026, 12, 29, 18, 19, 0, 1, 363)
+        self.assertEqual(ui.format_clock(stamp, synced=True), "29 Dec 18:19")
+        self.assertEqual(ui.format_clock(stamp, synced=False), "--:--")
+        self.assertEqual(ui.format_clock(None, synced=False), "--:--")
+        unsynced = ui.status_snapshot(stamp=stamp, synced=False)
+        self.assertEqual(unsynced["clock"], "--:--")
+        synced = ui.status_snapshot(stamp=stamp, synced=True)
+        self.assertEqual(synced["clock"], "29 Dec 18:19")
+
+    def test_status_battery_wifi_and_gateway(self):
+        self.assertEqual(ui.format_battery(None), "--%")
+        self.assertEqual(ui.format_battery(80.4), "80%")
+        self.assertEqual(ui.format_wifi(False), "No WiFi")
+        self.assertEqual(ui.format_wifi(True, -50), "WiFi ####")
+        self.assertEqual(ui.format_gateway(True), "GW")
+        self.assertEqual(ui.format_gateway(False), "GW off")
+        missing = ui.status_snapshot(
+            stamp=(2026, 12, 29, 18, 19, 0, 1, 363),
+            synced=True, wifi=False, gateway_ok=False, soc=None)
+        self.assertEqual(missing["wifi"], "No WiFi")
+        self.assertEqual(missing["battery"], "--%")
+        self.assertEqual(missing["gateway"], "GW off")
+        present = ui.status_snapshot(
+            stamp=(2026, 12, 29, 18, 19, 0, 1, 363),
+            synced=True, wifi=True, rssi=-60, gateway_ok=True, soc=91)
+        self.assertTrue(present["wifi"].startswith("WiFi"))
+        self.assertEqual(present["battery"], "91%")
+        self.assertEqual(present["gateway"], "GW")
+        self.assertEqual(present["set"], "SET")
+
+    def test_flash_dry_run_lists_ui(self):
+        script = os.path.join(ROOT, "flash.sh")
+        out = subprocess.check_output(
+            [script, "--dry-run"], cwd=ROOT, text=True)
+        self.assertIn("firmware/ui.py -> ui.py", out)
+        self.assertIn("firmware/ui.py", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

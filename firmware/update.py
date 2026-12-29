@@ -36,6 +36,7 @@ SCRIPTS = (
     "text.py",
     "backlight.py",
     "touch.py",
+    "ui.py",
     "display_strip.py",
     "gauge.py",
     "isrgrootx1.pem",
