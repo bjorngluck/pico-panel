@@ -1,0 +1,12 @@
+.git
+**/__pycache__
+**/*.pyc
+gateway/deploy/local
+gateway/deploy/.env
+**/*.key
+**/panel.json
+**/wifi.json
+**/ap.json
+.venv
+.venv-docs
+site

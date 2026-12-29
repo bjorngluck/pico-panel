@@ -156,6 +156,7 @@ nav:
       - Safety: hardware/safety.md
   - Gateway:
       - Overview: gateway/index.md
+      - Publish firmware: gateway/publish.md
       - TLS and secrets: gateway/tls-and-secrets.md
       - Docker deploy: gateway/docker-deploy.md
   - Firmware:

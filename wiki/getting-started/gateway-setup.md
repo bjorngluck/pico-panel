@@ -7,6 +7,7 @@ mkdir -p gateway/deploy/local/certs gateway/deploy/local/releases gateway/deploy
 cp gateway/deploy/.env.example gateway/deploy/.env
 # Drop fullchain.pem and tls.key into gateway/deploy/local/certs.
 # Write the user secret into gateway/deploy/local/code.
+chown 10001:10001 gateway/deploy/local/logs gateway/deploy/local/releases gateway/deploy/local/certs
 cd gateway/deploy
 docker compose up -d --build
 ```

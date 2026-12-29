@@ -24,6 +24,7 @@ PROTECTED = {
     "ap.json",
     "panel.json",
 }
+BENCH_SCRIPTS = ("display_strip.py", "gauge.py")
 
 
 def _skip_secret(rel):
@@ -59,6 +60,27 @@ def collect(src_dir, core=True):
                 rel = name
             with open(full, "rb") as handle:
                 found.append((rel, handle.read()))
+    found.sort(key=lambda item: item[0])
+    return found
+
+
+def add_bench_scripts(src_dir, entries):
+    """Ship the bench scripts flash.sh copies, even when --src is firmware."""
+    have = set(path for path, _data in entries)
+    found = list(entries)
+    src_dir = os.path.abspath(src_dir)
+    parent = os.path.dirname(src_dir)
+    folders = (src_dir, os.path.join(parent, "tests", "bench"))
+    for name in BENCH_SCRIPTS:
+        if name in have:
+            continue
+        for folder in folders:
+            path = os.path.join(folder, name)
+            if os.path.isfile(path):
+                with open(path, "rb") as handle:
+                    found.append((name, handle.read()))
+                have.add(name)
+                break
     found.sort(key=lambda item: item[0])
     return found
 
@@ -175,6 +197,7 @@ def cmd_publish(argv, cfg):
     else:
         key = store.reader_key(cfg["data"], device)
     entries = collect(src, core=core)
+    entries = add_bench_scripts(src, entries)
     entries = [e for e in entries if e[0] != "version.py"]
     entries.append(("version.py", ('VERSION = "%s"\n' % version).encode()))
     manifest = build_manifest(entries, version, key, channel, core=core)
@@ -183,8 +206,21 @@ def cmd_publish(argv, cfg):
     return 0
 
 
+def _pair_data(cfg):
+    data = cfg["data"]
+    if os.path.isdir(data) and os.access(data, os.W_OK):
+        return data
+    if data == "/data":
+        here = os.path.dirname(os.path.abspath(__file__))
+        local = os.path.join(os.path.dirname(here), "gateway", "deploy", "local")
+        if os.path.isdir(os.path.dirname(local)):
+            os.makedirs(local, exist_ok=True)
+            return local
+    return data
+
+
 def cmd_pair(cfg):
-    code, expires = store.mint(cfg["data"])
+    code, expires = store.mint(_pair_data(cfg))
     print(code)
     print(expires)
     return 0
