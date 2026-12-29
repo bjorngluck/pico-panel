@@ -199,7 +199,7 @@ class TlsSession:
         host, port = _split(self.gateway)
         family, kind, proto, _canon, addr = socket.getaddrinfo(host, port)[0]
         sock = socket.socket(family, kind, proto)
-        sock.settimeout(20)
+        sock.settimeout(8)
         self._sock = sock
         sock.connect(addr)
         self._secured = ctx.wrap_socket(sock, server_hostname=host)
@@ -228,6 +228,26 @@ class TlsSession:
         return status, payload
 
 
+def _readline(secured):
+    """Read one header line. MicroPython read(n) waits for n bytes or EOF."""
+    readline = getattr(secured, "readline", None)
+    if readline is not None:
+        line = readline()
+        if line is None:
+            return b""
+        return line
+    buf = b""
+    while True:
+        part = secured.read(1)
+        if not part:
+            return buf
+        buf += part
+        if buf.endswith(b"\n"):
+            return buf
+        if len(buf) > 8192:
+            raise OSError("headers")
+
+
 def _read_exact(secured, count, already):
     payload = already
     while len(payload) < count:
@@ -241,24 +261,33 @@ def _read_exact(secured, count, already):
 
 
 def _read_keepalive(secured):
-    buf = b""
-    while b"\r\n\r\n" not in buf:
-        part = secured.read(256)
-        if not part:
-            raise OSError("empty")
-        buf += part
-        if len(buf) > 8192:
-            raise OSError("headers")
-    head, _, rest = buf.partition(b"\r\n\r\n")
-    line = head.split(b"\r\n", 1)[0]
+    line = _readline(secured)
     if not line:
         raise OSError("empty")
-    status = int(line.split(b" ")[1])
+    lines = [line.rstrip(b"\r\n")]
+    total = len(line)
+    count = 1
+    while True:
+        hline = _readline(secured)
+        if not hline or hline == b"\r\n" or hline == b"\n":
+            if not hline:
+                raise OSError("empty")
+            break
+        count += 1
+        total += len(hline)
+        if count > 64 or total > 8192:
+            raise OSError("headers")
+        lines.append(hline.rstrip(b"\r\n"))
+    head = b"\r\n".join(lines)
+    status_line = lines[0]
+    if not status_line:
+        raise OSError("empty")
+    status = int(status_line.split(b" ")[1])
     length = _length_or_none(head)
     conn = _header_value(head, "connection").lower()
     close = conn == b"close" or length is None
     if length is None:
-        chunks = [rest]
+        chunks = []
         while True:
             part = secured.read(1024)
             if not part:
@@ -266,8 +295,10 @@ def _read_keepalive(secured):
             chunks.append(part)
         payload = b"".join(chunks)
         close = True
+    elif length == 0:
+        payload = b""
     else:
-        payload = _read_exact(secured, length, rest)
+        payload = _read_exact(secured, length, b"")
     return status, payload, close
 
 

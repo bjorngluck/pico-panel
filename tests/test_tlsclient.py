@@ -42,6 +42,35 @@ class _Sock:
         self.closed = True
 
 
+class _BlockingSock:
+    """Fail if read(n) asks for more bytes than remain on a keep-alive socket."""
+
+    def __init__(self, response):
+        self._buf = response
+        self.writes = []
+        self.reads = []
+        self.closed = False
+
+    def write(self, data):
+        self.writes.append(data)
+
+    def remaining(self):
+        return len(self._buf)
+
+    def read(self, count):
+        self.reads.append(count)
+        left = len(self._buf)
+        if count > left:
+            raise AssertionError(
+                "read(%d) with only %d bytes remaining" % (count, left))
+        out = self._buf[:count]
+        self._buf = self._buf[count:]
+        return out
+
+    def close(self):
+        self.closed = True
+
+
 def _response(body, close=False):
     conn = b"close" if close else b"keep-alive"
     return (
@@ -70,6 +99,29 @@ class TlsSessionTests(unittest.TestCase):
         self.assertIn(b"HTTP/1.1", sock.writes[0])
         self.assertIn(b"Connection: keep-alive", sock.writes[0])
         self.assertTrue(sock.closed)
+
+    def test_keepalive_read_does_not_overread_short_response(self):
+        body = (
+            b'[{"id":"kitchen","label":"Kitchen","on":false,"available":true},'
+            b'{"id":"hall","label":"Hall","on":true,"available":true}]'
+        )
+        raw = _response(body)
+        self.assertGreaterEqual(len(raw), 180)
+        self.assertLess(len(raw), 256)
+        sock = _BlockingSock(raw)
+
+        def opener(gateway):
+            del gateway
+            return sock
+
+        session = tlsclient.TlsSession(GATEWAY, opener=opener)
+        status, payload = session.request(
+            "GET", "/lights", headers={"X-Code": "panel-code"})
+        session.close()
+        self.assertEqual(status, 200)
+        self.assertEqual(payload, body)
+        self.assertEqual(sock.remaining(), 0)
+        self.assertTrue(all(count <= 1 or count == len(body) for count in sock.reads))
 
     def test_reconnects_once_after_dropped_socket(self):
         first = _Sock([], drop_first=True)
