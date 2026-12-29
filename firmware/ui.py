@@ -387,6 +387,42 @@ def _band_buf(buf, width, rows, band_h):
     return memoryview(buf)[:width * rows * 2]
 
 
+def _text_hits_band(row, rows, text_y, text_h):
+    if text_h <= 0:
+        return False
+    return not (row + rows <= text_y or row >= text_y + text_h)
+
+
+def _paint_side_borders(buf, width, rows, color, thickness):
+    hi, lo = _rgb(color)
+    if thickness < 1:
+        return
+    if thickness > width:
+        thickness = width
+    edge_px = bytes((hi, lo)) * thickness
+    row_bytes = width * 2
+    edge_bytes = thickness * 2
+    row = 0
+    while row < rows:
+        off = row * row_bytes
+        buf[off:off + edge_bytes] = edge_px
+        buf[off + (width - thickness) * 2:off + row_bytes] = edge_px
+        row += 1
+
+
+def _paint_cap_rows(buf, width, rows, band_top, widget_h, color, thickness):
+    hi, lo = _rgb(color)
+    full_row = bytes((hi, lo)) * width
+    row_bytes = width * 2
+    row = 0
+    while row < rows:
+        y = band_top + row
+        if y < thickness or y >= widget_h - thickness:
+            off = row * row_bytes
+            buf[off:off + row_bytes] = full_row
+        row += 1
+
+
 def _text_width(text, scale):
     return len(str(text)) * 6 * scale
 
@@ -516,18 +552,33 @@ def draw_tile(spi, dc, cs, tile, panel=None):
         label_y = (height // 2) - 10
     state_x = _center_x(width, state or "", 2)
     state_y = (height // 2) + 8
-    buf = bytearray(width * band_h * 2)
+    thickness = 2
+    side_band = bytearray(width * band_h * 2)
+    work_buf = bytearray(width * band_h * 2)
+    fill_buf(side_band, width, band_h, fill)
+    _paint_side_borders(side_band, width, band_h, border, thickness)
+    label_h = 7 * label_scale
+    state_h = 14 if state is not None else 0
     while row < height:
         rows = band_h
         if row + rows > height:
             rows = height - row
-        chunk = _band_buf(buf, width, rows, band_h)
-        fill_buf(chunk, width, rows, fill)
-        _fill_border(chunk, width, rows, row, height, border, 2)
-        paint_text(chunk, width, rows, label, label_x, label_y - row, text, scale=label_scale)
-        if state is not None:
-            paint_text(chunk, width, rows, state, state_x, state_y - row, text, scale=2)
-        _blit_band(panel, spi, dc, cs, x, y + row, chunk, width, rows)
+        hits_cap = row < thickness or row + rows > height - thickness
+        hits_text = _text_hits_band(row, rows, label_y, label_h)
+        if state is not None and _text_hits_band(row, rows, state_y, state_h):
+            hits_text = True
+        if not hits_cap and not hits_text:
+            chunk = _band_buf(side_band, width, rows, band_h)
+            _blit_band(panel, spi, dc, cs, x, y + row, chunk, width, rows)
+        else:
+            work_buf[:] = side_band
+            chunk = _band_buf(work_buf, width, rows, band_h)
+            if hits_cap:
+                _paint_cap_rows(chunk, width, rows, row, height, border, thickness)
+            paint_text(chunk, width, rows, label, label_x, label_y - row, text, scale=label_scale)
+            if state is not None:
+                paint_text(chunk, width, rows, state, state_x, state_y - row, text, scale=2)
+            _blit_band(panel, spi, dc, cs, x, y + row, chunk, width, rows)
         row += rows
     tile.mark_clean()
 
@@ -572,17 +623,29 @@ def _draw_button(spi, dc, cs, panel, box, label, fill, border):
         scale = 1
     text_x = _center_x(width, label, scale)
     text_y = (height - 7 * scale) // 2
-    buf = bytearray(width * band_h * 2)
+    thickness = 3
+    side_band = bytearray(width * band_h * 2)
+    work_buf = bytearray(width * band_h * 2)
+    fill_buf(side_band, width, band_h, fill)
+    _paint_side_borders(side_band, width, band_h, border, thickness)
+    text_h = 7 * scale
     row = 0
     while row < height:
         rows = band_h
         if row + rows > height:
             rows = height - row
-        chunk = _band_buf(buf, width, rows, band_h)
-        fill_buf(chunk, width, rows, fill)
-        _fill_border(chunk, width, rows, row, height, border, 3)
-        paint_text(chunk, width, rows, label, text_x, text_y - row, WHITE, scale=scale)
-        panel.blit(spi, dc, cs, x, y + row, chunk, width, rows)
+        hits_cap = row < thickness or row + rows > height - thickness
+        hits_text = _text_hits_band(row, rows, text_y, text_h)
+        if not hits_cap and not hits_text:
+            chunk = _band_buf(side_band, width, rows, band_h)
+            panel.blit(spi, dc, cs, x, y + row, chunk, width, rows)
+        else:
+            work_buf[:] = side_band
+            chunk = _band_buf(work_buf, width, rows, band_h)
+            if hits_cap:
+                _paint_cap_rows(chunk, width, rows, row, height, border, thickness)
+            paint_text(chunk, width, rows, label, text_x, text_y - row, WHITE, scale=scale)
+            panel.blit(spi, dc, cs, x, y + row, chunk, width, rows)
         row += rows
 
 

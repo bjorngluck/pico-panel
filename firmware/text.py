@@ -217,7 +217,10 @@ def paint_text(buf, width, height, text, x, y, color, scale=2):
                         py = y + row * scale + sy
                         while sx < scale:
                             px = x + col * scale + sx
-                            put_pixel(buf, width, height, px, py, hi, lo)
+                            if 0 <= px < width and 0 <= py < height:
+                                off = (py * width + px) * 2
+                                buf[off] = hi
+                                buf[off + 1] = lo
                             sx += 1
                         sy += 1
                 col += 1

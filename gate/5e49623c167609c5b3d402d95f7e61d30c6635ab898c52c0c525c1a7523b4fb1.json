@@ -1,0 +1,23 @@
+{
+  "passed": true,
+  "steps": {
+    "compile": {
+      "detail": "",
+      "passed": true
+    },
+    "dupterm": {
+      "detail": "firmware/ has no interactive console attach",
+      "passed": true
+    },
+    "unit_tests": {
+      "detail": "============================= test session starts ==============================\nplatform linux -- Python 3.14.4, pytest-9.2.0, pluggy-1.7.0\nrootdir: .\nconfigfile: pytest.ini\nplugins: platformdirs-4.16.0\ncollected 100 items\n\ntests/bench/test_battery_run.py .......                                  [  7%]\ntests/bench/test_bringup.py ...                                          [ 10%]\ntests/bench/test_phase0.py ...................                           [ 29%]\ntests/bench/test_touch_cal.py .....                                      [ 34%]\ntests/test_flash.py ..                                                   [ 36%]\ntests/test_gateway.py ..                                                 [ 38%]\ntests/test_main.py .............                                         [ 51%]\ntests/test_ota_trigger.py ........                                       [ 59%]\ntests/test_publish.py ........                                           [ 67%]\ntests/test_setup_ap.py ..........                                        [ 77%]\ntests/test_text.py ....                                                  [ 81%]\ntests/test_touch.py .......                                              [ 88%]\ntests/test_ui.py .........                                               [ 97%]\ntests/test_update.py ...                                                 [100%]\n\n============================= 100 passed in 2.55s ==============================",
+      "passed": true
+    }
+  },
+  "timestamp": "2026-12-29T19:05:04Z",
+  "tools": {
+    "python": "3.14.4"
+  },
+  "tree": "5e49623c167609c5b3d402d95f7e61d30c6635ab898c52c0c525c1a7523b4fb1",
+  "version": null
+}

@@ -80,6 +80,24 @@ class TouchTests(unittest.TestCase):
         pad.feed(None, 40)
         self.assertFalse(pad.feed(200, 50))
 
+    def test_read_shared_skips_spi_when_irq_is_high(self):
+        class _Irq:
+            def value(self, new=None):
+                del new
+                return 1
+
+        class _Spi:
+            def __init__(self):
+                self.inits = 0
+
+            def init(self, baudrate=None, **_kwargs):
+                del baudrate
+                self.inits += 1
+
+        spi = _Spi()
+        self.assertIsNone(touch.read_shared(spi, None, None, irq=_Irq()))
+        self.assertEqual(spi.inits, 0)
+
     def test_load_cal_explicit_path_skips_calib_json(self):
         opener = _Map({
             "calib.json": '{"coeff": [1, 0, 0, 0, 1, 0]}',

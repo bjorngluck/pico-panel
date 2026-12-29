@@ -54,7 +54,7 @@ class _Pin:
 
 class _Spi:
     def __init__(self):
-        self.baudrate = 24000000
+        self.baudrate = 40000000
         self.lcd_cs = None
         self.touch_cs = None
         self.seen = []
@@ -204,7 +204,7 @@ class OtaTriggerTests(unittest.TestCase):
         self.assertIsNotNone(point)
         self.assertEqual(lcd_cs.value(), 1)
         self.assertEqual(touch_cs.value(), 1)
-        self.assertEqual(spi.baudrate, 24000000)
+        self.assertEqual(spi.baudrate, 40000000)
         self.assertTrue(spi.seen)
         for baud, lcd, touch_sel in spi.seen:
             self.assertEqual(baud, 2000000)
@@ -259,9 +259,10 @@ class OtaTriggerTests(unittest.TestCase):
             self.assertTrue(any("Downloading" in " ".join(line) for line in painted))
 
             painted[:] = []
+            newer = b"print('newer')\n"
             bad = dict(manifest)
             bad["version"] = "4"
-            bad["files"] = [{"path": "main.py", "sha256": _sha(raw), "size": len(raw)}]
+            bad["files"] = [{"path": "main.py", "sha256": _sha(newer), "size": len(newer)}]
             result = update.run_button_update(
                 tmp, paint=paint,
                 fetch_manifest=lambda *_a: (200, json.dumps(bad).encode("utf-8")),

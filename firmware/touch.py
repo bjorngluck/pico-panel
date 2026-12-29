@@ -177,8 +177,14 @@ def _set_baud(spi, baud):
             pass
 
 
-def read_shared(spi, lcd_cs, touch_cs, lcd_baud=None, touch_baud=None):
+def read_shared(spi, lcd_cs, touch_cs, lcd_baud=None, touch_baud=None, irq=None):
     """Read XPT2046 on the shared SPI1 bus. LCD CS stays high during the read."""
+    if irq is not None:
+        try:
+            if irq.value() != 0:
+                return None
+        except Exception:
+            pass
     if lcd_baud is None:
         lcd_baud = config.SPI_BAUD
     if touch_baud is None:

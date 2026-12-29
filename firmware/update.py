@@ -812,10 +812,27 @@ def _run_button_update(root, paint, fetch_manifest, save_file, reset, files):
         return ["Update failed", "No files"]
     _paint(paint, ["Updating v" + str(found)])
     saver = save_file
-    total = len(files)
+    needed = []
+    for item in files:
+        rel = item["path"]
+        existing = _path(root, rel)
+        matched = False
+        if _exists(existing):
+            try:
+                size, digest = _file_measure(existing)
+                want = item.get("sha256")
+                if not isinstance(want, str):
+                    want = ""
+                matched = size == item.get("size") and digest == want.lower()
+            except Exception:
+                matched = False
+        if not matched:
+            needed.append(item)
+    files[:] = needed
+    total = len(needed)
     index = 0
     import gc
-    for item in files:
+    for item in needed:
         gc.collect()
         index += 1
         _paint(paint, ["Updating v" + str(found), "Downloading %d/%d" % (index, total)])
@@ -832,27 +849,27 @@ def _run_button_update(root, paint, fetch_manifest, save_file, reset, files):
             status = _save_one(saver, gateway, code, rel, dest)
         except Exception as exc:
             _print_exception(exc)
-            _drop_named(root, files)
+            _drop_named(root, needed)
             _paint(paint, ["Update failed", "Download failed"])
             return ["Update failed", "Download failed"]
         if status != 200:
-            _drop_named(root, files)
+            _drop_named(root, needed)
             _paint(paint, ["Update failed", "Download failed"])
             return ["Update failed", "Download failed"]
-    for item in files:
+    for item in needed:
         dest = _path(root, item["path"]) + ".new"
         try:
             size, digest = _file_measure(dest)
         except Exception as exc:
             _print_exception(exc)
-            _drop_named(root, files)
+            _drop_named(root, needed)
             _paint(paint, ["Update failed", "hash mismatch"])
             return ["Update failed", "hash mismatch"]
         want = item.get("sha256")
         if not isinstance(want, str):
             want = ""
         if size != item.get("size") or digest != want.lower():
-            _drop_named(root, files)
+            _drop_named(root, needed)
             _paint(paint, ["Update failed", "hash mismatch"])
             return ["Update failed", "hash mismatch"]
         gc.collect()
@@ -860,7 +877,7 @@ def _run_button_update(root, paint, fetch_manifest, save_file, reset, files):
         import os
         ordered = []
         tail = []
-        for item in files:
+        for item in needed:
             rel = item["path"]
             target = _path(root, rel)
             new = target + ".new"
@@ -874,7 +891,7 @@ def _run_button_update(root, paint, fetch_manifest, save_file, reset, files):
             _remove(new + ".tmp")
     except Exception as exc:
         _print_exception(exc)
-        _drop_named(root, files)
+        _drop_named(root, needed)
         _paint(paint, ["Update failed", "swap failed"])
         return ["Update failed", "swap failed"]
     record_version(root, found)

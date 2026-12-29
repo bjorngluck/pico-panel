@@ -249,11 +249,12 @@ def wifi_status():
 def _hw_parts(hw):
     spi, dc, cs, panel = hw[0], hw[1], hw[2], hw[3]
     touch_cs = hw[4] if len(hw) > 4 else None
-    return spi, dc, cs, panel, touch_cs
+    irq = hw[5] if len(hw) > 5 else None
+    return spi, dc, cs, panel, touch_cs, irq
 
 
 def _ready_draw(hw):
-    spi, _dc, cs, panel, touch_cs = _hw_parts(hw)
+    spi, _dc, cs, panel, touch_cs, _irq = _hw_parts(hw)
     if hasattr(panel, "ready_lcd"):
         panel.ready_lcd(spi, cs, touch_cs)
         return
@@ -270,7 +271,7 @@ def draw_connected(hw, gateway, version):
     """Kept for older callers. The live screen is the tile grid."""
     del gateway, version
     ui = _ui()
-    spi, dc, cs, panel, _touch_cs = _hw_parts(hw)
+    spi, dc, cs, panel, _touch_cs, _irq = _hw_parts(hw)
     _ready_draw(hw)
     tiles = ui.make_tiles()
     snap = ui.status_snapshot(synced=clock_synced(), gateway_ok=True)
@@ -280,10 +281,10 @@ def draw_connected(hw, gateway, version):
 def poll_tap(hw, pad, coeff, now_ms=None):
     """One shared-bus sample. Returns (x, y) once for a debounced tap."""
     touch = _touch()
-    spi, _dc, lcd_cs, _panel, touch_cs = _hw_parts(hw)
+    spi, _dc, lcd_cs, _panel, touch_cs, irq = _hw_parts(hw)
     if now_ms is None:
         now_ms = _ticks_ms()
-    point = touch.read_shared(spi, lcd_cs, touch_cs)
+    point = touch.read_shared(spi, lcd_cs, touch_cs, irq=irq)
     if point is None:
         pad.feed(None, now_ms)
         return None
@@ -351,7 +352,7 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
         saved_ssid = live_ssid
     gateway_ok = True
     snap = _snapshot(gateway_ok, battery, wifi_ok, rssi)
-    spi, dc, cs, panel, _touch_cs = _hw_parts(hw)
+    spi, dc, cs, panel, _touch_cs, _irq = _hw_parts(hw)
     _ready_draw(hw)
     ui.draw_grid(spi, dc, cs, tiles, snap, panel=panel, full=True)
     last_status = _ticks_ms()
