@@ -20,11 +20,13 @@ From the repo root, with the board on USB:
 
 `flash.sh` copies the panel firmware. It does not copy `site.local`, `local/`, or key files.
 
-When `site.local` on the board has no real Wi-Fi name and password, the panel boots into setup. The screen shows the network name `pico-panel`, a session password, and `192.168.4.1`.
+When `site.local` on the board has no real Wi-Fi name and password, the panel boots into setup. It scans nearby networks, then the screen shows the network name `pico-panel`, a session password, `192.168.4.1`, and the found names when they fit.
 
 1. Join the `pico-panel` network with the password on the screen.
 2. Open `http://192.168.4.1` in a browser.
-3. Save the Wi-Fi and bridge fields. The panel resets and starts the base loop.
+3. Pick a scanned Wi-Fi name or type one, enter the Wi-Fi password, the bridge host (or host:port), and the panel key. Leave the panel key blank only when `local/panel.keys` is already on the board. The panel resets and starts the base loop.
+
+NTP host, bridge port, CA file, and bridge ids are not on that form. A blank `ntp_host` uses `pool.ntp.org`. A blank `bridge_ca_file` uses `local/bench-ca.pem`. A host with no port uses `8443`.
 
 If setup sits idle, the access point turns off and the base loop continues with no link. KEY1 and RESET do not start setup.
 

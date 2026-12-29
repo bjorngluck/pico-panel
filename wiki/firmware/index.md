@@ -11,17 +11,17 @@
 - Touch and IMU motion wake the idle timer
 - Warn at 3.40 V with a chirp
 - Shut down at 3.30 V: log, blank, backlight off, Wi-Fi off, deep sleep
-- After the voltage gate: Wi-Fi, NTP from `ntp_host`, then TLS and one subscribe
+- After the voltage gate: Wi-Fi, NTP from `ntp_host` (or `pool.ntp.org` when that key is blank), then TLS and one subscribe
 
 Missing or failing bridge config leaves the base loop running. The last status line shows the link state, and `charge me` still wins while the warn flag is set.
 
-When `site.local` has no real Wi-Fi name and password, boot shows the setup network `pico-panel` and `192.168.4.1`. A save resets the panel. An idle timeout continues the base loop with no link.
+When `site.local` has no real Wi-Fi name and password, boot scans nearby networks, then shows the setup network `pico-panel` and `192.168.4.1`. The phone form asks for Wi-Fi, the bridge host, and the panel key. A save writes `site.local` and `local/panel.keys`, then resets the panel. An idle timeout continues the base loop with no link.
 
 ## Files on the board
 
 | Path | Role |
 | --- | --- |
-| `site.local` | `wifi_ssid`, `wifi_psk`, `ntp_host`, `bridge_host`, `bridge_port`, `bridge_ca_file`, optional comma-separated `bridge_ids`, optional `tile_labels` and `tile_actions` |
+| `site.local` | `wifi_ssid`, `wifi_psk`, `bridge_host`. Optional `ntp_host` (default `pool.ntp.org`), `bridge_port` (default `8443`), `bridge_ca_file` (default `local/bench-ca.pem`), comma-separated `bridge_ids`, `tile_labels`, and `tile_actions` |
 | `local/panel.keys` | One `PHPK1.<panel_id>.<64 hex>` line. Never logged |
 | `local/counter` | Panel call counter |
 | CA file named by `bridge_ca_file` | Public root or the throwaway bench CA |

@@ -26,6 +26,34 @@ def _read(path):
         handle.close()
 
 
+def _key_line():
+    return "PHPK1.panel-example." + ("ab" * 32)
+
+
+def _write_key(path):
+    folder = os.path.dirname(path)
+    if folder and not os.path.isdir(folder):
+        os.mkdir(folder)
+    _write(path, _key_line() + "\n")
+
+
+def _setup_body(name="example-net", password="secretpsk", host="bridge.example.invalid", key=None, extra=""):
+    body = (
+        "ssid"
+        + "="
+        + name
+        + "&password="
+        + password
+        + "&bridge_host="
+        + host
+    )
+    if key is not None:
+        body = body + "&panel_key=" + key
+    if extra:
+        body = body + extra
+    return body
+
+
 def test_need_setup_missing_unreadable_and_placeholder(tmp_path):
     missing = str(tmp_path / "missing-site")
     assert setup_ap.need_setup(missing) is True
@@ -81,54 +109,44 @@ def test_panel_lines_fit_the_setup_screen():
 
 def test_parse_form_url_decoding():
     body = (
-        "wifi_ssid"
+        "ssid"
         + "="
-        + "example%20net&"
-        + "wifi_psk"
-        + "="
-        + "p%40ss%2Bword"
-        "&ntp_host=ntp.example.invalid&bridge_host=bridge.example.invalid"
-        "&bridge_port=8443&bridge_ca_file=local%2Fbench-ca.pem"
-        "&bridge_ids=light.example_1"
+        + "example%20net&password=p%40ss%2Bword"
+        "&bridge_host=bridge.example.invalid"
+        "&ssid_other=plus%2Bname"
     )
     fields = setup_ap.parse_form(body)
-    assert fields["wifi_ssid"] == "example net"
-    assert fields["wifi_psk"] == "p@ss+word"
-    assert fields["bridge_ca_file"] == "local/bench-ca.pem"
-    plus = setup_ap.parse_form("wifi_ssid" + "=" + "plus+name&" + "wifi_psk" + "=" + "ab")
-    assert plus["wifi_ssid"] == "plus name"
+    assert fields["ssid"] == "example net"
+    assert fields["password"] == "p@ss+word"
+    assert fields["ssid_other"] == "plus+name"
+    plus = setup_ap.parse_form("ssid" + "=" + "plus+name&password=ab")
+    assert plus["ssid"] == "plus name"
 
 
 def test_get_form_and_post_save(tmp_path):
     path = str(tmp_path / "site.local")
-    status, html, saved = setup_ap.handle_request("GET", "/", b"", site_path=path)
+    key_path = str(tmp_path / "local" / "panel.keys")
+    status, html, saved = setup_ap.handle_request(
+        "GET", "/", b"", site_path=path, key_path=key_path
+    )
     assert status == 200
     assert saved is False
-    assert 'name="wifi_ssid"' in html
-    assert 'name="wifi_psk"' in html
-    assert 'name="ntp_host"' in html
-    assert 'name="bridge_host"' in html
-    assert 'name="bridge_port"' in html
-    assert 'name="bridge_ca_file"' in html
-    assert 'name="bridge_ids"' in html
-    assert "8443" in html
-    assert "local/bench-ca.pem" in html
+    assert "name=ssid" in html
+    assert "name=password" in html
+    assert "name=bridge_host" in html
+    assert "name=panel_key" in html
+    assert "Show password" in html
+    assert "id=pw" in html
+    assert "font-size:22px" in html
+    assert "name=ntp_host" not in html
+    assert "name=bridge_port" not in html
+    assert "name=bridge_ca_file" not in html
+    assert "name=bridge_ids" not in html
+    assert "bridge.example.invalid" in html
 
-    body = (
-        "wifi_ssid"
-        + "="
-        + "example-net&"
-        + "wifi_psk"
-        + "="
-        + "secretpsk"
-        "&ntp_host=ntp.example.invalid"
-        "&bridge_host=bridge.example.invalid"
-        "&bridge_port=8443"
-        "&bridge_ca_file=local%2Fbench-ca.pem"
-        "&bridge_ids=light.example_1"
-    )
+    body = _setup_body(key=_key_line())
     status, html, saved = setup_ap.handle_request(
-        "POST", "/", body.encode("utf-8"), site_path=path
+        "POST", "/", body.encode("utf-8"), site_path=path, key_path=key_path
     )
     assert status == 200
     assert saved is True
@@ -136,17 +154,25 @@ def test_get_form_and_post_save(tmp_path):
     text = _read(path)
     assert ("wifi_ssid" + "=" + "example-net") in text
     assert ("wifi_psk" + "=" + "secretpsk") in text
-    assert ("bridge_ca_file" + "=" + "local/bench-ca.pem") in text
+    assert "bridge_host=bridge.example.invalid" in text
+    assert "bridge_port=8443" in text
+    assert "ntp_host=" not in text
+    assert "bridge_ca_file=" not in text
+    assert _key_line() in _read(key_path)
     assert setup_ap.need_setup(path) is False
 
 
 def test_post_rejects_empty_ssid_psk_and_bad_port(tmp_path):
     path = str(tmp_path / "site.local")
+    key_path = str(tmp_path / "local" / "panel.keys")
     status, html, saved = setup_ap.handle_request(
         "POST",
         "/",
-        ("wifi_ssid=&" + "wifi_psk" + "=" + "secretpsk&bridge_port=8443").encode("utf-8"),
+        ("ssid" + "=&password=secretpsk&bridge_host=bridge.example.invalid").encode(
+            "utf-8"
+        ),
         site_path=path,
+        key_path=key_path,
     )
     assert saved is False
     assert status == 400
@@ -155,10 +181,11 @@ def test_post_rejects_empty_ssid_psk_and_bad_port(tmp_path):
     status, html, saved = setup_ap.handle_request(
         "POST",
         "/",
-        ("wifi_ssid" + "=" + "example-net&" + "wifi_psk" + "=&bridge_port=8443").encode(
+        ("ssid" + "=" + "example-net&password=&bridge_host=bridge.example.invalid").encode(
             "utf-8"
         ),
         site_path=path,
+        key_path=key_path,
     )
     assert saved is False
     assert status == 400
@@ -166,15 +193,9 @@ def test_post_rejects_empty_ssid_psk_and_bad_port(tmp_path):
     status, html, saved = setup_ap.handle_request(
         "POST",
         "/",
-        (
-            "wifi_ssid"
-            + "="
-            + "example-net&"
-            + "wifi_psk"
-            + "="
-            + "secretpsk&bridge_port=nope"
-        ).encode("utf-8"),
+        _setup_body(host="bridge.example.invalid:nope", key=_key_line()).encode("utf-8"),
         site_path=path,
+        key_path=key_path,
     )
     assert saved is False
     assert status == 400
@@ -317,6 +338,7 @@ def test_setup_ap_source_stays_micropython_safe():
     for line in source.splitlines():
         if "print(" in line:
             assert "wifi_psk" not in line
+            assert "panel_key" not in line
 
 
 def test_unconfigured_boot_runs_setup(tmp_path):
@@ -457,3 +479,230 @@ def test_flash_dry_run_lists_firmware_and_excludes_secrets():
     assert "local/" not in lowered
     assert ".pem" not in lowered
     assert ".key" not in lowered
+
+
+def test_network_names_ranks_and_deduplicates():
+    names = setup_ap.network_names(
+        [
+            (b"Weak", b"", 1, -80),
+            (b"Near", b"", 6, -40),
+            (b"Far", b"", 11, -90),
+            (b"Mid", b"", 3, -60),
+            (b"Near", b"", 6, -55),
+            (b"Also", b"", 2, -70),
+            (b"Last", b"", 4, -85),
+        ],
+        limit=5,
+    )
+    assert names == ["Near", "Mid", "Also", "Weak", "Last"]
+    assert "Far" not in names
+
+
+def test_form_lists_scanned_ssids_and_typed_name_wins():
+    html = setup_ap.form_html(["Near", "Mid"])
+    assert "type=radio name=ssid" in html
+    assert "value=\"Near\" checked" in html
+    assert "Mid" in html
+    assert "Or type a name" in html
+    assert "name=ssid_other" in html
+    assert "Show password" in html
+    chosen = setup_ap.form_fields(
+        {
+            "ssid": "Home",
+            "ssid_other": "Shed",
+            "password": "secretpsk",
+            "bridge_host": "bridge.example.invalid",
+        }
+    )
+    assert chosen["wifi_ssid"] == "Shed"
+
+
+def test_host_port_parsing_defaults_to_8443():
+    host_only = setup_ap.split_bridge_host("bridge.example.invalid")
+    assert host_only == ("bridge.example.invalid", "8443")
+    with_port = setup_ap.split_bridge_host("bridge.example.invalid:9443")
+    assert with_port == ("bridge.example.invalid", "9443")
+    addr = setup_ap.split_bridge_host("192.0.2.10:8443")
+    assert addr == ("192.0.2.10", "8443")
+    assert setup_ap.split_bridge_host("bridge.example.invalid:nope") is None
+    fields = setup_ap.form_fields(
+        {
+            "ssid": "example-net",
+            "password": "secretpsk",
+            "bridge_host": "bridge.example.invalid:9443",
+        }
+    )
+    assert fields["bridge_host"] == "bridge.example.invalid"
+    assert fields["bridge_port"] == "9443"
+
+
+def test_panel_key_write_and_blank_keeps_existing(tmp_path):
+    path = str(tmp_path / "site.local")
+    key_path = str(tmp_path / "local" / "panel.keys")
+    status, html, saved = setup_ap.handle_request(
+        "POST",
+        "/",
+        _setup_body().encode("utf-8"),
+        site_path=path,
+        key_path=key_path,
+    )
+    assert saved is False
+    assert status == 400
+    assert not os.path.exists(key_path)
+
+    status, html, saved = setup_ap.handle_request(
+        "POST",
+        "/",
+        _setup_body(key="not-a-panel-key").encode("utf-8"),
+        site_path=path,
+        key_path=key_path,
+    )
+    assert saved is False
+    assert status == 400
+    assert not os.path.exists(path)
+
+    status, html, saved = setup_ap.handle_request(
+        "POST",
+        "/",
+        _setup_body(key=_key_line()).encode("utf-8"),
+        site_path=path,
+        key_path=key_path,
+    )
+    assert status == 200
+    assert saved is True
+    assert _read(key_path).strip() == _key_line()
+    assert not os.path.exists(key_path + ".tmp")
+
+    replacement = "PHPK1.panel-example." + ("cd" * 32)
+    _write(path, "wifi_ssid" + "=" + "old-net\n" + "wifi_psk" + "=" + "oldpsk12\n")
+    status, html, saved = setup_ap.handle_request(
+        "POST",
+        "/",
+        _setup_body(name="example-net").encode("utf-8"),
+        site_path=path,
+        key_path=key_path,
+    )
+    assert status == 200
+    assert saved is True
+    assert _read(key_path).strip() == _key_line()
+    assert replacement not in _read(key_path)
+
+
+def test_panel_key_save_refuses_below_3_4_v(tmp_path):
+    path = str(tmp_path / "site.local")
+    key_path = str(tmp_path / "local" / "panel.keys")
+    status, html, saved = setup_ap.handle_request(
+        "POST",
+        "/",
+        _setup_body(key=_key_line()).encode("utf-8"),
+        site_path=path,
+        key_path=key_path,
+        battery_v=lambda: 3.39,
+    )
+    assert saved is False
+    assert status == 503
+    assert not os.path.exists(path)
+    assert not os.path.exists(key_path)
+    assert setup_ap.save_panel_key(key_path, _key_line(), battery_v=lambda: 3.39) is False
+    assert setup_ap.save_panel_key(key_path, _key_line(), battery_v=lambda: 3.4) is True
+    assert _read(key_path).strip() == _key_line()
+
+
+def test_post_preserves_extra_site_keys(tmp_path):
+    path = str(tmp_path / "site.local")
+    key_path = str(tmp_path / "local" / "panel.keys")
+    _write_key(key_path)
+    _write(
+        path,
+        "ntp_host=ntp.example.invalid\n"
+        "bridge_ca_file=local/bench-ca.pem\n"
+        "bridge_ids=light.example_1\n"
+        "tile_labels=light.example_1:Lamp\n"
+        "tile_actions=light.example_1:toggle_example_1\n",
+    )
+    status, html, saved = setup_ap.handle_request(
+        "POST",
+        "/",
+        _setup_body().encode("utf-8"),
+        site_path=path,
+        key_path=key_path,
+    )
+    assert status == 200
+    assert saved is True
+    text = _read(path)
+    assert "ntp_host=ntp.example.invalid" in text
+    assert "bridge_ca_file=local/bench-ca.pem" in text
+    assert "bridge_ids=light.example_1" in text
+    assert "tile_labels=light.example_1:Lamp" in text
+    assert "tile_actions=light.example_1:toggle_example_1" in text
+    assert ("wifi_ssid" + "=" + "example-net") in text
+
+
+def test_panel_lines_show_found_networks_when_space_allows():
+    lines = setup_ap.panel_lines(
+        "abcd2345",
+        "bridge.example.invalid",
+        ["Near", "Mid", "Also"],
+    )
+    text = "\n".join(lines)
+    assert "found" in text
+    assert "Near" in text
+    assert "Mid" in text
+    for line in lines:
+        assert len(line) <= 40
+    assert len(lines) <= 20
+
+
+def test_scan_runs_before_the_access_point(tmp_path):
+    clock = _Clock()
+    radio = _FakeAP()
+    sock = _FakeSock(clock, 5)
+    order = []
+
+    def scanner():
+        order.append("scan")
+        assert radio.active_flag is False
+        return ["Near"]
+
+    drawn = []
+
+    def draw(lines):
+        order.append("draw")
+        drawn.append(lines)
+
+    original = setup_ap.start_ap
+
+    def start(password, ap=None):
+        order.append("ap")
+        return original(password, ap=ap)
+
+    setup_ap.start_ap = start
+    try:
+        result = setup_ap.run(
+            path=str(tmp_path / "site.local"),
+            timeout_s=5,
+            random_bytes=bytes([1, 2, 3, 4, 5, 6, 7, 8]),
+            ap=radio,
+            sock=sock,
+            clock=clock,
+            sleeper=clock.sleep,
+            scanner=scanner,
+            draw=draw,
+        )
+    finally:
+        setup_ap.start_ap = original
+    assert result == "timeout"
+    assert order[:3] == ["scan", "draw", "ap"]
+    assert "Near" in "\n".join(drawn[0])
+
+
+def test_scan_networks_uses_station_rows():
+    class _Sta:
+        def scan(self):
+            return [
+                (b"Weak", b"", 1, -80),
+                (b"Near", b"", 6, -40),
+                (b"Near", b"", 6, -50),
+            ]
+
+    assert setup_ap.scan_networks(sta=_Sta()) == ["Near", "Weak"]
