@@ -138,6 +138,29 @@ def draw_button(spi, dc, cs, x=None, y=None, width=None, height=None, label=None
     blit(spi, dc, cs, x, text_y, buf, width, config.LINE_H)
 
 
+def sleep_display(spi, dc, cs, pwm=None):
+    """Backlight off, then ILI9488 sleep-in."""
+    if pwm is not None:
+        try:
+            pwm.duty_u16(0)
+        except Exception:
+            pass
+    write_cmd(spi, dc, cs, config.LCD_SLPIN)
+
+
+def wake_display(spi, dc, cs, sleep_ms, pwm=None, duty=None, redraw=None):
+    """ILI9488 sleep-out, wait, restore backlight, then redraw."""
+    write_cmd(spi, dc, cs, config.LCD_SLPOUT)
+    sleep_ms(config.SLPOUT_WAIT_MS)
+    if pwm is not None and duty is not None:
+        try:
+            pwm.duty_u16(int(duty))
+        except Exception:
+            pass
+    if redraw is not None:
+        redraw()
+
+
 def ready_lcd(spi, lcd_cs, touch_cs):
     """Touch CS high, LCD CS idle, LCD baud restored. Call before a blit."""
     if touch_cs is not None:

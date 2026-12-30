@@ -47,6 +47,10 @@ firmware/text.py text.py
 firmware/backlight.py backlight.py
 firmware/touch.py touch.py
 firmware/ui.py ui.py
+firmware/lights.py lights.py
+firmware/alarm.py alarm.py
+firmware/power.py power.py
+firmware/settings.py settings.py
 tests/bench/display_strip.py display_strip.py
 tests/bench/gauge.py gauge.py
 EOF
@@ -128,6 +132,10 @@ firmware/text.py text.py
 firmware/backlight.py backlight.py
 firmware/touch.py touch.py
 firmware/ui.py ui.py
+firmware/lights.py lights.py
+firmware/alarm.py alarm.py
+firmware/power.py power.py
+firmware/settings.py settings.py
 tests/bench/display_strip.py display_strip.py
 tests/bench/gauge.py gauge.py
 EOF

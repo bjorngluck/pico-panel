@@ -127,13 +127,179 @@ def _socket_save(ctx, gateway, path, headers, dest, progress=None):
 
 
 def _length(head):
+    found = _length_or_none(head)
+    if found is None:
+        return 0
+    return found
+
+
+def _length_or_none(head):
     for line in head.split(b"\r\n"):
         if line.lower().startswith(b"content-length:"):
             try:
                 return int(line.split(b":", 1)[1].strip())
             except ValueError:
-                return 0
-    return 0
+                return None
+    return None
+
+
+def _header_value(head, name):
+    want = name.lower().encode("ascii")
+    for line in head.split(b"\r\n"):
+        if line.lower().startswith(want + b":"):
+            return line.split(b":", 1)[1].strip()
+    return b""
+
+
+class TlsSession:
+    """One TLS socket to the gateway. Reused across Lights requests."""
+
+    def __init__(self, gateway, ssl_module=None, opener=None):
+        self.gateway = gateway
+        self._ssl_module = ssl_module
+        self._opener = opener
+        self._sock = None
+        self._secured = None
+
+    def close(self):
+        secured = self._secured
+        sock = self._sock
+        self._secured = None
+        self._sock = None
+        if secured is not None:
+            try:
+                secured.close()
+            except Exception:
+                pass
+        elif sock is not None:
+            try:
+                sock.close()
+            except Exception:
+                pass
+
+    def request(self, method, path, headers=None, body=None):
+        """Send one HTTP/1.1 request. Reconnect once if the socket dropped."""
+        try:
+            return self._once(method, path, headers, body)
+        except OSError:
+            self.close()
+            return self._once(method, path, headers, body)
+
+    def _connect(self):
+        if self._secured is not None:
+            return self._secured
+        if self._opener is not None:
+            self._secured = self._opener(self.gateway)
+            return self._secured
+        import socket
+        ssl_module = self._ssl_module
+        if ssl_module is None:
+            import ssl as ssl_module
+        ctx = context(ssl_module)
+        host, port = _split(self.gateway)
+        family, kind, proto, _canon, addr = socket.getaddrinfo(host, port)[0]
+        sock = socket.socket(family, kind, proto)
+        sock.settimeout(8)
+        self._sock = sock
+        sock.connect(addr)
+        self._secured = ctx.wrap_socket(sock, server_hostname=host)
+        return self._secured
+
+    def _once(self, method, path, headers, body):
+        secured = self._connect()
+        host, _port = _split(self.gateway)
+        extra = ""
+        for name in headers or {}:
+            extra += "%s: %s\r\n" % (name, headers[name])
+        raw = b""
+        if body is not None:
+            raw = body.encode("utf-8") if isinstance(body, str) else body
+        request = (
+            "%s %s HTTP/1.1\r\nHost: %s\r\n%sConnection: keep-alive\r\n"
+            % (method, _quote_path(path), host, extra)
+        )
+        if method == "POST" or raw:
+            request += "Content-Type: application/json\r\nContent-Length: %d\r\n" % len(raw)
+        request = request.encode("utf-8") + b"\r\n" + raw
+        secured.write(request)
+        status, payload, close = _read_keepalive(secured)
+        if close:
+            self.close()
+        return status, payload
+
+
+def _readline(secured):
+    """Read one header line. MicroPython read(n) waits for n bytes or EOF."""
+    readline = getattr(secured, "readline", None)
+    if readline is not None:
+        line = readline()
+        if line is None:
+            return b""
+        return line
+    buf = b""
+    while True:
+        part = secured.read(1)
+        if not part:
+            return buf
+        buf += part
+        if buf.endswith(b"\n"):
+            return buf
+        if len(buf) > 8192:
+            raise OSError("headers")
+
+
+def _read_exact(secured, count, already):
+    payload = already
+    while len(payload) < count:
+        part = secured.read(count - len(payload))
+        if not part:
+            raise OSError("short")
+        payload += part
+    if len(payload) > count:
+        payload = payload[:count]
+    return payload
+
+
+def _read_keepalive(secured):
+    line = _readline(secured)
+    if not line:
+        raise OSError("empty")
+    lines = [line.rstrip(b"\r\n")]
+    total = len(line)
+    count = 1
+    while True:
+        hline = _readline(secured)
+        if not hline or hline == b"\r\n" or hline == b"\n":
+            if not hline:
+                raise OSError("empty")
+            break
+        count += 1
+        total += len(hline)
+        if count > 64 or total > 8192:
+            raise OSError("headers")
+        lines.append(hline.rstrip(b"\r\n"))
+    head = b"\r\n".join(lines)
+    status_line = lines[0]
+    if not status_line:
+        raise OSError("empty")
+    status = int(status_line.split(b" ")[1])
+    length = _length_or_none(head)
+    conn = _header_value(head, "connection").lower()
+    close = conn == b"close" or length is None
+    if length is None:
+        chunks = []
+        while True:
+            part = secured.read(1024)
+            if not part:
+                break
+            chunks.append(part)
+        payload = b"".join(chunks)
+        close = True
+    elif length == 0:
+        payload = b""
+    else:
+        payload = _read_exact(secured, length, b"")
+    return status, payload, close
 
 
 def _save(ctx, host, port, request, dest, progress=None):

@@ -123,7 +123,7 @@ class SetupTests(unittest.TestCase):
             "ssid": "Home",
             "ssid_other": "Shed",
             "password": "secret",
-            "gateway": "https://gateway.example.com:10443",
+            "gateway": "https://gateway.example.com:10444",
             "code": "1234",
         })
         self.assertEqual(chosen["ssid"], "Shed")
@@ -177,7 +177,7 @@ class SetupTests(unittest.TestCase):
             {
                 "ssid": "Cafe@Home",
                 "password": "nope",
-                "gateway": "https://gateway.example.com:10443",
+                "gateway": "https://gateway.example.com:10444",
                 "code": "1234",
             },
             lambda: None, join, lambda *_args: None, wifi.append, lambda _obj: None, "p-aa",
@@ -229,7 +229,7 @@ class SetupTests(unittest.TestCase):
             {
                 "ssid": "Home",
                 "password": "secret",
-                "gateway": "https://gateway.example.com:10443",
+                "gateway": "https://gateway.example.com:10444",
                 "code": "abcd",
             },
             lambda: None, join, None, wifi.append, lambda _obj: None, "p-aa",
@@ -251,7 +251,7 @@ class SetupTests(unittest.TestCase):
     def test_setup_lines_have_glyphs(self):
         from firmware.text import missing_glyphs
         password = "abcd2345"
-        lines = setup_ap.panel_lines(password, "https://gateway.example.com:10443")
+        lines = setup_ap.panel_lines(password, "https://gateway.example.com:10444")
         lines = ["Looking for Wi-Fi networks"] + lines + ["Networks:", "Cafe-Home"]
         for line in lines:
             self.assertEqual(missing_glyphs(line), [])

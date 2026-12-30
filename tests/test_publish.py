@@ -194,6 +194,11 @@ class PublishTests(unittest.TestCase):
                 self.assertNotIn("wifi.json", names)
                 self.assertNotIn("ap.json", names)
                 self.assertNotIn("panel.json", names)
+                self.assertNotIn("settings.json", names)
+                self.assertNotIn("lights_cache.json", names)
+                self.assertNotIn("alarm_cache.json", names)
+                self.assertIn("settings.py", names)
+                self.assertIn("alarm.py", names)
                 self.assertFalse(any(name.endswith(".key") for name in names))
                 self.assertEqual(os.stat(dest).st_mode & 0o777, 0o755)
                 self.assertEqual(os.stat(files_dir).st_mode & 0o777, 0o755)
@@ -232,6 +237,9 @@ class PublishTests(unittest.TestCase):
             _write(os.path.join(src, "wifi.json"), b'{"ssid":"example"}\n')
             _write(os.path.join(src, "ap.json"), b'{"note":"ap"}\n')
             _write(os.path.join(src, "panel.json"), b'{"note":"panel"}\n')
+            _write(os.path.join(src, "settings.json"), b'{"DOCK_DIM_S":90}\n')
+            _write(os.path.join(src, "lights_cache.json"), b'[{"id":"kitchen"}]\n')
+            _write(os.path.join(src, "alarm_cache.json"), b'{"state":"disarmed"}\n')
             _write(os.path.join(src, "secret.key"), b"nope\n")
             _write(os.path.join(src, "certs", "isrgrootx1.pem"), b"-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n")
             names = [path for path, _data in cli.collect(src)]
@@ -241,13 +249,21 @@ class PublishTests(unittest.TestCase):
             self.assertNotIn("wifi.json", names)
             self.assertNotIn("ap.json", names)
             self.assertNotIn("panel.json", names)
+            self.assertNotIn("settings.json", names)
+            self.assertNotIn("lights_cache.json", names)
+            self.assertNotIn("alarm_cache.json", names)
             self.assertNotIn("secret.key", names)
         names = [path for path, _data in cli.collect(os.path.join(ROOT, "firmware"))]
         self.assertIn("ui.py", names)
         self.assertIn("display_strip.py", names)
         self.assertIn("gauge.py", names)
+        self.assertIn("settings.py", names)
         self.assertNotIn("wifi.json", names)
         self.assertNotIn("panel.json", names)
+        self.assertNotIn("settings.json", names)
+        self.assertNotIn("lights_cache.json", names)
+        self.assertNotIn("alarm_cache.json", names)
+        self.assertIn("alarm.py", names)
 
 
 if __name__ == "__main__":

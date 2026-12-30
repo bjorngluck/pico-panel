@@ -20,12 +20,30 @@ def map_light(raw, adc_full=None, bl_max=None):
         adc_full = config.ADC_FULL
     if bl_max is None:
         bl_max = config.BL_MAX
-    return int(raw) * int(bl_max) // int(adc_full)
+    gain = config.AUTO_GAIN
+    return int(raw) * int(bl_max) * int(gain) // int(adc_full)
 
 
 def brightness(raw):
     """clamp(map(light sensor), BL_MIN, BL_MAX)."""
     return clamp(map_light(raw), config.BL_MIN, config.BL_MAX)
+
+
+def duty_for_pct(pct, full=None):
+    """Duty for a percent of full scale. 0 stays 0. Other values stay in range."""
+    if full is None:
+        full = config.BL_MAX
+    pct = int(pct)
+    if pct <= config.OFF_PCT:
+        return 0
+    if pct > config.PCT_MAX:
+        pct = config.PCT_MAX
+    duty = int(full) * pct // config.PCT_MAX
+    if duty < config.BL_MIN:
+        return config.BL_MIN
+    if duty > config.BL_MAX:
+        return config.BL_MAX
+    return duty
 
 
 class Smoother:

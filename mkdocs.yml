@@ -159,10 +159,12 @@ nav:
       - Publish firmware: gateway/publish.md
       - TLS and secrets: gateway/tls-and-secrets.md
       - Docker deploy: gateway/docker-deploy.md
+      - Alarm: gateway/alarm.md
   - Firmware:
       - Overview: firmware/index.md
       - Status and roadmap: firmware/status-and-roadmap.md
       - Protocol: firmware/protocol.md
+      - Power profiles: firmware/power.md
   - Security:
       - Overview: security/index.md
       - Threat model: security/threat-model.md

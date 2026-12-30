@@ -24,7 +24,7 @@ import update
 
 
 CODE = "panel-code"
-GATEWAY = "https://gateway.example.com:10443"
+GATEWAY = "https://gateway.example.com:10444"
 
 
 def _sha(data):
@@ -54,7 +54,7 @@ class _Pin:
 
 class _Spi:
     def __init__(self):
-        self.baudrate = 24000000
+        self.baudrate = 40000000
         self.lcd_cs = None
         self.touch_cs = None
         self.seen = []
@@ -159,12 +159,18 @@ class OtaTriggerTests(unittest.TestCase):
             {"path": "wifi.json", "sha256": _sha(b"stolen"), "size": 6},
             {"path": "ap.json", "sha256": _sha(b"stolen"), "size": 6},
             {"path": "panel.json", "sha256": _sha(b"stolen"), "size": 6},
+            {"path": "settings.json", "sha256": _sha(b"stolen"), "size": 6},
+            {"path": "lights_cache.json", "sha256": _sha(b"stolen"), "size": 6},
+            {"path": "alarm_cache.json", "sha256": _sha(b"stolen"), "size": 6},
         ]
         with tempfile.TemporaryDirectory() as tmp:
             _write(os.path.join(tmp, "main.py"), old)
             _write(os.path.join(tmp, "wifi.json"), wifi)
             _write(os.path.join(tmp, "ap.json"), b'{"note":"keep-ap"}\n')
             _write(os.path.join(tmp, "panel.json"), b'{"note":"keep"}\n')
+            _write(os.path.join(tmp, "settings.json"), b'{"DOCK_DIM_S":90}\n')
+            _write(os.path.join(tmp, "lights_cache.json"), b'[{"id":"kitchen"}]\n')
+            _write(os.path.join(tmp, "alarm_cache.json"), b'{"state":"disarmed"}\n')
             ok, reason = update.stage_and_swap(
                 tmp, planned, {"main.py": new, "wifi.json": b"stolen"})
             self.assertTrue(ok, reason)
@@ -176,6 +182,12 @@ class OtaTriggerTests(unittest.TestCase):
                 self.assertEqual(handle.read(), b'{"note":"keep-ap"}\n')
             with open(os.path.join(tmp, "panel.json"), "rb") as handle:
                 self.assertEqual(handle.read(), b'{"note":"keep"}\n')
+            with open(os.path.join(tmp, "settings.json"), "rb") as handle:
+                self.assertEqual(handle.read(), b'{"DOCK_DIM_S":90}\n')
+            with open(os.path.join(tmp, "lights_cache.json"), "rb") as handle:
+                self.assertEqual(handle.read(), b'[{"id":"kitchen"}]\n')
+            with open(os.path.join(tmp, "alarm_cache.json"), "rb") as handle:
+                self.assertEqual(handle.read(), b'{"state":"disarmed"}\n')
             update.record_version(tmp, "4")
             self.assertEqual(update.installed_version(tmp), "4")
 
@@ -204,7 +216,7 @@ class OtaTriggerTests(unittest.TestCase):
         self.assertIsNotNone(point)
         self.assertEqual(lcd_cs.value(), 1)
         self.assertEqual(touch_cs.value(), 1)
-        self.assertEqual(spi.baudrate, 24000000)
+        self.assertEqual(spi.baudrate, 40000000)
         self.assertTrue(spi.seen)
         for baud, lcd, touch_sel in spi.seen:
             self.assertEqual(baud, 2000000)
@@ -259,9 +271,10 @@ class OtaTriggerTests(unittest.TestCase):
             self.assertTrue(any("Downloading" in " ".join(line) for line in painted))
 
             painted[:] = []
+            newer = b"print('newer')\n"
             bad = dict(manifest)
             bad["version"] = "4"
-            bad["files"] = [{"path": "main.py", "sha256": _sha(raw), "size": len(raw)}]
+            bad["files"] = [{"path": "main.py", "sha256": _sha(newer), "size": len(newer)}]
             result = update.run_button_update(
                 tmp, paint=paint,
                 fetch_manifest=lambda *_a: (200, json.dumps(bad).encode("utf-8")),

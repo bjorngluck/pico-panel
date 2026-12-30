@@ -1,6 +1,9 @@
+name: pico-panel
+
 services:
   gateway:
     image: pico-panel-gateway:dev
+    container_name: pico-panel-gateway
     build:
       context: ../..
       dockerfile: gateway/Dockerfile
@@ -12,9 +15,9 @@ services:
       - no-new-privileges:true
     restart: unless-stopped
     ports:
-      - "${GATEWAY_BIND:?set GATEWAY_BIND in .env}:${GATEWAY_PORT:-10443}:${GATEWAY_PORT:-10443}"
+      - "${GATEWAY_BIND:?set GATEWAY_BIND in .env}:${GATEWAY_PORT:-10444}:${GATEWAY_PORT:-10444}"
     environment:
-      GATEWAY_PORT: "${GATEWAY_PORT:-10443}"
+      GATEWAY_PORT: "${GATEWAY_PORT:-10444}"
       GATEWAY_CERT_FILE: /certs/fullchain.pem
       GATEWAY_KEY_FILE: /certs/tls.key
       GATEWAY_PUBLISH: /releases
@@ -36,6 +39,10 @@ services:
       - type: bind
         source: ./local/logs
         target: /data/logs
+      - type: bind
+        source: ./local/config
+        target: /data/config
+        read_only: true
     tmpfs:
       - /tmp
     command:
@@ -47,7 +54,7 @@ services:
         - -c
         - |
           import os, socket, ssl
-          port = int(os.environ.get("GATEWAY_PORT", "10443"))
+          port = int(os.environ.get("GATEWAY_PORT", "10444"))
           ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
           ctx.check_hostname = False
           ctx.verify_mode = ssl.CERT_NONE

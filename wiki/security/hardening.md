@@ -12,6 +12,8 @@
 - `gateway/deploy/.env`
 - `gateway/deploy/local/`
 - `wifi.json`, `ap.json`, and `panel.json` on the board
+- `gateway/deploy/local/config/ha.json`
+- `gateway/deploy/local/config/alarm.json` (alarm code)
 
 ## Panel
 

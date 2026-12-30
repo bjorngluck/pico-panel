@@ -4,7 +4,7 @@ import json
 
 AP_NAME = "pico-panel"
 SETUP_URL = "http://192.168.4.1"
-GATEWAY_DEFAULT = "https://gateway.example.com:10443"
+GATEWAY_DEFAULT = "https://gateway.example.com:10444"
 _ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"
 ROOT = "/"
 
@@ -456,6 +456,7 @@ def _hw():
     cs = Pin(config.SPI_LCD_CS, Pin.OUT, value=1)
     rst = Pin(config.SPI_RST, Pin.OUT, value=1)
     touch_cs = Pin(config.TOUCH_CS, Pin.OUT, value=1)
+    touch_irq = Pin(config.TOUCH_IRQ, Pin.IN, Pin.PULL_UP)
     panel.hold_touch_cs(touch_cs)
     pwm = PWM(Pin(config.BL_PIN))
     pwm.freq(config.BL_FREQ_HZ)
@@ -465,7 +466,7 @@ def _hw():
     panel.init_display(spi, dc, cs, rst, time.sleep_ms)
     panel.fill_screen(spi, dc, cs)
     pwm.duty_u16(config.BL_MAX)
-    _held[0] = (spi, dc, cs, panel, touch_cs)
+    _held[0] = (spi, dc, cs, panel, touch_cs, touch_irq)
     return _held[0]
 
 

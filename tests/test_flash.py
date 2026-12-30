@@ -24,6 +24,10 @@ LINES = (
     "firmware/backlight.py -> backlight.py",
     "firmware/touch.py -> touch.py",
     "firmware/ui.py -> ui.py",
+    "firmware/lights.py -> lights.py",
+    "firmware/alarm.py -> alarm.py",
+    "firmware/power.py -> power.py",
+    "firmware/settings.py -> settings.py",
     "tests/bench/display_strip.py -> display_strip.py",
     "tests/bench/gauge.py -> gauge.py",
 )
@@ -38,6 +42,9 @@ class FlashTests(unittest.TestCase):
         self.assertEqual(tuple(arrows), LINES)
         self.assertIn("remove :firmware", out)
         self.assertNotIn("wifi.json", out)
+        self.assertNotIn("settings.json", out)
+        self.assertNotIn("lights_cache.json", out)
+        self.assertNotIn("alarm_cache.json", out)
         self.assertNotIn("ap.json", out)
         self.assertNotIn("panel.json", out)
 
@@ -65,6 +72,9 @@ class FlashTests(unittest.TestCase):
         self.assertIn("cp %s :main.py" % os.path.join(ROOT, "firmware", "main.py"), text)
         self.assertIn("cp %s :config.py" % os.path.join(ROOT, "firmware", "config.py"), text)
         self.assertNotIn("wifi.json", text)
+        self.assertNotIn("settings.json", text)
+        self.assertNotIn("lights_cache.json", text)
+        self.assertNotIn("alarm_cache.json", text)
         self.assertNotIn("ap.json", text)
         self.assertIn("reset", text)
 
