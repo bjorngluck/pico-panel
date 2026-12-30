@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.join(ROOT, "firmware"))
 import lights
 
 
-GATEWAY = "https://gateway.example.com:10443"
+GATEWAY = "https://gateway.example.com:10444"
 
 
 class _Session:

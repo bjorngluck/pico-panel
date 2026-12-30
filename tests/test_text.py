@@ -4,7 +4,7 @@ from firmware.text import FONT, fill_buf, glyph_rows, missing_glyphs, paint_line
 
 
 def test_setup_alphabet_is_not_blank():
-    sample = "Pico Panel WiFi setup Wifi Network: pico-panel Password: abcd2345 Open Browser: 192.168.4.1 Gateway: https://gateway.example.com:10443 Looking for Wi-Fi networks Connected"
+    sample = "Pico Panel WiFi setup Wifi Network: pico-panel Password: abcd2345 Open Browser: 192.168.4.1 Gateway: https://gateway.example.com:10444 Looking for Wi-Fi networks Connected"
     assert missing_glyphs(sample) == []
     for ch in sample:
         rows = glyph_rows(ch)

@@ -24,7 +24,7 @@ import update
 
 
 CODE = "panel-code"
-GATEWAY = "https://gateway.example.com:10443"
+GATEWAY = "https://gateway.example.com:10444"
 
 
 def _sha(data):

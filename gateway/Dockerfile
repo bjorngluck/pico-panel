@@ -17,6 +17,6 @@ COPY firmware/ /opt/gateway/payload/
 COPY tests/bench/display_strip.py tests/bench/gauge.py /opt/gateway/payload/
 
 USER 10001:10001
-EXPOSE 10443
+EXPOSE 10444
 ENTRYPOINT ["python", "-m", "gateway"]
 CMD ["serve"]

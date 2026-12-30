@@ -6,7 +6,7 @@ The certificate is a wildcard (or any other certificate) dropped into `/certs` b
 
 USB flash (`./flash.sh`) is only for an open board, and it does not copy credentials.
 
-Name: `gateway.example.com`. Default listen port: `10443`.
+Name: `gateway.example.com`. Default listen port: `10444`.
 
 HMAC stays on top of TLS. `GET /manifest.json` and `GET /files/<name>` accept `X-Code` (the same user code as `GET /status`) or `X-Device` plus `X-Signature`. `POST /report` needs `X-Device` and `X-Signature`. Unsigned calls get 401. `GET /health` carries no data. `GET /status` checks `X-Code` and returns `{"ok": true}`. `POST /pair` swaps a one-time code for a key. `GET /lights` and `POST /lights/<id>/toggle` use the same `X-Code` check. A toggle body with a bool `on` calls Home Assistant `turn_on` or `turn_off` and returns that state without a follow-up state read. HTTP/1.1 clients may keep the TLS connection open.
 
@@ -74,7 +74,7 @@ docker compose ps
 docker compose logs --tail 50 gateway
 ```
 
-`.env` is only for Compose substitution of the bind address and the published port (`192.0.2.10` and `10443` in the example). It is not passed in as an env file. The container still listens on `GATEWAY_PORT` (default 10443).
+`.env` is only for Compose substitution of the bind address and the published port (`192.0.2.10` and `10444` in the example). It is not passed in as an env file. The container still listens on `GATEWAY_PORT` (default 10444).
 
 The container runs as uid 10001, with a read-only root filesystem, `cap_drop: ALL`, and `no-new-privileges`. `/tmp` is a tmpfs. The image is `python:3.12-slim` and has no certificates or keys in its layers.
 
@@ -111,4 +111,4 @@ To stop: `docker compose down`
 
 ## Reverse proxy
 
-The process always speaks TLS. A proxy in front of it can forward `gateway.example.com:10443` to the published port, or it can present the same certificate and connect onward to the gateway. Point the panel gateway URL at `https://gateway.example.com:10443`. The panel checks the hostname without the port, against one of the two roots in its protected core (ISRG Root X1, then ISRG Root X2, unless those files have been swapped).
+The process always speaks TLS. A proxy in front of it can forward `gateway.example.com:10444` to the published port, or it can present the same certificate and connect onward to the gateway. Point the panel gateway URL at `https://gateway.example.com:10444`. The panel checks the hostname without the port, against one of the two roots in its protected core (ISRG Root X1, then ISRG Root X2, unless those files have been swapped).

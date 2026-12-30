@@ -4,7 +4,7 @@ import json
 
 AP_NAME = "pico-panel"
 SETUP_URL = "http://192.168.4.1"
-GATEWAY_DEFAULT = "https://gateway.example.com:10443"
+GATEWAY_DEFAULT = "https://gateway.example.com:10444"
 _ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"
 ROOT = "/"
 

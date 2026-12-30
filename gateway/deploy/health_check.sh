@@ -47,8 +47,8 @@ docker run -d --name "$NAME" \
     --read-only --cap-drop ALL --security-opt no-new-privileges \
     --tmpfs /tmp \
     --user 10001:10001 \
-    -p "127.0.0.1:${PORT}:10443" \
-    -e GATEWAY_PORT=10443 \
+    -p "127.0.0.1:${PORT}:10444" \
+    -e GATEWAY_PORT=10444 \
     -e GATEWAY_CERT_FILE=/certs/fullchain.pem \
     -e GATEWAY_KEY_FILE=/certs/tls.key \
     -e GATEWAY_PUBLISH=/releases \

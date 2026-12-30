@@ -18,7 +18,7 @@ config = main._config()
 ui = main._ui()
 
 
-GATEWAY = "https://gateway.example.com:10443"
+GATEWAY = "https://gateway.example.com:10444"
 WIFI = {
     "ssid": "example",
     "password": "secret",

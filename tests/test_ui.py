@@ -14,7 +14,7 @@ import ui
 from firmware import config
 
 
-GATEWAY = "https://gateway.example.com:10443"
+GATEWAY = "https://gateway.example.com:10444"
 
 
 def _overlap(a, b):
@@ -275,7 +275,7 @@ class UiTests(unittest.TestCase):
         self.assertIn("version 3", lines)
         self.assertIn(GATEWAY, lines)
         self.assertIn("192.0.2.10", ui.settings_lines(
-            "3", "example", True, "https://192.0.2.10:10443", 3.84, 80)[3])
+            "3", "example", True, "https://192.0.2.10:10444", 3.84, 80)[3])
 
     def test_status_clock_with_and_without_ntp(self):
         stamp = (2026, 12, 29, 18, 19, 0, 1, 363)

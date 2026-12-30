@@ -301,7 +301,7 @@ def install_sighup(httpd):
     return handler
 
 
-def serve(publish_dir, data_dir, cert_file, key_file, host="0.0.0.0", port=10443, now=None):
+def serve(publish_dir, data_dir, cert_file, key_file, host="0.0.0.0", port=10444, now=None):
     gateway = Gateway(publish_dir, data_dir, now=now)
     httpd = TlsServer((host, port), make_handler(gateway), cert_file, key_file)
     httpd.gateway = gateway

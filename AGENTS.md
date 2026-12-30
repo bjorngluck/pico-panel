@@ -1,27 +1,17 @@
 # Agent notes
 
-These notes are for coding agents working in this repository. Operator setup stays in [CONTRIBUTING.md](CONTRIBUTING.md), [README.md](README.md), and the [wiki](https://pico-panel-docs.hacknow.info/).
+Hard rules for coding agents in this repository. Conventions live in [CONVENTIONS.md](CONVENTIONS.md). Operator setup stays in [CONTRIBUTING.md](CONTRIBUTING.md) and the wiki.
 
-Read [wiki/developers/architecture.md](wiki/developers/architecture.md) before changing the panel, the gateway, or the protocol. [SECURITY.md](SECURITY.md) lists what stays off the public tree.
+## HARD RULES
 
-## Public-repo hygiene
-
-Anything committed here is public. Use generic names in code, tests, docs, and commit messages.
-
-- Hosts: `gateway.example.com` and other `*.example.com` names.
-- Addresses: `192.0.2.10` and other RFC 5737 documentation addresses in `192.0.2.x`.
-- The published wiki is `pico-panel-docs.hacknow.info`.
-- Do not use real hostnames, LAN IPs, tokens, or personal paths.
-- Keep the user code and Wi-Fi password out of committed files.
-- Do not add `os.dupterm` in `firmware/`.
-- Do not track `.bin`, `.uf2`, or `dumps/` paths.
-- Do not add em dashes in new prose. Use a period, a comma, or parentheses.
-
-## Checks before a commit
-
-```
-python -m pytest tests
-sh scripts/check_no_dupterm.sh
-gitleaks detect --config .gitleaks.toml
-mkdocs build --strict
-```
+- Gateway port is 10444. 10443 belongs to Pi Reader. Never change it.
+- Compose project is `pico-panel`. Never run or document a docker compose command that can touch another project or container (Pi Reader runs on the same host).
+- Work in `~/git/pico-panel` and confirm `git remote -v` is bjorngluck/pico-panel before any commit.
+- One working branch for iteration. Do not open a new PR per fix. Merge to main only after it works on hardware. The owner merges. Never delete branches without the owner's yes.
+- OTA publish is exactly: `cd ~/git/pico-panel && python3 tools/gate.py && python3 tools/publish.py --src firmware --dest gateway/deploy/local/releases --key gateway/deploy/local/code --channel dev`. No docker for publishing.
+- OTA pulls are human-triggered only (Check for update). Never on boot.
+- Onboarding, flash, publish and gateway follow Pi Reader like-for-like. Do not invent a different flow.
+- KEY1 (GP2) and RESET have no boot-time action.
+- No real hostnames, IPs, tokens, SSIDs or domains in code or docs. Use example.com / example.invalid / 192.0.2.x.
+- Never use em dashes.
+- Run `python3 tools/gate.py` before every commit.

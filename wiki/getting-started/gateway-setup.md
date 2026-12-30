@@ -12,8 +12,8 @@ cd gateway/deploy
 docker compose up -d --build
 ```
 
-`.env` holds `GATEWAY_BIND` and `GATEWAY_PORT`. The example bind is `192.0.2.10`. The default port is `10443`.
+`.env` holds `GATEWAY_BIND` and `GATEWAY_PORT`. The example bind is `192.0.2.10`. The default port is `10444`.
 
-The panel form asks for `https://gateway.example.com:10443` and the same code that sits in `gateway/deploy/local/code`.
+The panel form asks for `https://gateway.example.com:10444` and the same code that sits in `gateway/deploy/local/code`.
 
 See [Docker deploy](../gateway/docker-deploy.md) and [TLS and secrets](../gateway/tls-and-secrets.md).
