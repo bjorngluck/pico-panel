@@ -6,6 +6,7 @@
 | Phone Wi-Fi setup | In tree: `firmware/setup_ap.py` |
 | Gateway check | `GET /status` with `X-Code` |
 | Tile UI shell | Status bar, configurable grid (3x2 default), Lights from the gateway, local tile toggle, Settings |
+| Power profiles | Docked and battery dim, sleep, Wi-Fi grace, wake, and low-battery protect |
 | Manual update | Settings `Check for update`. Boot does not install a release |
 | USB flash | `./flash.sh` |
 

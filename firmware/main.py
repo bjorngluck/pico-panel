@@ -92,6 +92,24 @@ def _lights():
         return lights
 
 
+def _power():
+    try:
+        import power
+        return power
+    except ImportError:
+        from firmware import power
+        return power
+
+
+def _backlight():
+    try:
+        from firmware import backlight
+        return backlight
+    except ImportError:
+        import backlight
+        return backlight
+
+
 def _config():
     try:
         import config
@@ -227,6 +245,17 @@ def start_wifi(ssid, psk):
         return False
 
 
+def stop_wifi():
+    """Turn the STA radio off. A missing radio is ignored."""
+    try:
+        import network
+        wlan = network.WLAN(network.STA_IF)
+        wlan.active(False)
+        return True
+    except Exception:
+        return False
+
+
 def wifi_status():
     """Connected flag, RSSI, and SSID. Missing radio is treated as down."""
     try:
@@ -322,7 +351,7 @@ def _saved_fields(root):
     return name, gateway
 
 
-def _snapshot(gateway_ok, battery, wifi_ok, rssi):
+def _snapshot(gateway_ok, battery, wifi_ok, rssi, low_batt=False):
     ui = _ui()
     soc = None if battery is None else battery.get("soc")
     return ui.status_snapshot(
@@ -331,7 +360,117 @@ def _snapshot(gateway_ok, battery, wifi_ok, rssi):
         rssi=rssi,
         gateway_ok=gateway_ok,
         soc=soc,
+        low_batt=low_batt,
     )
+
+
+def _pwm():
+    try:
+        held = _setup_ap()._bl[0]
+        if held is not None:
+            return held
+    except Exception:
+        pass
+    return None
+
+
+def _set_duty(pwm, duty):
+    if pwm is None:
+        return
+    try:
+        pwm.duty_u16(int(duty))
+    except Exception:
+        pass
+
+
+def _open_dock():
+    try:
+        from machine import Pin
+        cfg = _config()
+        return Pin(cfg.DOCK_PIN, Pin.IN, Pin.PULL_DOWN)
+    except Exception:
+        return None
+
+
+def _docked(pin):
+    if pin is None:
+        return False
+    try:
+        return bool(pin.value())
+    except Exception:
+        return False
+
+
+def _open_imu():
+    try:
+        from machine import I2C, Pin
+        cfg = _config()
+        i2c = I2C(
+            1, sda=Pin(cfg.I2C_SDA), scl=Pin(cfg.I2C_SCL), freq=cfg.I2C_FREQ)
+        if cfg.IMU_ADDR not in i2c.scan():
+            return None
+        i2c.writeto_mem(cfg.IMU_ADDR, cfg.IMU_PWR_MGMT_1, bytes([cfg.IMU_WAKE]))
+        i2c.writeto_mem(cfg.IMU_ADDR, cfg.IMU_REG_BANK, bytes([cfg.IMU_BANK_0]))
+        return i2c
+    except Exception:
+        return None
+
+
+def _s16(hi, lo):
+    raw = ((hi & 0xFF) << 8) | (lo & 0xFF)
+    if raw & 0x8000:
+        raw -= 0x10000
+    return raw
+
+
+def _imu_sample(i2c):
+    if i2c is None:
+        return None
+    try:
+        cfg = _config()
+        raw = i2c.readfrom_mem(cfg.IMU_ADDR, cfg.IMU_ACCEL_XOUT, cfg.IMU_ACCEL_BYTES)
+        return (
+            _s16(raw[0], raw[1]),
+            _s16(raw[2], raw[3]),
+            _s16(raw[4], raw[5]),
+        )
+    except Exception:
+        return None
+
+
+def _moved(prev, sample):
+    if prev is None or sample is None:
+        return False
+    delta = 0
+    index = 0
+    while index < _config().IMU_AXES:
+        diff = sample[index] - prev[index]
+        if diff < 0:
+            diff = -diff
+        delta += diff
+        index += 1
+    return delta >= _config().IMU_WAKE_DELTA
+
+
+def _chirp():
+    try:
+        from machine import Pin
+        cfg = _config()
+        pin = Pin(cfg.BUZZER_PIN, Pin.OUT)
+        pin.value(1)
+        _sleep_ms(cfg.CHIRP_MS)
+        pin.value(0)
+    except Exception:
+        pass
+
+
+def _light_raw():
+    try:
+        from machine import ADC, Pin
+        cfg = _config()
+        return ADC(Pin(cfg.LIGHT_PIN)).read_u16()
+    except Exception:
+        return None
 
 
 def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sleeper=None):
@@ -341,6 +480,8 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
     touch = _touch()
     ui = _ui()
     lights_mod = _lights()
+    power_mod = _power()
+    backlight = _backlight()
     cfg = _config()
     if hw is None:
         try:
@@ -364,8 +505,9 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
     if live_ssid:
         saved_ssid = live_ssid
     gateway_ok = True
-    snap = _snapshot(gateway_ok, battery, wifi_ok, rssi)
-    spi, dc, cs, panel, _touch_cs, _irq = _hw_parts(hw)
+    low_batt = False
+    snap = _snapshot(gateway_ok, battery, wifi_ok, rssi, low_batt)
+    spi, dc, cs, panel, _touch_cs, irq = _hw_parts(hw)
     _ready_draw(hw)
     ui.draw_grid(spi, dc, cs, tiles, snap, panel=panel, full=True)
     last_status = _ticks_ms()
@@ -374,15 +516,36 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
     wifi_poll_due = True
     online_done = False
     creds = setup_ap.wifi_credentials(_read_json(_join(root, "wifi.json")))
-    last_snap = (snap.get("clock"), snap.get("wifi"), snap.get("battery"))
+    last_snap = (
+        snap.get("clock"), snap.get("wifi"), snap.get("battery"),
+        snap.get("low_batt"))
     wifi_poll_ms = 2000
+    pwr = power_mod.Power()
+    last_active = last_status
+    last_imu = last_status
+    last_light = last_status
+    imu_prev = None
+    dock_pin = _open_dock()
+    imu = _open_imu()
+    pwm = _pwm()
+    gauge = _gauge()
+    guard = None
+    if gauge is not None:
+        guard = gauge.VoltageGuard(
+            cfg.VOLT_WARN_V, cfg.VOLT_CLEAR_V, cfg.VOLT_SHUTDOWN_V, cfg.VOLT_WINDOW)
+    display_asleep = False
+    wifi_wanted = True
+    active_duty = cfg.BL_MAX
+    smoother = backlight.Smoother()
 
     def snap_key(current):
-        return (current.get("clock"), current.get("wifi"), current.get("battery"))
+        return (
+            current.get("clock"), current.get("wifi"), current.get("battery"),
+            current.get("low_batt"))
 
     def refresh_status():
         nonlocal snap, last_snap
-        snap = _snapshot(gateway_ok, battery, wifi_ok, rssi)
+        snap = _snapshot(gateway_ok, battery, wifi_ok, rssi, low_batt)
         key = snap_key(snap)
         if key == last_snap:
             return
@@ -465,12 +628,98 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
             light_session = lights_mod.open_session(saved_gateway or gateway)
         return light_session
 
+    def redraw_view():
+        if view == ui.VIEW_SETTINGS:
+            show_settings()
+        elif view == ui.VIEW_LIGHTS:
+            show_lights(full=True)
+        else:
+            show_grid(full=True)
+
+    def apply_power(actions):
+        nonlocal display_asleep, wifi_wanted, wifi_ok, rssi, live_ssid
+        duty = backlight.duty_for_pct(actions["duty_pct"], active_duty)
+        if actions["display"] == "sleep":
+            if not display_asleep:
+                if hasattr(panel, "sleep_display"):
+                    panel.sleep_display(spi, dc, cs, pwm)
+                else:
+                    _set_duty(pwm, 0)
+                display_asleep = True
+        else:
+            if display_asleep:
+                if hasattr(panel, "wake_display"):
+                    panel.wake_display(
+                        spi, dc, cs, pause, pwm, duty, redraw_view)
+                else:
+                    _set_duty(pwm, duty)
+                    redraw_view()
+                display_asleep = False
+            elif not display_asleep:
+                _set_duty(pwm, duty)
+        want_wifi = actions["wifi"] == "on"
+        if want_wifi and not wifi_wanted:
+            if creds is not None:
+                start_wifi(creds[0], creds[1])
+            wifi_wanted = True
+        elif (not want_wifi) and wifi_wanted:
+            stop_wifi()
+            wifi_wanted = False
+            wifi_ok = False
+            rssi = None
+        if actions.get("chirp"):
+            _chirp()
+        if actions.get("report"):
+            read_battery()
+
     count = 0
     try:
       while True:
         now = _ticks_ms()
-        tap = poll_tap(hw, pad, coeff, now)
-        if tap is not None:
+        docked = _docked(dock_pin)
+        asleep = pwr.state in (power_mod.OFF, power_mod.WIFI_OFF)
+        tap = None
+        if (not asleep) or irq is None or irq.value() == 0:
+            tap = poll_tap(hw, pad, coeff, now)
+        motion = False
+        if _ticks_diff(now, last_imu) >= cfg.IMU_POLL_MS:
+            sample = _imu_sample(imu)
+            motion = _moved(imu_prev, sample)
+            if sample is not None:
+                imu_prev = sample
+            last_imu = now
+        if tap is not None or motion:
+            last_active = now
+        idle_ms = _ticks_diff(now, last_active)
+        warning = False
+        shutdown = False
+        chirp = False
+        wake_v = None if battery is None else battery.get("v")
+        if (
+            guard is not None
+            and battery is not None
+            and battery.get("v") is not None
+            and _ticks_diff(now, last_status) >= cfg.GAUGE_SAMPLE_MS
+        ):
+            outcome = guard.push(battery.get("v"))
+            warning = outcome.warning
+            shutdown = outcome.shutdown
+            chirp = outcome.chirp
+        actions = pwr.update(
+            now, idle_ms, docked, touch=tap is not None, motion=motion,
+            warning=warning, shutdown=shutdown, chirp=chirp, wake_v=wake_v)
+        low_batt = bool(actions.get("low_batt"))
+        apply_power(actions)
+        if actions.get("protect"):
+            pause(cfg.VOLT_SLEEP_MS)
+            battery = read_battery()
+            count += 1
+            if loops is not None and count >= loops:
+                return
+            continue
+        if actions.get("swallow_tap"):
+            tap = None
+        if tap is not None and not asleep and not display_asleep:
             x, y = tap
             if view == ui.VIEW_GRID:
                 hit = ui.tap_tile(tiles, x, y)
@@ -566,35 +815,45 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
                         else:
                             sleeper(1600)
                     show_settings()
-        if wifi_poll_due or _ticks_diff(now, last_wifi_poll) >= wifi_poll_ms:
-            wifi_ok, rssi, live_ssid = wifi_status()
-            last_wifi_poll = now
-            wifi_poll_due = False
-            if live_ssid:
-                saved_ssid = live_ssid
-            if wifi_ok:
-                on_wifi_up()
-            elif creds is not None:
-                if _ticks_diff(now, last_wifi_try) >= cfg.LINK_WIFI_TIMEOUT_MS:
-                    start_wifi(creds[0], creds[1])
-                    last_wifi_try = now
-                    wifi_ok, rssi, live_ssid = wifi_status()
-                    last_wifi_poll = now
-                    if live_ssid:
-                        saved_ssid = live_ssid
-                    if wifi_ok:
-                        on_wifi_up()
-        battery_now = battery
-        due = _ticks_diff(now, last_status) >= cfg.STATUS_REFRESH_MS
-        if due:
-            battery_now = read_battery()
-            last_status = now
-        battery = battery_now
-        refresh_status()
+        if not asleep:
+            if cfg.AUTO_BRIGHTNESS and _ticks_diff(now, last_light) >= cfg.LIGHT_PERIOD_MS:
+                raw = _light_raw()
+                if raw is not None:
+                    active_duty = smoother.push(backlight.brightness(raw))
+                last_light = now
+            elif not cfg.AUTO_BRIGHTNESS:
+                active_duty = backlight.duty_for_pct(cfg.ACTIVE_PCT)
+            if wifi_wanted and (
+                    wifi_poll_due or _ticks_diff(now, last_wifi_poll) >= wifi_poll_ms):
+                wifi_ok, rssi, live_ssid = wifi_status()
+                last_wifi_poll = now
+                wifi_poll_due = False
+                if live_ssid:
+                    saved_ssid = live_ssid
+                if wifi_ok:
+                    on_wifi_up()
+                elif creds is not None:
+                    if _ticks_diff(now, last_wifi_try) >= cfg.LINK_WIFI_TIMEOUT_MS:
+                        start_wifi(creds[0], creds[1])
+                        last_wifi_try = now
+                        wifi_ok, rssi, live_ssid = wifi_status()
+                        last_wifi_poll = now
+                        if live_ssid:
+                            saved_ssid = live_ssid
+                        if wifi_ok:
+                            on_wifi_up()
+            battery_now = battery
+            due = _ticks_diff(now, last_status) >= cfg.STATUS_REFRESH_MS
+            if due:
+                battery_now = read_battery()
+                last_status = now
+            battery = battery_now
+            refresh_status()
+        delay = cfg.OFF_LOOP_MS if asleep else cfg.LOOP_MS
         if sleeper is None:
-            _sleep_ms(cfg.LOOP_MS)
+            _sleep_ms(delay)
         else:
-            sleeper(cfg.LOOP_MS)
+            sleeper(delay)
         count += 1
         if loops is not None and count >= loops:
             return

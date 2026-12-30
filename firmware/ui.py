@@ -16,6 +16,7 @@ ON_FILL = 0x0320
 ON_BORDER = 0x07E0
 STATUS_BG = 0x0000
 MUTED_TEXT = 0xC618
+LOW_BATT = 0xF800
 
 MONTHS = (
     "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -498,7 +499,7 @@ def format_voltage(volts):
 
 def status_snapshot(
         stamp=None, synced=None, wifi=False, rssi=None, gateway_ok=False,
-        soc=None, tz_offset_min=None):
+        soc=None, tz_offset_min=None, low_batt=False):
     return {
         "clock": format_clock(stamp, synced, tz_offset_min),
         "wifi": format_wifi(wifi, rssi),
@@ -506,6 +507,7 @@ def status_snapshot(
         "battery": format_battery(soc),
         "bars": rssi_bars(rssi) if wifi else 0,
         "soc": soc,
+        "low_batt": bool(low_batt),
     }
 
 
@@ -662,10 +664,11 @@ def status_bar_layout(snapshot, screen_w=None, status_h=None):
     gap = 8
     batt_x = screen_w - 6 - _text_width(battery, scale)
     wifi_x = batt_x - gap - _text_width(wifi, scale)
+    batt_color = LOW_BATT if snapshot.get("low_batt") else WHITE
     return {
         "clock": (clock, 6, text_y, WHITE, scale),
         "wifi": (wifi, wifi_x, text_y, wifi_color, scale),
-        "battery": (battery, batt_x, text_y, WHITE, scale),
+        "battery": (battery, batt_x, text_y, batt_color, scale),
         "text_y": text_y,
         "scale": scale,
     }

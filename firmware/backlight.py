@@ -28,6 +28,23 @@ def brightness(raw):
     return clamp(map_light(raw), config.BL_MIN, config.BL_MAX)
 
 
+def duty_for_pct(pct, full=None):
+    """Duty for a percent of full scale. 0 stays 0. Other values stay in range."""
+    if full is None:
+        full = config.BL_MAX
+    pct = int(pct)
+    if pct <= config.OFF_PCT:
+        return 0
+    if pct > config.PCT_MAX:
+        pct = config.PCT_MAX
+    duty = int(full) * pct // config.PCT_MAX
+    if duty < config.BL_MIN:
+        return config.BL_MIN
+    if duty > config.BL_MAX:
+        return config.BL_MAX
+    return duty
+
+
 class Smoother:
     """Integer average. The first sample is used as-is, later samples move part way."""
 

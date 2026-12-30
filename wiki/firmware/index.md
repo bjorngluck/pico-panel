@@ -30,4 +30,4 @@ From the repo root, with the board on USB:
 ./flash.sh
 ```
 
-See [Status and roadmap](status-and-roadmap.md) and [Protocol](protocol.md).
+See [Status and roadmap](status-and-roadmap.md), [Protocol](protocol.md), and [Power profiles](power.md).

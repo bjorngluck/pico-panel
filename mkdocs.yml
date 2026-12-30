@@ -163,6 +163,7 @@ nav:
       - Overview: firmware/index.md
       - Status and roadmap: firmware/status-and-roadmap.md
       - Protocol: firmware/protocol.md
+      - Power profiles: firmware/power.md
   - Security:
       - Overview: security/index.md
       - Threat model: security/threat-model.md

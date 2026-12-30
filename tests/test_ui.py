@@ -327,6 +327,11 @@ class UiTests(unittest.TestCase):
         self.assertEqual(wifi_color, ui.ON_BORDER)
         self.assertEqual(battery, "100%")
         self.assertEqual(batt_color, ui.WHITE)
+        warn = ui.status_snapshot(
+            stamp=(2026, 12, 29, 18, 19, 0, 1, 363),
+            synced=True, wifi=True, rssi=-40, gateway_ok=True,
+            soc=100, low_batt=True)
+        self.assertEqual(ui.status_bar_layout(warn)["battery"][3], ui.LOW_BATT)
         self.assertEqual(clock_scale, 1)
         self.assertEqual(wifi_scale, 1)
         self.assertEqual(batt_scale, 1)
