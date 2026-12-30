@@ -9,7 +9,7 @@
 - The phone form saves `wifi.json`. With saved credentials the panel starts Wi-Fi in the background and opens the tile grid at once
 - The status bar shows `NoWiFi` until the join finishes, then `WiFi`. `GRID_COLS` and `GRID_ROWS` in `firmware/config.py` can grow the grid
 - Tile 1, `Lights`, opens the Home Assistant lights grid. Other home tiles still toggle locally
-- The last tile, `Settings`, opens Settings. `Check for update` fetches `/manifest.json` and `/files/<name>` with `X-Code`. Boot does not install a release
+- The last tile, `Settings`, opens Settings. `Adjust` changes power, brightness, wake, and low-battery values on the panel. `Check for update` fetches `/manifest.json` and `/files/<name>` with `X-Code`. Boot does not install a release
 - The backlight is driven to `BL_MAX` during setup
 - ISRG Root X1 and ISRG Root X2 verify the gateway certificate
 
@@ -18,6 +18,7 @@
 | Path | Role |
 | --- | --- |
 | `wifi.json` | SSID, password, gateway URL, and code. Never copied by `flash.sh` |
+| `settings.json` | On-panel power and brightness overrides. Never copied by `flash.sh` |
 | `ap.json` | Setup access point password |
 | `panel.json` | Optional panel settings |
 | `isrgrootx1.pem`, `isrgrootx2.pem` | Public roots |

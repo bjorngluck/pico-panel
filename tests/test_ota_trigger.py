@@ -159,12 +159,14 @@ class OtaTriggerTests(unittest.TestCase):
             {"path": "wifi.json", "sha256": _sha(b"stolen"), "size": 6},
             {"path": "ap.json", "sha256": _sha(b"stolen"), "size": 6},
             {"path": "panel.json", "sha256": _sha(b"stolen"), "size": 6},
+            {"path": "settings.json", "sha256": _sha(b"stolen"), "size": 6},
         ]
         with tempfile.TemporaryDirectory() as tmp:
             _write(os.path.join(tmp, "main.py"), old)
             _write(os.path.join(tmp, "wifi.json"), wifi)
             _write(os.path.join(tmp, "ap.json"), b'{"note":"keep-ap"}\n')
             _write(os.path.join(tmp, "panel.json"), b'{"note":"keep"}\n')
+            _write(os.path.join(tmp, "settings.json"), b'{"DOCK_DIM_S":90}\n')
             ok, reason = update.stage_and_swap(
                 tmp, planned, {"main.py": new, "wifi.json": b"stolen"})
             self.assertTrue(ok, reason)
@@ -176,6 +178,8 @@ class OtaTriggerTests(unittest.TestCase):
                 self.assertEqual(handle.read(), b'{"note":"keep-ap"}\n')
             with open(os.path.join(tmp, "panel.json"), "rb") as handle:
                 self.assertEqual(handle.read(), b'{"note":"keep"}\n')
+            with open(os.path.join(tmp, "settings.json"), "rb") as handle:
+                self.assertEqual(handle.read(), b'{"DOCK_DIM_S":90}\n')
             update.record_version(tmp, "4")
             self.assertEqual(update.installed_version(tmp), "4")
 

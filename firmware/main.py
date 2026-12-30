@@ -101,6 +101,15 @@ def _power():
         return power
 
 
+def _settings():
+    try:
+        import settings
+        return settings
+    except ImportError:
+        from firmware import settings
+        return settings
+
+
 def _backlight():
     try:
         from firmware import backlight
@@ -482,7 +491,9 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
     lights_mod = _lights()
     power_mod = _power()
     backlight = _backlight()
+    settings_mod = _settings()
     cfg = _config()
+    settings_mod.load(root)
     if hw is None:
         try:
             hw = setup_ap._hw()
@@ -526,7 +537,7 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
     last_light = last_status
     imu_prev = None
     dock_pin = _open_dock()
-    imu = _open_imu()
+    imu = None
     pwm = _pwm()
     gauge = _gauge()
     guard = None
@@ -536,7 +547,14 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
     display_asleep = False
     wifi_wanted = True
     active_duty = cfg.BL_MAX
+    last_duty = None
     smoother = backlight.Smoother()
+    docked = _docked(dock_pin)
+    last_dock = last_status
+    adjust_page = 0
+    adjust_dirty = False
+    last_save = last_status
+    reset_confirm = False
 
     def snap_key(current):
         return (
@@ -631,13 +649,45 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
     def redraw_view():
         if view == ui.VIEW_SETTINGS:
             show_settings()
+        elif view == ui.VIEW_ADJUST:
+            show_adjust()
         elif view == ui.VIEW_LIGHTS:
             show_lights(full=True)
         else:
             show_grid(full=True)
 
+    def show_adjust():
+        _ready_draw(hw)
+        rows = []
+        for item in settings_mod.page_items(adjust_page):
+            rows.append((item["label"], settings_mod.format_value(item["name"])))
+        ui.draw_status_bar(spi, dc, cs, snap, panel=panel)
+        ui.draw_adjust(spi, dc, cs, rows, panel=panel, confirm=reset_confirm)
+
+    def refresh_guard():
+        if guard is None:
+            return
+        guard.warn_v = cfg.VOLT_WARN_V
+        guard.clear_v = cfg.VOLT_CLEAR_V
+        guard.shutdown_v = cfg.VOLT_SHUTDOWN_V
+        guard.window = cfg.VOLT_WINDOW
+
+    def save_settings(force=False):
+        nonlocal adjust_dirty, last_save
+        if not adjust_dirty:
+            return
+        now_save = _ticks_ms()
+        if (not force) and _ticks_diff(now_save, last_save) < cfg.SETTINGS_SAVE_MS:
+            return
+        try:
+            settings_mod.save(root)
+        except Exception:
+            return
+        adjust_dirty = False
+        last_save = now_save
+
     def apply_power(actions):
-        nonlocal display_asleep, wifi_wanted, wifi_ok, rssi, live_ssid
+        nonlocal display_asleep, wifi_wanted, wifi_ok, rssi, live_ssid, last_duty
         duty = backlight.duty_for_pct(actions["duty_pct"], active_duty)
         if actions["display"] == "sleep":
             if not display_asleep:
@@ -646,6 +696,7 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
                 else:
                     _set_duty(pwm, 0)
                 display_asleep = True
+                last_duty = 0
         else:
             if display_asleep:
                 if hasattr(panel, "wake_display"):
@@ -655,8 +706,10 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
                     _set_duty(pwm, duty)
                     redraw_view()
                 display_asleep = False
-            elif not display_asleep:
+                last_duty = duty
+            elif duty != last_duty:
                 _set_duty(pwm, duty)
+                last_duty = duty
         want_wifi = actions["wifi"] == "on"
         if want_wifi and not wifi_wanted:
             if creds is not None:
@@ -676,13 +729,21 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
     try:
       while True:
         now = _ticks_ms()
-        docked = _docked(dock_pin)
-        asleep = pwr.state in (power_mod.OFF, power_mod.WIFI_OFF)
+        if _ticks_diff(now, last_dock) >= cfg.DOCK_POLL_MS:
+            docked = _docked(dock_pin)
+            last_dock = now
+        state_before = pwr.state
+        asleep = state_before in (power_mod.OFF, power_mod.WIFI_OFF)
         tap = None
         if (not asleep) or irq is None or irq.value() == 0:
             tap = poll_tap(hw, pad, coeff, now)
         motion = False
-        if _ticks_diff(now, last_imu) >= cfg.IMU_POLL_MS:
+        if (
+            state_before != power_mod.ACTIVE
+            and _ticks_diff(now, last_imu) >= cfg.IMU_POLL_MS
+        ):
+            if imu is None:
+                imu = _open_imu()
             sample = _imu_sample(imu)
             motion = _moved(imu_prev, sample)
             if sample is not None:
@@ -717,7 +778,10 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
             if loops is not None and count >= loops:
                 return
             continue
-        if actions.get("swallow_tap"):
+        if (
+            actions.get("swallow_tap")
+            and state_before in (power_mod.DIM, power_mod.OFF, power_mod.WIFI_OFF)
+        ):
             tap = None
         if tap is not None and not asleep and not display_asleep:
             x, y = tap
@@ -789,6 +853,54 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
                             hit.available = bool(available)
                             hit.dirty = True
                             show_lights(full=False)
+            elif view == ui.VIEW_ADJUST:
+                page_len = len(settings_mod.page_items(adjust_page))
+                hit, index = ui.hit_adjust(x, y, page_len)
+                items = settings_mod.page_items(adjust_page)
+                if hit in ("minus", "plus", "row") and index is not None:
+                    item = items[index]
+                    direction = -1 if hit == "minus" else 1
+                    if hit == "row" and item["kind"] != "bool":
+                        direction = 0
+                    if direction != 0 or item["kind"] == "bool":
+                        settings_mod.step_value(item["name"], direction)
+                        refresh_guard()
+                        adjust_dirty = True
+                        reset_confirm = False
+                        _ready_draw(hw)
+                        ui.draw_adjust_row(
+                            spi, dc, cs, index, item["label"],
+                            settings_mod.format_value(item["name"]),
+                            panel=panel, hot=hit)
+                        save_settings()
+                elif hit == "prev":
+                    adjust_page -= 1
+                    if adjust_page < 0:
+                        adjust_page = settings_mod.page_count() - 1
+                    reset_confirm = False
+                    show_adjust()
+                elif hit == "next":
+                    adjust_page += 1
+                    if adjust_page >= settings_mod.page_count():
+                        adjust_page = 0
+                    reset_confirm = False
+                    show_adjust()
+                elif hit == "reset":
+                    if reset_confirm:
+                        settings_mod.reset_defaults()
+                        refresh_guard()
+                        adjust_dirty = True
+                        reset_confirm = False
+                        save_settings(force=True)
+                        show_adjust()
+                    else:
+                        reset_confirm = True
+                        show_adjust()
+                elif hit == "back":
+                    save_settings(force=True)
+                    reset_confirm = False
+                    view = ui.VIEW_SETTINGS
+                    show_settings()
             elif view == ui.VIEW_SETTINGS:
                 if ui.hit_settings_back(x, y):
                     _ready_draw(hw)
@@ -796,6 +908,13 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
                     view = ui.VIEW_GRID
                     ui.mark_all_dirty(tiles)
                     show_grid(full=True)
+                elif ui.hit_settings_adjust(x, y):
+                    _ready_draw(hw)
+                    ui.highlight_settings_button(spi, dc, cs, "adjust", panel=panel)
+                    view = ui.VIEW_ADJUST
+                    adjust_page = 0
+                    reset_confirm = False
+                    show_adjust()
                 elif ui.hit_settings_update(x, y):
                     _ready_draw(hw)
                     ui.highlight_settings_button(
@@ -849,6 +968,7 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
                 last_status = now
             battery = battery_now
             refresh_status()
+        save_settings()
         delay = cfg.OFF_LOOP_MS if asleep else cfg.LOOP_MS
         if sleeper is None:
             _sleep_ms(delay)
@@ -871,6 +991,7 @@ def run(root=ROOT):
         creds = setup_ap.wifi_credentials(wifi)
         if creds is None:
             return
+    _settings().load(root)
     start_wifi(creds[0], creds[1])
     gateway = ""
     code = ""

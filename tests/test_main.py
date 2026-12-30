@@ -772,6 +772,158 @@ class MainBootTests(unittest.TestCase):
                 pages[-1],
                 ["Kitchen", "Hall", "Porch", "Desk", "Lamp", "Fan", "Next", "Back"])
 
+    def test_active_loop_skips_imu_adc_and_gauge(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_wifi(tmp, WIFI)
+            panel = _Panel()
+            clock = {"now": 1000}
+            calls = {"imu_open": 0, "imu": 0, "light": 0, "gauge": 0}
+
+            def ticks():
+                return clock["now"]
+
+            def sleeper(_ms):
+                clock["now"] += config.LOOP_MS
+
+            def count_open():
+                calls["imu_open"] += 1
+                return None
+
+            def count_imu(_i2c):
+                calls["imu"] += 1
+                return None
+
+            def count_light():
+                calls["light"] += 1
+                return 1000
+
+            def count_gauge():
+                calls["gauge"] += 1
+                return None
+
+            with mock.patch.object(main, "_ticks_ms", side_effect=ticks):
+                with mock.patch.object(main, "wifi_status", return_value=(True, -60, "example")):
+                    with mock.patch.object(main, "poll_tap", return_value=None):
+                        with mock.patch.object(main, "clock_synced", return_value=True):
+                            with mock.patch.object(main, "_open_imu", side_effect=count_open):
+                                with mock.patch.object(main, "_imu_sample", side_effect=count_imu):
+                                    with mock.patch.object(main, "_light_raw", side_effect=count_light):
+                                        with mock.patch.object(main, "read_battery", side_effect=count_gauge):
+                                            main.hold_connected(
+                                                tmp, GATEWAY, "panel-code",
+                                                hw=_hw(panel), loops=3,
+                                                sleeper=sleeper)
+            self.assertEqual(calls["imu_open"], 0)
+            self.assertEqual(calls["imu"], 0)
+            self.assertEqual(calls["light"], 0)
+            self.assertEqual(calls["gauge"], 1)
+
+    def test_active_tap_is_never_swallowed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_wifi(tmp, WIFI)
+            panel = _Panel()
+            tiles_holder = []
+            real_make = ui.make_tiles
+            taps = {"n": 0}
+
+            def capture_tiles(*args, **kwargs):
+                tiles = real_make(*args, **kwargs)
+                tiles_holder.append(tiles)
+                return tiles
+
+            def fake_tap(hw, pad, coeff, now_ms=None):
+                del hw, pad, coeff, now_ms
+                taps["n"] += 1
+                if taps["n"] != 1 or not tiles_holder:
+                    return None
+                tile = tiles_holder[0][1]
+                return (
+                    tile.bounds[0] + tile.bounds[2] // 2,
+                    tile.bounds[1] + tile.bounds[3] // 2,
+                )
+
+            with mock.patch.object(main, "wifi_status", return_value=(True, -60, "example")):
+                with mock.patch.object(main, "poll_tap", side_effect=fake_tap):
+                    with mock.patch.object(main, "clock_synced", return_value=True):
+                        with mock.patch.object(ui, "make_tiles", side_effect=capture_tiles):
+                            main.hold_connected(
+                                tmp, GATEWAY, "panel-code",
+                                hw=_hw(panel), loops=1, sleeper=lambda _ms: None)
+            self.assertTrue(tiles_holder)
+            tile = tiles_holder[0][1]
+            self.assertFalse(ui.is_settings_tile(tile))
+            self.assertFalse(ui.is_lights_tile(tile))
+            self.assertTrue(tile.on)
+
+    def test_adjust_row_tap_changes_value_and_redraws_one_row(self):
+        settings_mod = main._settings()
+        settings_mod.reset_defaults()
+        with tempfile.TemporaryDirectory() as tmp:
+            _write_wifi(tmp, WIFI)
+            panel = _Panel()
+            tiles_holder = []
+            real_make = ui.make_tiles
+            taps = {"n": 0}
+            row_draws = []
+            full_draws = []
+            real_row = ui.draw_adjust_row
+            real_adjust = ui.draw_adjust
+
+            def capture_tiles(*args, **kwargs):
+                tiles = real_make(*args, **kwargs)
+                tiles_holder.append(tiles)
+                return tiles
+
+            def fake_tap(hw, pad, coeff, now_ms=None):
+                del hw, pad, coeff, now_ms
+                taps["n"] += 1
+                if not tiles_holder:
+                    return None
+                if taps["n"] == 1:
+                    tile = tiles_holder[0][-1]
+                    return (
+                        tile.bounds[0] + tile.bounds[2] // 2,
+                        tile.bounds[1] + tile.bounds[3] // 2,
+                    )
+                if taps["n"] == 2:
+                    box = ui.settings_adjust_bounds()
+                    return (box[0] + 8, box[1] + 8)
+                if taps["n"] == 3:
+                    box = ui.adjust_plus_bounds(0)
+                    return (box[0] + 8, box[1] + 8)
+                return None
+
+            def capture_row(spi, dc, cs, index, label, value, panel=None, hot=None):
+                row_draws.append((index, label, value, hot))
+                return real_row(
+                    spi, dc, cs, index, label, value, panel=panel, hot=hot)
+
+            def capture_adjust(spi, dc, cs, rows, panel=None, confirm=False):
+                full_draws.append(list(rows))
+                return real_adjust(
+                    spi, dc, cs, rows, panel=panel, confirm=confirm)
+
+            before = config.DOCK_DIM_S
+            try:
+                with mock.patch.object(main, "wifi_status", return_value=(True, -60, "example")):
+                    with mock.patch.object(main, "poll_tap", side_effect=fake_tap):
+                        with mock.patch.object(main, "clock_synced", return_value=True):
+                            with mock.patch.object(ui, "make_tiles", side_effect=capture_tiles):
+                                with mock.patch.object(ui, "draw_adjust_row", side_effect=capture_row):
+                                    with mock.patch.object(ui, "draw_adjust", side_effect=capture_adjust):
+                                        main.hold_connected(
+                                            tmp, GATEWAY, "panel-code",
+                                            hw=_hw(panel), loops=3,
+                                            sleeper=lambda _ms: None)
+                self.assertEqual(config.DOCK_DIM_S, before + settings_mod.spec("DOCK_DIM_S")["step"])
+                self.assertEqual(len(full_draws), 1)
+                changed = [item for item in row_draws if item[3] == "plus"]
+                self.assertEqual(len(changed), 1)
+                self.assertEqual(changed[0][0], 0)
+                self.assertIn(str(config.DOCK_DIM_S), changed[0][2])
+            finally:
+                settings_mod.reset_defaults()
+
 
 if __name__ == "__main__":
     unittest.main()

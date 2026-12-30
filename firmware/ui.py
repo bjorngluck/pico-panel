@@ -26,6 +26,10 @@ MONTHS = (
 VIEW_GRID = "grid"
 VIEW_SETTINGS = "settings"
 VIEW_LIGHTS = "lights"
+VIEW_ADJUST = "adjust"
+ADJUST_LABEL = "Adjust"
+RESET_LABEL = "Reset defaults"
+CONFIRM_LABEL = "Confirm reset"
 
 BACK_LABEL = "Back"
 UPDATE_LABEL = "Check for update"
@@ -380,6 +384,18 @@ def settings_back_bounds(screen_w=None, screen_h=None):
         screen_h = config.SCREEN_H
     del screen_w
     return (20, screen_h - 60, 180, 48)
+
+
+def settings_adjust_bounds(screen_w=None, screen_h=None):
+    if screen_w is None:
+        screen_w = config.SCREEN_W
+    if screen_h is None:
+        screen_h = config.SCREEN_H
+    return (screen_w - 200, screen_h - 60, 180, 48)
+
+
+def hit_settings_adjust(x, y, screen_w=None, screen_h=None):
+    return hit_rect(x, y, settings_adjust_bounds(screen_w, screen_h))
 
 
 def hit_settings_update(x, y, screen_w=None, screen_h=None):
@@ -861,6 +877,10 @@ def highlight_settings_button(spi, dc, cs, which, label=None, panel=None):
         box = settings_back_bounds()
         if label is None:
             label = BACK_LABEL
+    elif which == "adjust":
+        box = settings_adjust_bounds()
+        if label is None:
+            label = ADJUST_LABEL
     else:
         return
     _draw_button(spi, dc, cs, panel, box, label, ON_FILL, ON_BORDER)
@@ -898,6 +918,94 @@ def draw_settings(spi, dc, cs, lines, panel=None):
         spi, dc, cs, panel, settings_update_bounds(), UPDATE_LABEL, OFF_FILL, WHITE)
     _draw_button(
         spi, dc, cs, panel, settings_back_bounds(), BACK_LABEL, OFF_FILL, WHITE)
+    _draw_button(
+        spi, dc, cs, panel, settings_adjust_bounds(), ADJUST_LABEL, OFF_FILL, WHITE)
+
+
+def adjust_row_bounds(index, screen_w=None):
+    if screen_w is None:
+        screen_w = config.SCREEN_W
+    y = config.SETTINGS_ROW_TOP + index * (config.SETTINGS_ROW_H + config.SETTINGS_ROW_GAP)
+    return (8, y, screen_w - 16, config.SETTINGS_ROW_H)
+
+
+def adjust_minus_bounds(index, screen_w=None):
+    row = adjust_row_bounds(index, screen_w)
+    x = row[0] + row[2] - (config.SETTINGS_BTN_W * 2) - 8
+    y = row[1] + (row[3] - config.SETTINGS_BTN_H) // 2
+    return (x, y, config.SETTINGS_BTN_W, config.SETTINGS_BTN_H)
+
+
+def adjust_plus_bounds(index, screen_w=None):
+    minus = adjust_minus_bounds(index, screen_w)
+    return (minus[0] + minus[2] + 4, minus[1], minus[2], minus[3])
+
+
+def adjust_nav_bounds(which, screen_w=None):
+    if screen_w is None:
+        screen_w = config.SCREEN_W
+    y = config.SETTINGS_NAV_Y
+    h = config.SETTINGS_NAV_H
+    if which == "prev":
+        return (8, y, 80, h)
+    if which == "next":
+        return (96, y, 80, h)
+    if which == "reset":
+        return (184, y, 180, h)
+    return (screen_w - 88, y, 80, h)
+
+
+def hit_adjust(x, y, page_len):
+    index = 0
+    while index < page_len:
+        if hit_rect(x, y, adjust_minus_bounds(index)):
+            return ("minus", index)
+        if hit_rect(x, y, adjust_plus_bounds(index)):
+            return ("plus", index)
+        if hit_rect(x, y, adjust_row_bounds(index)):
+            return ("row", index)
+        index += 1
+    for which in ("prev", "next", "reset", "back"):
+        if hit_rect(x, y, adjust_nav_bounds(which)):
+            return (which, None)
+    return (None, None)
+
+
+def draw_adjust_row(spi, dc, cs, index, label, value, panel=None, hot=None):
+    panel = _panel_mod(panel)
+    box = adjust_row_bounds(index)
+    fill = ON_FILL if hot == "row" else OFF_FILL
+    _draw_button(spi, dc, cs, panel, box, "", fill, WHITE)
+    width = box[2]
+    buf = bytearray(width * 16 * 2)
+    fill_buf(buf, width, 16, fill)
+    paint_text(buf, width, 16, label, 8, 4, WHITE, scale=1)
+    paint_text(buf, width, 16, value, 140, 4, WHITE, scale=1)
+    panel.blit(spi, dc, cs, box[0], box[1] + 12, buf, width, 16)
+    minus = adjust_minus_bounds(index)
+    plus = adjust_plus_bounds(index)
+    _draw_button(
+        spi, dc, cs, panel, minus, "-",
+        ON_FILL if hot == "minus" else OFF_FILL, WHITE)
+    _draw_button(
+        spi, dc, cs, panel, plus, "+",
+        ON_FILL if hot == "plus" else OFF_FILL, WHITE)
+
+
+def draw_adjust(spi, dc, cs, rows, panel=None, confirm=False):
+    """Settings list. rows is a list of (label, value) for this page."""
+    panel = _panel_mod(panel)
+    clear_body(spi, dc, cs, panel=panel)
+    index = 0
+    while index < len(rows):
+        label, value = rows[index]
+        draw_adjust_row(spi, dc, cs, index, label, value, panel=panel)
+        index += 1
+    _draw_button(spi, dc, cs, panel, adjust_nav_bounds("prev"), PREV_LABEL, OFF_FILL, WHITE)
+    _draw_button(spi, dc, cs, panel, adjust_nav_bounds("next"), NEXT_LABEL, OFF_FILL, WHITE)
+    reset_label = CONFIRM_LABEL if confirm else RESET_LABEL
+    _draw_button(spi, dc, cs, panel, adjust_nav_bounds("reset"), reset_label, OFF_FILL, WHITE)
+    _draw_button(spi, dc, cs, panel, adjust_nav_bounds("back"), BACK_LABEL, OFF_FILL, WHITE)
 
 
 def draw_grid(spi, dc, cs, tiles, snapshot, panel=None, full=True):

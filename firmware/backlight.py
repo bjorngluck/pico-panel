@@ -20,7 +20,8 @@ def map_light(raw, adc_full=None, bl_max=None):
         adc_full = config.ADC_FULL
     if bl_max is None:
         bl_max = config.BL_MAX
-    return int(raw) * int(bl_max) // int(adc_full)
+    gain = config.AUTO_GAIN
+    return int(raw) * int(bl_max) * int(gain) // int(adc_full)
 
 
 def brightness(raw):

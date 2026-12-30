@@ -19,12 +19,16 @@ GAUGE_SAMPLE_MS = 60 * 1000
 # Backlight PWM on GP13. Brightness is clamp(map(light), BL_MIN, BL_MAX).
 BL_PIN = 13
 BL_FREQ_HZ = 1000
-BL_MIN = 8000
+BL_MIN = 16000
 BL_MAX = 65535
 BL_SMOOTH = 4
+# Light-to-duty gain. The sensor sits inside the case and reads low.
+AUTO_GAIN = 2
 LIGHT_PERIOD_MS = 1000
 LIGHT_PIN = 26
 ADC_FULL = 65535
+# Dock sense is read at most this often.
+DOCK_POLL_MS = 500
 
 # Time base. Power timings below are seconds unless the name ends in _MS.
 MS_PER_S = 1000
@@ -170,3 +174,15 @@ TILE_SWIPE_MIN = 60
 TILE_BAND_H = 32
 TILE_REFRESH_MS = 2000
 TILE_PENDING_MS = 4000
+
+# Settings editor. Rows and buttons stay large enough to tap.
+SETTINGS_PATH = "settings.json"
+SETTINGS_SAVE_MS = 1000
+SETTINGS_ROWS = 5
+SETTINGS_ROW_H = 40
+SETTINGS_ROW_GAP = 4
+SETTINGS_ROW_TOP = 28
+SETTINGS_BTN_W = 56
+SETTINGS_BTN_H = 40
+SETTINGS_NAV_H = 40
+SETTINGS_NAV_Y = 276
