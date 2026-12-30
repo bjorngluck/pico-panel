@@ -217,6 +217,42 @@ class UiTests(unittest.TestCase):
         self.assertEqual(last[6].label, "Next")
         self.assertEqual(ui.next_lights_page(2, 13, "next"), 0)
 
+    def test_wrap_label_one_two_three_words_and_overlong(self):
+        char_w = 12
+        self.assertEqual(ui.wrap_label("Kitchen", 96, char_w), ["Kitchen"])
+        self.assertEqual(ui.wrap_label("Living room", 96, char_w), ["Living", "room"])
+        self.assertEqual(
+            ui.wrap_label("Front porch light", 132, char_w),
+            ["Front porch", "light"])
+        overlong = ui.wrap_label("Supercalifragilistic", 96, char_w)
+        self.assertEqual(len(overlong), 1)
+        self.assertTrue(overlong[0].endswith("..."))
+        self.assertLessEqual(len(overlong[0]) * char_w, 96)
+        lines, scale = ui.fit_tile_label("Living room", 102)
+        self.assertEqual(scale, 2)
+        self.assertEqual(lines, ["Living", "room"])
+        short, short_scale = ui.fit_tile_label("Kitchen", 102)
+        self.assertEqual(short_scale, 2)
+        self.assertEqual(short, ["Kitchen"])
+
+    def test_adjust_rows_are_tall_and_do_not_overlap_nav(self):
+        self.assertGreaterEqual(config.SETTINGS_ROW_H, 48)
+        self.assertGreaterEqual(config.SETTINGS_BTN_H, 48)
+        self.assertGreaterEqual(config.SETTINGS_NAV_H, 48)
+        last = ui.adjust_row_bounds(config.SETTINGS_ROWS - 1)
+        nav = ui.adjust_nav_bounds("prev")
+        reset = ui.adjust_nav_bounds("reset")
+        back = ui.adjust_nav_bounds("back")
+        self.assertLessEqual(last[1] + last[3], nav[1])
+        self.assertLessEqual(nav[1] + nav[3], config.SCREEN_H)
+        self.assertFalse(_overlap(reset, back))
+        minus = ui.adjust_minus_bounds(0)
+        plus = ui.adjust_plus_bounds(0)
+        self.assertGreaterEqual(minus[3], 48)
+        self.assertGreaterEqual(plus[3], 48)
+        self.assertGreaterEqual(minus[2], 56)
+        self.assertGreaterEqual(plus[2], 56)
+
     def test_settings_update_and_back_hits(self):
         update = ui.settings_update_bounds()
         back = ui.settings_back_bounds()

@@ -627,6 +627,91 @@ def _text_width(text, scale):
     return len(str(text)) * 6 * scale
 
 
+def wrap_label(text, max_px, char_w):
+    """Wrap a tile label onto at most two lines.
+
+    One line is kept when it fits. Otherwise the split is the space nearest
+    the middle. A single word that still does not fit is truncated with an
+    ellipsis.
+    """
+    label = "" if text is None else str(text)
+    try:
+        max_px = int(max_px)
+        char_w = int(char_w)
+    except (TypeError, ValueError):
+        return [label]
+    if char_w <= 0:
+        return [label]
+    max_chars = max_px // char_w
+    if max_chars < 1:
+        max_chars = 1
+    if len(label) * char_w <= max_px:
+        return [label]
+    words = label.split()
+    if len(words) <= 1:
+        return [_ellipsis(label, max_chars)]
+    mid = len(label) / 2.0
+    best = None
+    best_dist = None
+    index = 0
+    while index < len(label):
+        if label[index] == " ":
+            dist = index - mid
+            if dist < 0:
+                dist = -dist
+            if best is None or dist < best_dist:
+                best = index
+                best_dist = dist
+        index += 1
+    if best is None:
+        return [_ellipsis(label, max_chars)]
+    left = label[:best].rstrip()
+    right = label[best + 1:].lstrip()
+    if not left or not right:
+        return [_ellipsis(label, max_chars)]
+    return [left, right]
+
+
+def _ellipsis(text, max_chars):
+    label = "" if text is None else str(text)
+    if max_chars <= 0:
+        return ""
+    if len(label) <= max_chars:
+        return label
+    if max_chars <= 3:
+        return label[:max_chars]
+    return label[:max_chars - 3] + "..."
+
+
+def fit_tile_label(text, max_px):
+    """Keep scale 2 when wrapping is enough. Shrink or ellipsis a long word."""
+    scale = 2
+    char_w = 6 * scale
+    lines = wrap_label(text, max_px, char_w)
+    if _label_lines_fit(lines, max_px, char_w):
+        return lines, scale
+    scale = 1
+    char_w = 6 * scale
+    lines = wrap_label(text, max_px, char_w)
+    fitted = []
+    max_chars = max_px // char_w
+    if max_chars < 1:
+        max_chars = 1
+    for line in lines:
+        if len(line) * char_w > max_px:
+            fitted.append(_ellipsis(line, max_chars))
+        else:
+            fitted.append(line)
+    return fitted, scale
+
+
+def _label_lines_fit(lines, max_px, char_w):
+    for line in lines:
+        if len(line) * char_w > max_px:
+            return False
+    return True
+
+
 def _center_x(width, text, scale, inset=4):
     text_w = _text_width(text, scale)
     x = (width - text_w) // 2
@@ -758,15 +843,18 @@ def draw_tile(spi, dc, cs, tile, panel=None):
         text = MUTED_TEXT
     band_h = config.TILE_BAND_H
     row = 0
-    label = tile.label
-    label_scale = 2
-    if _text_width(label, 2) > width - 8:
-        label_scale = 1
-    label_x = _center_x(width, label, label_scale)
+    label_lines, label_scale = fit_tile_label(tile.label, width - 8)
+    line_h = 7 * label_scale
+    line_gap = 2
+    label_h = len(label_lines) * line_h
+    if len(label_lines) > 1:
+        label_h += (len(label_lines) - 1) * line_gap
     if nav or blank:
-        label_y = (height - 7 * label_scale) // 2
+        label_y = (height - label_h) // 2
     else:
-        label_y = (height // 2) - 10
+        label_y = (height // 2) - label_h - 2
+        if label_y < 6:
+            label_y = 6
     state_x = _center_x(width, state or "", 2)
     state_y = (height // 2) + 8
     thickness = 2
@@ -774,7 +862,6 @@ def draw_tile(spi, dc, cs, tile, panel=None):
     work_buf = bytearray(width * band_h * 2)
     fill_buf(side_band, width, band_h, fill)
     _paint_side_borders(side_band, width, band_h, border, thickness)
-    label_h = 7 * label_scale
     state_h = 14 if state is not None else 0
     while row < height:
         rows = band_h
@@ -792,7 +879,15 @@ def draw_tile(spi, dc, cs, tile, panel=None):
             chunk = _band_buf(work_buf, width, rows, band_h)
             if hits_cap:
                 _paint_cap_rows(chunk, width, rows, row, height, border, thickness)
-            paint_text(chunk, width, rows, label, label_x, label_y - row, text, scale=label_scale)
+            line_index = 0
+            while line_index < len(label_lines):
+                line = label_lines[line_index]
+                line_x = _center_x(width, line, label_scale)
+                line_y = label_y + line_index * (line_h + line_gap)
+                paint_text(
+                    chunk, width, rows, line, line_x, line_y - row, text,
+                    scale=label_scale)
+                line_index += 1
             if state is not None:
                 paint_text(chunk, width, rows, state, state_x, state_y - row, text, scale=2)
             _blit_band(panel, spi, dc, cs, x, y + row, chunk, width, rows)
@@ -900,7 +995,9 @@ def draw_settings(spi, dc, cs, lines, panel=None):
     index = 0
     while index < len(text_lines):
         line = text_lines[index]
-        scale = 2 if index == 0 else 1
+        scale = 2
+        if _text_width(line, 2) > width - 24:
+            scale = 1
         line_h = 16 if scale == 2 else 10
         row = 0
         while row < line_h:
@@ -951,7 +1048,7 @@ def adjust_nav_bounds(which, screen_w=None):
     if which == "next":
         return (96, y, 80, h)
     if which == "reset":
-        return (184, y, 180, h)
+        return (184, y, 188, h)
     return (screen_w - 88, y, 80, h)
 
 
@@ -977,11 +1074,23 @@ def draw_adjust_row(spi, dc, cs, index, label, value, panel=None, hot=None):
     fill = ON_FILL if hot == "row" else OFF_FILL
     _draw_button(spi, dc, cs, panel, box, "", fill, WHITE)
     width = box[2]
-    buf = bytearray(width * 16 * 2)
-    fill_buf(buf, width, 16, fill)
-    paint_text(buf, width, 16, label, 8, 4, WHITE, scale=1)
-    paint_text(buf, width, 16, value, 140, 4, WHITE, scale=1)
-    panel.blit(spi, dc, cs, box[0], box[1] + 12, buf, width, 16)
+    text_h = 16
+    buf = bytearray(width * text_h * 2)
+    fill_buf(buf, width, text_h, fill)
+    scale = 2
+    if _text_width(label, 2) > 168 or _text_width(value, 2) > 160:
+        scale = 1
+        text_h = 10
+        buf = bytearray(width * text_h * 2)
+        fill_buf(buf, width, text_h, fill)
+    text_y = 1 if scale == 2 else 1
+    paint_text(buf, width, text_h, label, 8, text_y, WHITE, scale=scale)
+    value_x = 8 + _text_width(label, scale) + 12
+    if value_x < 176:
+        value_x = 176
+    paint_text(buf, width, text_h, value, value_x, text_y, WHITE, scale=scale)
+    blit_y = box[1] + (box[3] - text_h) // 2
+    panel.blit(spi, dc, cs, box[0], blit_y, buf, width, text_h)
     minus = adjust_minus_bounds(index)
     plus = adjust_plus_bounds(index)
     _draw_button(
