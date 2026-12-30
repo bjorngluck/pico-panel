@@ -42,6 +42,7 @@ class FlashTests(unittest.TestCase):
         self.assertIn("remove :firmware", out)
         self.assertNotIn("wifi.json", out)
         self.assertNotIn("settings.json", out)
+        self.assertNotIn("lights_cache.json", out)
         self.assertNotIn("ap.json", out)
         self.assertNotIn("panel.json", out)
 
@@ -70,6 +71,7 @@ class FlashTests(unittest.TestCase):
         self.assertIn("cp %s :config.py" % os.path.join(ROOT, "firmware", "config.py"), text)
         self.assertNotIn("wifi.json", text)
         self.assertNotIn("settings.json", text)
+        self.assertNotIn("lights_cache.json", text)
         self.assertNotIn("ap.json", text)
         self.assertIn("reset", text)
 

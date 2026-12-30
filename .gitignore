@@ -16,6 +16,7 @@ wifi.json
 ap.json
 panel.json
 settings.json
+lights_cache.json
 # third-party downloads (fetch from vendor, see research/SOURCES.md)
 research/code.zip
 research/code/

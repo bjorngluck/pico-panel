@@ -503,7 +503,7 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
     pad = touch.TouchPad()
     coeff = touch.load_cal()
     tiles = ui.make_tiles()
-    light_items = []
+    light_items = lights_mod.load_cache(root) or []
     light_tiles = []
     light_page = 0
     light_session = None
@@ -623,6 +623,49 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
             _sleep_ms(ms)
         else:
             sleeper(ms)
+
+    def refresh_lights():
+        nonlocal light_items, light_tiles
+        try:
+            session = ensure_light_session()
+            fresh = lights_mod.fetch_lights(
+                saved_gateway or gateway, code, session=session)
+        except Exception:
+            close_light_session()
+            if view == ui.VIEW_LIGHTS and (
+                    not light_items or str(light_items[0].get("id") or "").startswith("unknown-")):
+                paint(["Lights error"])
+                pause(1200)
+                view_back_home()
+            return
+        changed = lights_mod.diff_lights(light_items, fresh)
+        same_ids = [str(item.get("id")) for item in light_items] == [
+            str(item.get("id")) for item in fresh]
+        light_items = fresh
+        lights_mod.remember_lights(light_items)
+        lights_mod.save_cache(root, now)
+        if view != ui.VIEW_LIGHTS:
+            return
+        if not same_ids:
+            show_lights(full=True)
+            return
+        if not changed:
+            return
+        for tile in light_tiles:
+            if ui.is_light_tile(tile) and str(tile.light_id) in changed:
+                item = find_light(tile.light_id)
+                if item is not None:
+                    tile.on = bool(item.get("on"))
+                    tile.available = bool(item.get("available", True))
+                    tile.label = str(item.get("label") or tile.label)
+                tile.dirty = True
+        show_lights(full=False)
+
+    def view_back_home():
+        nonlocal view
+        view = ui.VIEW_GRID
+        ui.mark_all_dirty(tiles)
+        show_grid(full=True)
 
     def find_light(light_id):
         for item in light_items:
@@ -794,22 +837,13 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
                     hit.highlight = True
                     hit.dirty = True
                     show_grid(full=False)
-                    try:
-                        session = ensure_light_session()
-                        light_items = lights_mod.fetch_lights(
-                            saved_gateway or gateway, code, session=session)
-                    except Exception:
-                        close_light_session()
-                        paint(["Lights error"])
-                        pause(1200)
-                        hit.highlight = False
-                        ui.mark_all_dirty(tiles)
-                        show_grid(full=True)
-                    else:
-                        hit.highlight = False
-                        light_page = 0
-                        view = ui.VIEW_LIGHTS
-                        show_lights(full=True)
+                    hit.highlight = False
+                    light_page = 0
+                    view = ui.VIEW_LIGHTS
+                    if not light_items:
+                        light_items = lights_mod.unknown_lights()
+                    show_lights(full=True)
+                    refresh_lights()
                 elif hit is not None:
                     show_grid(full=False)
             elif view == ui.VIEW_LIGHTS:
@@ -848,6 +882,8 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
                         if item is not None:
                             item["on"] = want_on
                             item["available"] = bool(available)
+                        lights_mod.remember_lights(light_items)
+                        lights_mod.save_cache(root, now)
                         if hit.on != want_on or bool(hit.available) != bool(available):
                             hit.on = want_on
                             hit.available = bool(available)

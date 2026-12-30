@@ -48,6 +48,17 @@ class _FakeHA(BaseHTTPRequestHandler):
             self.send_response(401)
             self.end_headers()
             return
+        if self.path == "/api/states":
+            rows = []
+            for entity_id, state in self.states.items():
+                rows.append({"entity_id": entity_id, "state": state})
+            body = json.dumps(rows).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         prefix = "/api/states/"
         if not self.path.startswith(prefix):
             self.send_response(404)
@@ -139,10 +150,12 @@ class HaGatewayTests(unittest.TestCase):
                 self.assertEqual(status, 200)
                 payload = json.loads(body.decode("utf-8"))
                 self.assertEqual(len(payload), 2)
-                self.assertEqual(payload[0], {
-                    "id": "kitchen", "label": "Kitchen",
-                    "on": True, "available": True,
-                })
+                self.assertEqual(payload[0]["id"], "kitchen")
+                self.assertEqual(payload[0]["label"], "Kitchen")
+                self.assertTrue(payload[0]["on"])
+                self.assertTrue(payload[0]["available"])
+                self.assertIn("stale", payload[0])
+                self.assertIn("age_ms", payload[0])
                 self.assertEqual(payload[1]["id"], "fan")
                 self.assertFalse(payload[1]["on"])
                 self.assertFalse(payload[1]["available"])

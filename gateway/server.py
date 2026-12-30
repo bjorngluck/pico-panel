@@ -39,6 +39,7 @@ class Gateway:
         self.config_dir = ha.config_dir(data_dir)
         self._now = now or __import__("time").time
         os.makedirs(self.data_dir, exist_ok=True)
+        self.light_cache = ha.cache_for(self.config_dir, start=True)
         try:
             store.prepare_logs(self.data_dir)
         except OSError as exc:
@@ -156,7 +157,7 @@ def make_handler(gateway):
                     self._send(401, b"", "text/plain")
                     return
                 try:
-                    self._lights_json(200, ha.list_lights(gateway.config_dir))
+                    self._lights_json(200, gateway.light_cache.snapshot())
                 except ha.LightsError as exc:
                     self._lights_error(exc)
                 return
@@ -205,9 +206,10 @@ def make_handler(gateway):
                     if isinstance(payload, dict) and isinstance(payload.get("on"), bool):
                         want_on = payload.get("on")
                 try:
-                    self._lights_json(
-                        200, ha.toggle_light(
-                            gateway.config_dir, light_id, want_on=want_on))
+                    result = ha.toggle_light(
+                        gateway.config_dir, light_id, want_on=want_on)
+                    gateway.light_cache.apply_toggle(result)
+                    self._lights_json(200, result)
                 except ha.LightsError as exc:
                     self._lights_error(exc)
                 return

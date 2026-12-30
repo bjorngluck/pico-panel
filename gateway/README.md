@@ -82,7 +82,7 @@ The container runs as uid 10001, with a read-only root filesystem, `cap_drop: AL
 
 ## Home Assistant lights
 
-Compose bind-mounts `gateway/deploy/local/config` at `/data/config` read-only. Create that folder before start so Docker does not invent a directory. Missing files return 503 `{"error": "lights not configured"}`. `lights.json` is not capped. The gateway returns every configured light.
+Compose bind-mounts `gateway/deploy/local/config` at `/data/config` read-only. Create that folder before start so Docker does not invent a directory. Missing files return 503 `{"error": "lights not configured"}`. `lights.json` is not capped. The gateway returns every configured light from an in-memory cache. Startup fills the cache with one Home Assistant `GET /api/states` call. A background WebSocket keeps configured entities current. If the socket is down, the gateway reconnects with backoff and polls REST every 10 s. `GET /lights` does not call Home Assistant. Each item includes `stale` and `age_ms`.
 
 Example `gateway/deploy/local/config/ha.json`:
 
