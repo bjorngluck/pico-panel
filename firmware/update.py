@@ -38,6 +38,7 @@ SCRIPTS = (
     "touch.py",
     "ui.py",
     "lights.py",
+    "alarm.py",
     "power.py",
     "settings.py",
     "display_strip.py",
@@ -324,7 +325,7 @@ CORE = {
     "ca/isrg-root-x1.pem",
     "ca/isrg-root-x2.pem",
 }
-NEVER = {"wifi.json", "ap.json", "panel.json", "settings.json", "lights_cache.json"}
+NEVER = {"wifi.json", "ap.json", "panel.json", "settings.json", "lights_cache.json", "alarm_cache.json"}
 
 
 def install(sd, flash, manifest, fetch_file):
@@ -655,7 +656,7 @@ def _print_exception(exc):
 
 
 def stage_and_swap(root, planned, blobs):
-    """Write verified files, then rename. wifi.json, ap.json, panel.json, settings.json, and lights_cache.json stay."""
+    """Write verified files, then rename. wifi.json, ap.json, panel.json, settings.json, lights_cache.json, and alarm_cache.json stay."""
     import os
     staged = []
     try:

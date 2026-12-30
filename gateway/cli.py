@@ -25,13 +25,14 @@ PROTECTED = {
     "panel.json",
     "settings.json",
     "lights_cache.json",
+    "alarm_cache.json",
 }
 BENCH_SCRIPTS = ("display_strip.py", "gauge.py")
 
 
 def _skip_secret(rel):
     base = rel.replace("\\", "/").rsplit("/", 1)[-1]
-    if base in ("panel.json", "wifi.json", "ap.json", "settings.json", "lights_cache.json") or base.endswith(".key"):
+    if base in ("panel.json", "wifi.json", "ap.json", "settings.json", "lights_cache.json", "alarm_cache.json") or base.endswith(".key"):
         return True
     return False
 

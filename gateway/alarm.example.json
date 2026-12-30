@@ -1,0 +1,24 @@
+{
+  "panel": "alarm_control_panel.example",
+  "code": "",
+  "zones": [
+    {
+      "id": "z1",
+      "name": "Front Door",
+      "sensor": "binary_sensor.example_zone_1",
+      "bypass": {
+        "service": "switch.turn_on",
+        "entity_id": "switch.example_zone_1_bypass"
+      },
+      "unbypass": {
+        "service": "switch.turn_off",
+        "entity_id": "switch.example_zone_1_bypass"
+      },
+      "bypassed_entity": "switch.example_zone_1_bypass"
+    }
+  ],
+  "panic": {
+    "service": "button.press",
+    "entity_id": "button.example_panic"
+  }
+}

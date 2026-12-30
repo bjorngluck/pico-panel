@@ -10,3 +10,4 @@ Keep these off git:
 - `gateway/deploy/local/`
 - `wifi.json`, `ap.json`, and `panel.json` on the board
 - `gateway/deploy/local/config/ha.json` (Home Assistant token)
+- `gateway/deploy/local/config/alarm.json` (alarm code)

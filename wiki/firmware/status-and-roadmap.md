@@ -10,4 +10,4 @@
 | Manual update | Settings `Check for update`. Boot does not install a release |
 | USB flash | `./flash.sh` |
 
-The panel never holds a Home Assistant token. Lights go through `GET /lights` and `POST /lights/<id>/toggle` on the gateway.
+The panel never holds a Home Assistant token. Lights go through `GET /lights` and `POST /lights/<id>/toggle` on the gateway. Alarm goes through `GET /alarm` and the `/alarm` POST paths.

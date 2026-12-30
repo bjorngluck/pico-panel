@@ -92,6 +92,15 @@ def _lights():
         return lights
 
 
+def _alarm():
+    try:
+        import alarm
+        return alarm
+    except ImportError:
+        from firmware import alarm
+        return alarm
+
+
 def _power():
     try:
         import power
@@ -489,6 +498,7 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
     touch = _touch()
     ui = _ui()
     lights_mod = _lights()
+    alarm_mod = _alarm()
     power_mod = _power()
     backlight = _backlight()
     settings_mod = _settings()
@@ -507,6 +517,12 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
     light_tiles = []
     light_page = 0
     light_session = None
+    alarm_state = alarm_mod.load_cache(root) or alarm_mod.unknown_alarm()
+    alarm_tiles = []
+    alarm_session = None
+    alarm_page = 0
+    arm_confirm = alarm_mod.ArmConfirm(cfg.ALARM_CONFIRM_MS)
+    panic_confirm = alarm_mod.PanicConfirm(cfg.ALARM_PANIC_MS)
     view = ui.VIEW_GRID
     saved_ssid, saved_gateway = _saved_fields(root)
     if gateway:
@@ -571,6 +587,13 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
         if view == ui.VIEW_GRID or view == ui.VIEW_LIGHTS:
             _ready_draw(hw)
             ui.draw_status_bar(spi, dc, cs, snap, panel=panel)
+        elif view in (
+                ui.VIEW_ALARM, ui.VIEW_ALARM_ZONES, ui.VIEW_ALARM_PANIC,
+                ui.VIEW_ALARM_SEND):
+            _ready_draw(hw)
+            ui.draw_status_bar(
+                spi, dc, cs, snap, panel=panel,
+                title=alarm_mod.state_label(alarm_state))
 
     def on_wifi_up():
         nonlocal online_done
@@ -617,6 +640,42 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
             ui.draw_grid(spi, dc, cs, light_tiles, snap, panel=panel, full=True)
         else:
             ui.draw_tiles(spi, dc, cs, light_tiles, panel=panel, only_dirty=True)
+
+    def show_alarm(full=True):
+        nonlocal alarm_tiles
+        alarm_tiles = ui.make_alarm_tiles(confirm_action=arm_confirm.action)
+        _ready_draw(hw)
+        ui.draw_status_bar(
+            spi, dc, cs, snap, panel=panel,
+            title=alarm_mod.state_label(alarm_state))
+        if full:
+            ui.clear_body(spi, dc, cs, panel=panel)
+            ui.mark_all_dirty(alarm_tiles)
+        ui.draw_tiles(spi, dc, cs, alarm_tiles, panel=panel, only_dirty=True)
+
+    def show_alarm_zones():
+        _ready_draw(hw)
+        ui.draw_status_bar(
+            spi, dc, cs, snap, panel=panel,
+            title=alarm_mod.state_label(alarm_state))
+        listed = alarm_mod.listed_zones(alarm_state)
+        rows = alarm_mod.zone_page(listed, alarm_page, cfg.ALARM_ZONE_ROWS)
+        ui.draw_alarm_zones(
+            spi, dc, cs, rows, empty=not listed, panel=panel)
+
+    def show_panic_confirm():
+        _ready_draw(hw)
+        ui.draw_status_bar(
+            spi, dc, cs, snap, panel=panel,
+            title=alarm_mod.state_label(alarm_state))
+        ui.draw_panic_confirm(spi, dc, cs, panel=panel)
+
+    def show_panic_send():
+        _ready_draw(hw)
+        ui.draw_status_bar(
+            spi, dc, cs, snap, panel=panel,
+            title=alarm_mod.state_label(alarm_state))
+        ui.draw_panic_send(spi, dc, cs, panel=panel)
 
     def pause(ms):
         if sleeper is None:
@@ -689,6 +748,45 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
             light_session = lights_mod.open_session(saved_gateway or gateway)
         return light_session
 
+    def close_alarm_session():
+        nonlocal alarm_session
+        if alarm_session is None:
+            return
+        try:
+            alarm_session.close()
+        except Exception:
+            pass
+        alarm_session = None
+
+    def ensure_alarm_session():
+        nonlocal alarm_session
+        if alarm_session is None:
+            alarm_session = alarm_mod.open_session(saved_gateway or gateway)
+        return alarm_session
+
+    def refresh_alarm():
+        nonlocal alarm_state
+        try:
+            session = ensure_alarm_session()
+            fresh = alarm_mod.fetch_alarm(
+                saved_gateway or gateway, code, session=session)
+        except Exception:
+            close_alarm_session()
+            if view == ui.VIEW_ALARM and str(
+                    (alarm_state or {}).get("state") or "") in ("", "unknown"):
+                paint(["Alarm error"])
+                pause(1200)
+                view_back_home()
+            return
+        changed = alarm_mod.diff_alarm(alarm_state, fresh)
+        alarm_state = fresh
+        alarm_mod.remember_alarm(alarm_state)
+        alarm_mod.save_cache(root, now)
+        if view == ui.VIEW_ALARM and changed:
+            show_alarm(full=False)
+        elif view == ui.VIEW_ALARM_ZONES and "zones" in changed:
+            show_alarm_zones()
+
     def redraw_view():
         if view == ui.VIEW_SETTINGS:
             show_settings()
@@ -696,6 +794,14 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
             show_adjust()
         elif view == ui.VIEW_LIGHTS:
             show_lights(full=True)
+        elif view == ui.VIEW_ALARM:
+            show_alarm(full=True)
+        elif view == ui.VIEW_ALARM_ZONES:
+            show_alarm_zones()
+        elif view == ui.VIEW_ALARM_PANIC:
+            show_panic_confirm()
+        elif view == ui.VIEW_ALARM_SEND:
+            show_panic_send()
         else:
             show_grid(full=True)
 
@@ -844,6 +950,18 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
                         light_items = lights_mod.unknown_lights()
                     show_lights(full=True)
                     refresh_lights()
+                elif hit is not None and ui.is_alarm_tile(hit):
+                    hit.highlight = True
+                    hit.dirty = True
+                    show_grid(full=False)
+                    hit.highlight = False
+                    view = ui.VIEW_ALARM
+                    arm_confirm.clear()
+                    panic_confirm.cancel()
+                    if not alarm_state:
+                        alarm_state = alarm_mod.unknown_alarm()
+                    show_alarm(full=True)
+                    refresh_alarm()
                 elif hit is not None:
                     show_grid(full=False)
             elif view == ui.VIEW_LIGHTS:
@@ -889,6 +1007,105 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
                             hit.available = bool(available)
                             hit.dirty = True
                             show_lights(full=False)
+            elif view == ui.VIEW_ALARM:
+                hit = ui.tap_tile(alarm_tiles, x, y)
+                if hit is not None and ui.is_back_tile(hit):
+                    arm_confirm.clear()
+                    close_alarm_session()
+                    view = ui.VIEW_GRID
+                    ui.mark_all_dirty(tiles)
+                    show_grid(full=True)
+                elif hit is not None and hit.action == ui.ZONES_ACTION:
+                    arm_confirm.clear()
+                    alarm_page = 0
+                    view = ui.VIEW_ALARM_ZONES
+                    show_alarm_zones()
+                elif hit is not None and hit.action == ui.PANIC_ACTION:
+                    arm_confirm.clear()
+                    panic_confirm.start(now)
+                    view = ui.VIEW_ALARM_PANIC
+                    show_panic_confirm()
+                elif hit is not None and hit.action in (
+                        ui.DISARM_ACTION, ui.ARM_ACTION, ui.STAY_ACTION):
+                    result = arm_confirm.tap(hit.action, now)
+                    if result == "fire":
+                        path = "/alarm/disarm"
+                        if hit.action == ui.ARM_ACTION:
+                            path = "/alarm/arm"
+                        elif hit.action == ui.STAY_ACTION:
+                            path = "/alarm/stay"
+                        try:
+                            session = ensure_alarm_session()
+                            alarm_state = alarm_mod.post_alarm(
+                                saved_gateway or gateway, code, path, {},
+                                session=session)
+                            alarm_mod.remember_alarm(alarm_state)
+                            alarm_mod.save_cache(root, now)
+                        except Exception:
+                            close_alarm_session()
+                        show_alarm(full=True)
+                    else:
+                        show_alarm(full=False)
+            elif view == ui.VIEW_ALARM_ZONES:
+                listed = alarm_mod.listed_zones(alarm_state)
+                rows = alarm_mod.zone_page(listed, alarm_page, cfg.ALARM_ZONE_ROWS)
+                hit, index = ui.hit_alarm_zones(x, y, len(rows))
+                if hit == "back":
+                    view = ui.VIEW_ALARM
+                    show_alarm(full=True)
+                elif hit == "prev":
+                    pages = alarm_mod.zone_page_count(len(listed), cfg.ALARM_ZONE_ROWS)
+                    alarm_page -= 1
+                    if alarm_page < 0:
+                        alarm_page = pages - 1
+                    show_alarm_zones()
+                elif hit == "next":
+                    pages = alarm_mod.zone_page_count(len(listed), cfg.ALARM_ZONE_ROWS)
+                    alarm_page = (alarm_page + 1) % pages
+                    show_alarm_zones()
+                elif hit == "bypass" and index is not None:
+                    item = rows[index]
+                    want = not bool(item.get("bypassed"))
+                    try:
+                        session = ensure_alarm_session()
+                        alarm_state = alarm_mod.post_alarm(
+                            saved_gateway or gateway, code,
+                            "/alarm/zones/" + item["id"] + "/bypass",
+                            {"bypass": want}, session=session)
+                        alarm_mod.remember_alarm(alarm_state)
+                        alarm_mod.save_cache(root, now)
+                    except Exception:
+                        close_alarm_session()
+                    show_alarm_zones()
+            elif view == ui.VIEW_ALARM_PANIC:
+                if ui.hit_rect(x, y, ui.panic_cancel_bounds()):
+                    panic_confirm.cancel()
+                    view = ui.VIEW_ALARM
+                    show_alarm(full=True)
+                elif ui.hit_rect(x, y, ui.panic_confirm_bounds()):
+                    if panic_confirm.confirm(now) == "send":
+                        view = ui.VIEW_ALARM_SEND
+                        show_panic_send()
+                    else:
+                        view = ui.VIEW_ALARM
+                        show_alarm(full=True)
+            elif view == ui.VIEW_ALARM_SEND:
+                if ui.hit_rect(x, y, ui.panic_send_cancel_bounds()):
+                    panic_confirm.cancel()
+                    view = ui.VIEW_ALARM
+                    show_alarm(full=True)
+                elif ui.hit_rect(x, y, ui.panic_send_bounds()):
+                    if panic_confirm.send(now) == "fire":
+                        try:
+                            session = ensure_alarm_session()
+                            alarm_state = alarm_mod.post_alarm(
+                                saved_gateway or gateway, code, "/alarm/panic",
+                                {"confirm": "PANIC"}, session=session)
+                            alarm_mod.remember_alarm(alarm_state)
+                        except Exception:
+                            close_alarm_session()
+                    view = ui.VIEW_ALARM
+                    show_alarm(full=True)
             elif view == ui.VIEW_ADJUST:
                 page_len = len(settings_mod.page_items(adjust_page))
                 hit, index = ui.hit_adjust(x, y, page_len)
@@ -1004,6 +1221,11 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
                 last_status = now
             battery = battery_now
             refresh_status()
+        if view == ui.VIEW_ALARM and arm_confirm.tick(now):
+            show_alarm(full=False)
+        if view in (ui.VIEW_ALARM_PANIC, ui.VIEW_ALARM_SEND) and panic_confirm.tick(now):
+            view = ui.VIEW_ALARM
+            show_alarm(full=True)
         save_settings()
         delay = cfg.OFF_LOOP_MS if asleep else cfg.LOOP_MS
         if sleeper is None:
@@ -1015,6 +1237,7 @@ def hold_connected(root, gateway, code, hw=None, loops=None, on_update=None, sle
             return
     finally:
         close_light_session()
+        close_alarm_session()
 
 
 def run(root=ROOT):

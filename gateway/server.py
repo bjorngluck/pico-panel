@@ -12,6 +12,7 @@ import ssl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote
 
+import gateway.alarm as alarm
 import gateway.ha as ha
 import gateway.sign as sign
 import gateway.store as store
@@ -40,6 +41,7 @@ class Gateway:
         self._now = now or __import__("time").time
         os.makedirs(self.data_dir, exist_ok=True)
         self.light_cache = ha.cache_for(self.config_dir, start=True)
+        self.panic_at = 0
         try:
             store.prepare_logs(self.data_dir)
         except OSError as exc:
@@ -139,6 +141,9 @@ def make_handler(gateway):
         def _lights_error(self, exc):
             self._lights_json(exc.status, {"error": exc.error})
 
+        def _alarm_error(self, exc):
+            self._lights_json(exc.status, {"error": exc.error})
+
         def do_GET(self):
             if hasattr(self.server, "maybe_reload"):
                 self.server.maybe_reload()
@@ -160,6 +165,16 @@ def make_handler(gateway):
                     self._lights_json(200, gateway.light_cache.snapshot())
                 except ha.LightsError as exc:
                     self._lights_error(exc)
+                return
+            if path == "/alarm":
+                if not self._ota_ok("GET", b""):
+                    self._send(401, b"", "text/plain")
+                    return
+                try:
+                    self._lights_json(
+                        200, alarm.snapshot(gateway.config_dir, gateway.light_cache))
+                except alarm.AlarmError as exc:
+                    self._alarm_error(exc)
                 return
             if path == "/manifest.json" or path.startswith("/files/"):
                 if not self._ota_ok("GET", b""):
@@ -189,6 +204,56 @@ def make_handler(gateway):
             length = int(self.headers.get("Content-Length", "0") or "0")
             path = self._path()
             body = self.rfile.read(length) if length else b""
+            if path in ("/alarm/disarm", "/alarm/arm", "/alarm/stay", "/alarm/panic") or (
+                    path.startswith("/alarm/zones/") and path.endswith("/bypass")):
+                if not self._ota_ok("POST", body):
+                    self._send(401, b"", "text/plain")
+                    return
+                payload = None
+                if body:
+                    try:
+                        payload = json.loads(body.decode("utf-8"))
+                    except (ValueError, UnicodeError):
+                        payload = None
+                try:
+                    if path == "/alarm/disarm":
+                        result = alarm.disarm(gateway.config_dir, gateway.light_cache)
+                        alarm.log_action(gateway.data_dir, "disarm")
+                    elif path == "/alarm/arm":
+                        result = alarm.arm_away(gateway.config_dir, gateway.light_cache)
+                        alarm.log_action(gateway.data_dir, "arm")
+                    elif path == "/alarm/stay":
+                        result = alarm.arm_home(gateway.config_dir, gateway.light_cache)
+                        alarm.log_action(gateway.data_dir, "stay")
+                    elif path == "/alarm/panic":
+                        confirm = None
+                        if isinstance(payload, dict):
+                            confirm = payload.get("confirm")
+                        result = alarm.panic(
+                            gateway.config_dir, gateway.light_cache, confirm,
+                            gateway.panic_at, gateway.now())
+                        gateway.panic_at = gateway.now()
+                        alarm.log_action(gateway.data_dir, "panic")
+                    else:
+                        zone_id = path[len("/alarm/zones/"):-len("/bypass")]
+                        if not zone_id or "/" in zone_id:
+                            self._send(404, b"", "text/plain")
+                            return
+                        if not isinstance(payload, dict) or not isinstance(
+                                payload.get("bypass"), bool):
+                            self._lights_json(400, {"error": "bypass required"})
+                            return
+                        result = alarm.set_bypass(
+                            gateway.config_dir, gateway.light_cache, zone_id,
+                            payload.get("bypass"))
+                        alarm.log_action(
+                            gateway.data_dir, "bypass" if payload.get("bypass") else "unbypass",
+                            zone_id=zone_id)
+                    self._lights_json(200, result)
+                except alarm.AlarmError as exc:
+                    alarm.log_action(gateway.data_dir, path, ok=False)
+                    self._alarm_error(exc)
+                return
             if path.startswith("/lights/") and path.endswith("/toggle"):
                 if not self._ota_ok("POST", body):
                     self._send(401, b"", "text/plain")

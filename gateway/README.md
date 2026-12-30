@@ -17,7 +17,7 @@ HMAC stays on top of TLS. `GET /manifest.json` and `GET /files/<name>` accept `X
 | `/certs` | read-only | `fullchain.pem` (leaf plus intermediates) and `tls.key`. External automation replaces these to rotate a wildcard. |
 | `/releases` | read-write | `publish` output: `manifest.json` and `files/` |
 | `/data` | read-write | Pairing codes, the user code, and reports. Each file is mode 600. |
-| `/data/config` | read-only | `ha.json` and `lights.json` for Home Assistant lights. |
+| `/data/config` | read-only | `ha.json`, `lights.json`, and `alarm.json` for Home Assistant. |
 
 Non-secret settings (port, cert paths, log level) come from the environment or from one JSON file (`gateway/config.example.json`). Do not put key material in the environment. The process refuses `GATEWAY_SECRET`, `GATEWAY_TOKEN`, `GATEWAY_PASSWORD`, and `GATEWAY_HMAC_KEY`.
 

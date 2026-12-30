@@ -178,6 +178,11 @@ TILE_PENDING_MS = 4000
 # Settings editor. Rows and buttons stay large enough to tap.
 LIGHTS_CACHE_PATH = "lights_cache.json"
 LIGHTS_CACHE_SAVE_MS = 60000
+ALARM_CACHE_PATH = "alarm_cache.json"
+ALARM_CACHE_SAVE_MS = 60000
+ALARM_CONFIRM_MS = 3000
+ALARM_PANIC_MS = 5000
+ALARM_ZONE_ROWS = 5
 SETTINGS_PATH = "settings.json"
 SETTINGS_SAVE_MS = 1000
 SETTINGS_ROWS = 4

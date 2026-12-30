@@ -27,6 +27,10 @@ VIEW_GRID = "grid"
 VIEW_SETTINGS = "settings"
 VIEW_LIGHTS = "lights"
 VIEW_ADJUST = "adjust"
+VIEW_ALARM = "alarm"
+VIEW_ALARM_ZONES = "alarm_zones"
+VIEW_ALARM_PANIC = "alarm_panic"
+VIEW_ALARM_SEND = "alarm_send"
 ADJUST_LABEL = "Adjust"
 RESET_LABEL = "Reset defaults"
 CONFIRM_LABEL = "Confirm reset"
@@ -37,6 +41,33 @@ SETTINGS_TITLE = "Settings"
 SETTINGS_ACTION = "settings"
 LIGHTS_TITLE = "Lights"
 LIGHTS_ACTION = "lights"
+ALARM_TITLE = "Alarm"
+ALARM_ACTION = "alarm"
+DISARM_LABEL = "Disarm"
+DISARM_ACTION = "disarm"
+ARM_LABEL = "Arm"
+ARM_ACTION = "arm"
+STAY_LABEL = "Stay"
+STAY_ACTION = "stay"
+ZONES_LABEL = "Open zones"
+ZONES_ACTION = "zones"
+PANIC_LABEL = "Panic"
+PANIC_ACTION = "panic"
+TAP_AGAIN = "Tap again"
+CONFIRM_PANIC = "Confirm panic"
+SEND_PANIC = "Send panic?"
+CANCEL_LABEL = "Cancel"
+CANCEL_ACTION = "cancel"
+BYPASS_LABEL = "Bypass"
+UNBYPASS_LABEL = "Unbypass"
+ZONE_ACTION = "zone"
+ALARM_GREEN = 0x0320
+ALARM_GREEN_BORDER = 0x07E0
+ALARM_RED = 0xC000
+ALARM_RED_BORDER = 0xF800
+ALARM_AMBER = 0xC480
+ALARM_AMBER_BORDER = 0xFEA0
+ALARM_ZONE_ROWS = 5
 BACK_ACTION = "back"
 NEXT_LABEL = "Next"
 NEXT_ACTION = "next"
@@ -123,7 +154,7 @@ class Tile:
     """One grid cell. A tap toggles `on` locally and marks only this tile dirty."""
 
     def __init__(self, index, label=None, on=False, bounds=None, action=None,
-                 available=True, light_id=None):
+                 available=True, light_id=None, fill=None, border=None):
         self.index = _int(index, 0)
         if label is None:
             self.label = "Tile %d" % (self.index + 1)
@@ -136,6 +167,8 @@ class Tile:
         self.available = bool(available)
         self.light_id = light_id
         self.highlight = False
+        self.fill = fill
+        self.border = border
 
     def toggle(self):
         if is_nav_tile(self) or is_blank_tile(self):
@@ -172,6 +205,10 @@ def make_tiles(cols=None, rows=None, screen_w=None, screen_h=None, top_y=None, p
             tiles.append(Tile(
                 index, label=LIGHTS_TITLE, bounds=bounds[index],
                 action=LIGHTS_ACTION))
+        elif index == 3:
+            tiles.append(Tile(
+                index, label=ALARM_TITLE, bounds=bounds[index],
+                action=ALARM_ACTION))
         elif index == last:
             tiles.append(Tile(
                 index, label=SETTINGS_TITLE, bounds=bounds[index],
@@ -192,6 +229,19 @@ def is_lights_tile(tile):
     if tile is None:
         return False
     return getattr(tile, "action", None) == LIGHTS_ACTION
+
+
+def is_alarm_tile(tile):
+    if tile is None:
+        return False
+    return getattr(tile, "action", None) == ALARM_ACTION
+
+
+def is_alarm_action(tile):
+    if tile is None:
+        return False
+    return getattr(tile, "action", None) in (
+        DISARM_ACTION, ARM_ACTION, STAY_ACTION, ZONES_ACTION, PANIC_ACTION)
 
 
 def is_back_tile(tile):
@@ -220,8 +270,8 @@ def is_light_tile(tile):
 
 def is_nav_tile(tile):
     return (
-        is_settings_tile(tile) or is_lights_tile(tile) or is_back_tile(tile)
-        or is_page_tile(tile)
+        is_settings_tile(tile) or is_lights_tile(tile) or is_alarm_tile(tile)
+        or is_alarm_action(tile) or is_back_tile(tile) or is_page_tile(tile)
     )
 
 
@@ -346,6 +396,116 @@ def make_light_tiles(lights, page=0, cols=None, rows=None, screen_w=None,
     tiles.append(Tile(
         last, label=BACK_LABEL, bounds=bounds[last], action=BACK_ACTION))
     return tiles
+
+
+def make_alarm_tiles(confirm_action=None, cols=None, rows=None, screen_w=None,
+                     screen_h=None, top_y=None, pad=None, gap=None):
+    """Alarm 3x2 grid. Row 1 Disarm/Arm/Stay. Row 2 Open zones/Panic/Back."""
+    if cols is None:
+        cols = 3
+    if rows is None:
+        rows = 2
+    if screen_w is None:
+        screen_w = config.SCREEN_W
+    if screen_h is None:
+        screen_h = config.SCREEN_H
+    if top_y is None:
+        top_y = config.STATUS_BAR_H
+    if pad is None:
+        pad = config.TILE_PAD
+    if gap is None:
+        gap = config.TILE_GAP
+    bounds = grid_bounds(cols, rows, screen_w, screen_h, top_y, pad, gap)
+    labels = (
+        (DISARM_LABEL, DISARM_ACTION, ALARM_GREEN, ALARM_GREEN_BORDER),
+        (ARM_LABEL, ARM_ACTION, ALARM_RED, ALARM_RED_BORDER),
+        (STAY_LABEL, STAY_ACTION, ALARM_AMBER, ALARM_AMBER_BORDER),
+        (ZONES_LABEL, ZONES_ACTION, OFF_FILL, WHITE),
+        (PANIC_LABEL, PANIC_ACTION, ALARM_RED, ALARM_RED_BORDER),
+        (BACK_LABEL, BACK_ACTION, OFF_FILL, WHITE),
+    )
+    tiles = []
+    index = 0
+    while index < len(bounds) and index < len(labels):
+        label, action, fill, border = labels[index]
+        if confirm_action and action == confirm_action:
+            label = TAP_AGAIN
+        tiles.append(Tile(
+            index, label=label, bounds=bounds[index], action=action,
+            fill=fill, border=border))
+        index += 1
+    return tiles
+
+
+def alarm_zone_row_bounds(index, screen_w=None):
+    if screen_w is None:
+        screen_w = config.SCREEN_W
+    y = config.STATUS_BAR_H + 8 + index * 44
+    return (8, y, screen_w - 16, 40)
+
+
+def alarm_zone_button_bounds(index, screen_w=None):
+    row = alarm_zone_row_bounds(index, screen_w)
+    return (row[0] + row[2] - 132, row[1] + 2, 124, 36)
+
+
+def alarm_zone_nav_bounds(which, screen_w=None, screen_h=None):
+    if screen_w is None:
+        screen_w = config.SCREEN_W
+    if screen_h is None:
+        screen_h = config.SCREEN_H
+    y = screen_h - 52
+    if which == "prev":
+        return (8, y, 90, 44)
+    if which == "next":
+        return (106, y, 90, 44)
+    return (screen_w - 110, y, 102, 44)
+
+
+def hit_alarm_zones(x, y, page_len, screen_w=None, screen_h=None):
+    index = 0
+    while index < page_len:
+        if hit_rect(x, y, alarm_zone_button_bounds(index, screen_w)):
+            return ("bypass", index)
+        index += 1
+    for which in ("prev", "next", "back"):
+        if hit_rect(x, y, alarm_zone_nav_bounds(which, screen_w, screen_h)):
+            return (which, None)
+    return (None, None)
+
+
+def panic_confirm_bounds(screen_w=None, screen_h=None):
+    if screen_w is None:
+        screen_w = config.SCREEN_W
+    if screen_h is None:
+        screen_h = config.SCREEN_H
+    del screen_h
+    return (24, 88, screen_w - 48, 96)
+
+
+def panic_cancel_bounds(screen_w=None, screen_h=None):
+    if screen_w is None:
+        screen_w = config.SCREEN_W
+    if screen_h is None:
+        screen_h = config.SCREEN_H
+    return (24, screen_h - 72, screen_w - 48, 52)
+
+
+def panic_send_bounds(screen_w=None, screen_h=None):
+    if screen_w is None:
+        screen_w = config.SCREEN_W
+    if screen_h is None:
+        screen_h = config.SCREEN_H
+    del screen_h
+    return (24, 40, 200, 72)
+
+
+def panic_send_cancel_bounds(screen_w=None, screen_h=None):
+    if screen_w is None:
+        screen_w = config.SCREEN_W
+    if screen_h is None:
+        screen_h = config.SCREEN_H
+    return (screen_w - 224, screen_h - 88, 200, 64)
 
 
 def tile_at(tiles, x, y):
@@ -775,13 +935,17 @@ def status_bar_layout(snapshot, screen_w=None, status_h=None):
     }
 
 
-def draw_status_bar(spi, dc, cs, snapshot, panel=None):
+def draw_status_bar(spi, dc, cs, snapshot, panel=None, title=None):
     """Paint the top band. Uses TILE_BAND_H rows at a time."""
     panel = _panel_mod(panel)
     width = config.SCREEN_W
     height = config.STATUS_BAR_H
     band_h = config.TILE_BAND_H
     layout = status_bar_layout(snapshot, width, height)
+    if title:
+        clock_text = str(title)
+        layout["clock"] = (
+            clock_text, 6, layout["text_y"], WHITE, layout["scale"])
     buf = bytearray(width * band_h * 2)
     y = 0
     while y < height:
@@ -818,9 +982,14 @@ def draw_tile(spi, dc, cs, tile, panel=None):
         state = None
         text = MUTED_TEXT
     elif nav:
+        custom_fill = getattr(tile, "fill", None)
+        custom_border = getattr(tile, "border", None)
         if highlight:
             fill = ON_FILL
             border = ON_BORDER
+        elif custom_fill is not None:
+            fill = custom_fill
+            border = custom_border if custom_border is not None else WHITE
         else:
             fill = OFF_FILL
             border = WHITE
@@ -1129,6 +1298,81 @@ def draw_grid(spi, dc, cs, tiles, snapshot, panel=None, full=True):
         return draw_tiles(spi, dc, cs, tiles, panel=panel, only_dirty=True)
     draw_status_bar(spi, dc, cs, snapshot, panel=panel)
     return draw_tiles(spi, dc, cs, tiles, panel=panel, only_dirty=True)
+
+
+def draw_alarm_zones(spi, dc, cs, rows, empty=False, panel=None):
+    """Open and bypassed zones. 5 rows, Prev/Next/Back."""
+    panel = _panel_mod(panel)
+    clear_body(spi, dc, cs, panel=panel)
+    if empty or not rows:
+        buf = bytearray(config.SCREEN_W * 24 * 2)
+        fill_buf(buf, config.SCREEN_W, 24, BLACK)
+        label = "All zones closed"
+        paint_text(
+            buf, config.SCREEN_W, 24, label,
+            _center_x(config.SCREEN_W, label, 2), 4, WHITE, scale=2)
+        panel.blit(spi, dc, cs, 0, config.STATUS_BAR_H + 40, buf, config.SCREEN_W, 24)
+    else:
+        index = 0
+        while index < len(rows):
+            item = rows[index]
+            name = str(item.get("name") or "")
+            if item.get("bypassed"):
+                name = name + " bypassed"
+            box = alarm_zone_row_bounds(index)
+            _draw_button(spi, dc, cs, panel, box, "", OFF_FILL, WHITE)
+            text_h = 16
+            buf = bytearray((box[2] - 140) * text_h * 2)
+            fill_buf(buf, box[2] - 140, text_h, OFF_FILL)
+            scale = 2
+            if _text_width(name, 2) > box[2] - 148:
+                scale = 1
+            paint_text(buf, box[2] - 140, text_h, name, 8, 0, WHITE, scale=scale)
+            panel.blit(
+                spi, dc, cs, box[0], box[1] + 12, buf, box[2] - 140, text_h)
+            button = BYPASS_LABEL
+            fill = ALARM_AMBER
+            border = ALARM_AMBER_BORDER
+            if item.get("bypassed"):
+                button = UNBYPASS_LABEL
+                fill = ALARM_GREEN
+                border = ALARM_GREEN_BORDER
+            _draw_button(
+                spi, dc, cs, panel, alarm_zone_button_bounds(index),
+                button, fill, border)
+            index += 1
+    _draw_button(
+        spi, dc, cs, panel, alarm_zone_nav_bounds("prev"), PREV_LABEL, OFF_FILL, WHITE)
+    _draw_button(
+        spi, dc, cs, panel, alarm_zone_nav_bounds("next"), NEXT_LABEL, OFF_FILL, WHITE)
+    _draw_button(
+        spi, dc, cs, panel, alarm_zone_nav_bounds("back"), BACK_LABEL, OFF_FILL, WHITE)
+
+
+def draw_panic_confirm(spi, dc, cs, panel=None):
+    panel = _panel_mod(panel)
+    clear_body(spi, dc, cs, panel=panel)
+    _draw_button(
+        spi, dc, cs, panel, panic_confirm_bounds(), CONFIRM_PANIC,
+        ALARM_RED, ALARM_RED_BORDER)
+    _draw_button(
+        spi, dc, cs, panel, panic_cancel_bounds(), CANCEL_LABEL, OFF_FILL, WHITE)
+
+
+def draw_panic_send(spi, dc, cs, panel=None):
+    panel = _panel_mod(panel)
+    clear_body(spi, dc, cs, panel=panel)
+    buf = bytearray(config.SCREEN_W * 24 * 2)
+    fill_buf(buf, config.SCREEN_W, 24, BLACK)
+    paint_text(
+        buf, config.SCREEN_W, 24, SEND_PANIC,
+        _center_x(config.SCREEN_W, SEND_PANIC, 2), 4, WHITE, scale=2)
+    panel.blit(spi, dc, cs, 0, 120, buf, config.SCREEN_W, 24)
+    _draw_button(
+        spi, dc, cs, panel, panic_send_bounds(), CONFIRM_PANIC,
+        ALARM_RED, ALARM_RED_BORDER)
+    _draw_button(
+        spi, dc, cs, panel, panic_send_cancel_bounds(), CANCEL_LABEL, OFF_FILL, WHITE)
 
 
 def mark_all_dirty(tiles):

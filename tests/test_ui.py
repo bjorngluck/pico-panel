@@ -87,6 +87,8 @@ class UiTests(unittest.TestCase):
         self.assertEqual(tiles[0].label, "Lights")
         self.assertTrue(ui.is_lights_tile(tiles[0]))
         self.assertEqual(tiles[1].label, "Tile 2")
+        self.assertEqual(tiles[3].label, "Alarm")
+        self.assertTrue(ui.is_alarm_tile(tiles[3]))
         self.assertEqual(tiles[5].label, "Settings")
         self.assertTrue(ui.is_settings_tile(tiles[5]))
         self.assertFalse(ui.is_settings_tile(tiles[0]))

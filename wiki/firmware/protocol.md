@@ -13,4 +13,6 @@ Host timing with a fake Home Assistant that delays each REST call by 50 ms, and 
 | Gateway `GET /lights` for 7 lights | 61 ms | 3.5 ms |
 | Lights tile tap to grid drawn | 81 ms | 0.3 ms |
 
+Tile 4 opens Alarm. The panel sends `X-Code` on `GET /alarm` and the alarm POST paths. The top bar shows the alarm state. Disarm, Arm, and Stay need a second tap. Panic needs two confirm screens. Details are on the [Alarm](../gateway/alarm.md) page.
+
 The panel never turns certificate verification off.

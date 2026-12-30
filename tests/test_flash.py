@@ -25,6 +25,7 @@ LINES = (
     "firmware/touch.py -> touch.py",
     "firmware/ui.py -> ui.py",
     "firmware/lights.py -> lights.py",
+    "firmware/alarm.py -> alarm.py",
     "firmware/power.py -> power.py",
     "firmware/settings.py -> settings.py",
     "tests/bench/display_strip.py -> display_strip.py",
@@ -43,6 +44,7 @@ class FlashTests(unittest.TestCase):
         self.assertNotIn("wifi.json", out)
         self.assertNotIn("settings.json", out)
         self.assertNotIn("lights_cache.json", out)
+        self.assertNotIn("alarm_cache.json", out)
         self.assertNotIn("ap.json", out)
         self.assertNotIn("panel.json", out)
 
@@ -72,6 +74,7 @@ class FlashTests(unittest.TestCase):
         self.assertNotIn("wifi.json", text)
         self.assertNotIn("settings.json", text)
         self.assertNotIn("lights_cache.json", text)
+        self.assertNotIn("alarm_cache.json", text)
         self.assertNotIn("ap.json", text)
         self.assertIn("reset", text)
 

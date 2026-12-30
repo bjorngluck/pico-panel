@@ -163,6 +163,7 @@ class LightCache:
         self._now = now or time.time
         self._lock = threading.Lock()
         self._lights = []
+        self._alarm_ids = []
         self._states = {}
         self._updated = {}
         self._ha = None
@@ -183,28 +184,38 @@ class LightCache:
     def stop(self):
         self._stop = True
 
-    def reload(self, force=False):
-        path = os.path.join(self.folder, "lights.json")
-        ha_path = os.path.join(self.folder, "ha.json")
+    def _file_mtime(self, name):
         try:
-            mtime = (
-                os.stat(path).st_mtime_ns,
-                os.stat(ha_path).st_mtime_ns,
-            )
+            return os.stat(os.path.join(self.folder, name)).st_mtime_ns
         except OSError:
-            mtime = None
+            return None
+
+    def reload(self, force=False):
+        mtime = (
+            self._file_mtime("lights.json"),
+            self._file_mtime("ha.json"),
+            self._file_mtime("alarm.json"),
+        )
         if not force and mtime == self._mtime:
             return False
         ha = load_ha(self.folder)
         lights = load_lights(self.folder)
+        import gateway.alarm as alarm_mod
+        alarm = alarm_mod.load_alarm(self.folder)
+        alarm_ids = alarm_mod.entity_ids(alarm)
         with self._lock:
             self._mtime = mtime
             self._ha = ha
             self._lights = list(lights or [])
+            self._alarm_ids = list(alarm_ids)
             keep = {}
             stamps = {}
+            wanted = []
             for item in self._lights:
-                entity_id = item["entity_id"]
+                wanted.append(item["entity_id"])
+            for entity_id in self._alarm_ids:
+                wanted.append(entity_id)
+            for entity_id in wanted:
                 if entity_id in self._states:
                     keep[entity_id] = self._states[entity_id]
                     stamps[entity_id] = self._updated.get(entity_id, 0.0)
@@ -212,20 +223,25 @@ class LightCache:
             self._updated = stamps
         return True
 
+    def _wanted(self):
+        wanted = {}
+        for item in self._lights:
+            wanted[item["entity_id"]] = True
+        for entity_id in self._alarm_ids:
+            wanted[entity_id] = True
+        return wanted
+
     def refresh_rest(self):
         ha = None
         lights = []
         with self._lock:
             ha = self._ha
-            lights = list(self._lights)
-        if ha is None or not lights:
+            wanted = self._wanted()
+        if ha is None or not wanted:
             return False
         payload = _request(ha, "GET", "/api/states")
         if not isinstance(payload, list):
             return False
-        wanted = {}
-        for item in lights:
-            wanted[item["entity_id"]] = True
         now = self._now()
         with self._lock:
             for row in payload:
@@ -243,12 +259,7 @@ class LightCache:
     def apply_state(self, entity_id, state):
         now = self._now()
         with self._lock:
-            known = False
-            for item in self._lights:
-                if item["entity_id"] == entity_id:
-                    known = True
-                    break
-            if not known:
+            if entity_id not in self._wanted():
                 return False
             self._states[entity_id] = state
             self._updated[entity_id] = now
@@ -272,6 +283,20 @@ class LightCache:
         if result.get("available") is False:
             state = "unavailable"
         self.apply_state(entity_id, state)
+
+    def states_view(self):
+        now = self._now()
+        with self._lock:
+            ws_up = self._ws_up
+            last = self._last_refresh
+            states = dict(self._states)
+        age_ms = 0
+        if last:
+            age_ms = int((now - last) * 1000)
+            if age_ms < 0:
+                age_ms = 0
+        stale = (not ws_up) and (last == 0 or age_ms > STALE_MS)
+        return states, stale, age_ms
 
     def snapshot(self):
         self.reload()
@@ -326,9 +351,7 @@ class LightCache:
     def _ws_loop(self):
         with self._lock:
             ha = self._ha
-            wanted = {}
-            for item in self._lights:
-                wanted[item["entity_id"]] = True
+            wanted = self._wanted()
         if ha is None or not wanted:
             return False
         sock = None
